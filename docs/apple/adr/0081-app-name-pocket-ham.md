@@ -26,6 +26,8 @@ Option 4.
 - **Home screen, window titles, menus, About and permission texts:** *Pocket Ham*.
 - **App Store:** *Pocket Ham for kv4p HT*, subtitle *Voice and APRS on 2 m / 70 cm*.
 - **Text:** *kv4p HT* stays wherever it means the radio, its firmware or the original project.
+- **Icon:** the radio of the project's artwork without its *kv4p* lettering, rendered by `make icon`; the artwork
+  itself stays unchanged.
 - **Unchanged:** the bundle identifier (the App Store Connect record hangs on it), the Xcode target and scheme,
   `KV4PHT.app`, the Swift packages, the repository and the website address. Users do not see them, and the website
   address is already linked from TestFlight and the announcement.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Renders the app icon from the project artwork (ADR-0033): 1024 × 1024 without alpha, as App Store Connect requires;
+# Renders the app icon from the project artwork (ADR-0033): 1024 × 1024 without alpha, as App Store Connect requires,
+# and without the "kv4p" lettering of the project, as Pocket Ham is not an app of the project (ADR-0081);
 # and from the same artwork the faint radio of the launch screen, light and dark, at three scales (ADR-0073).
 # Usage: app-icon.sh (run by `make icon`; commit the result)
 set -euo pipefail
@@ -10,7 +11,9 @@ target=App/KV4PHT/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-sips -s format png -z 1024 1024 "$source" --out "$work/icon.png" >/dev/null
+# The lettering is the only path in the colour of the background.
+sed -e 's|<path[^>]*fill="#FFFCEA"/>||g' "$source" > "$work/icon.svg"
+sips -s format png -z 1024 1024 "$work/icon.svg" --out "$work/icon.png" >/dev/null
 # The artwork fills the square; a round trip through JPEG at the highest quality drops the unused alpha channel.
 sips -s format jpeg -s formatOptions 100 "$work/icon.png" --out "$work/icon.jpg" >/dev/null
 sips -s format png "$work/icon.jpg" --out "$target" >/dev/null

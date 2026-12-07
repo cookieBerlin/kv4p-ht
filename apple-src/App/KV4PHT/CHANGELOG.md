@@ -8,7 +8,8 @@ own, with its version, build and date.
 ### Changed
 
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not
-  one of the project. **About** names its developer, DB3AC Angelo Cuccato.
+  one of the project. **About** names its developer, DB3AC Angelo Cuccato. The icon no longer shows the *kv4p*
+  lettering.
 
 ## 0.3.0 (20261119.2005) – 2026-11-19
 
