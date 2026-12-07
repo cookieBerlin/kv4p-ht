@@ -1,8 +1,8 @@
-# kv4p HT for Apple platforms
+# Pocket Ham: kv4p HT for Apple platforms
 
 Native SwiftUI app for **macOS (Apple Silicon)** first, then **iOS and iPadOS**,
 talking to the kv4p HT over Bluetooth LE (all platforms) and USB (macOS).
-Developed by DB3AC; App Store name *kv4p HT (by DB3AC)*.
+Developed by DB3AC; App Store name *Pocket Ham for kv4p HT* ([ADR-0081](adr/0081-app-name-pocket-ham.md)).
 No changes to the firmware or the Android app are required.
 
 **Status:** the [roadmap](04-roadmap.md) shows which milestones are done.

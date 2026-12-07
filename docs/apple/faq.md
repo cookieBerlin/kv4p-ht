@@ -1,4 +1,4 @@
-# kv4p HT for Apple — FAQ
+# Pocket Ham — FAQ
 
 For general questions about the radio, see the main [FAQ](../../FAQ.md).
 
@@ -204,7 +204,7 @@ The app is free software under the GNU GPL 3.0, like the whole kv4p HT project
 ([source code](https://github.com/cookieBerlin/kv4p-ht)). It contains Codec2 1.2.0
 (GNU LGPL 2.1) and the esptool flasher stub (GNU GPL 2.0 or later), both
 unmodified, and ports code from the Android app, java-aprs, javAX25 and
-esp32-flash-lib. **About kv4p HT** lists them with their licence texts. It also contains the names of
+esp32-flash-lib. **About Pocket Ham** lists them with their licence texts. It also contains the names of
 the APRS symbols from the [aprs.fi symbols index](https://github.com/hessu/aprs-symbol-index)
 (CC BY-SA 4.0) and the list of radios from the
 [APRS device identification database](https://github.com/aprsorg/aprs-deviceid) (CC BY-SA 2.0), which it

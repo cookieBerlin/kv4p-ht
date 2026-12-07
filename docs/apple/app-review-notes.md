@@ -5,7 +5,7 @@ contact details are entered there and stay out of this repository.
 
 ## Notes
 
-kv4p HT controls the kv4p HT, an open source handheld amateur radio, over
+Pocket Ham controls the kv4p HT, an open source handheld amateur radio, over
 Bluetooth LE. Real use needs the radio, because the phone has no amateur radio
 transmitter or receiver of its own.
 

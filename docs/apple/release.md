@@ -65,11 +65,11 @@ The store shows up to ten images per platform; the first three are seen in the s
 In [app-store-listing.md](app-store-listing.md), next to the [App Review notes](app-review-notes.md), with the limit
 of each field:
 
-- **Name:** *kv4p HT (by DB3AC)* (30 characters).
-- **Subtitle** (30 characters), such as *Control your kv4p HT radio*.
+- **Name:** *Pocket Ham for kv4p HT* (30 characters; [ADR-0081](adr/0081-app-name-pocket-ham.md)).
+- **Subtitle** (30 characters): *Voice and APRS on 2 m / 70 cm*.
 - **Promotional text** (170 characters; can be changed without a review).
-- **Description** (up to 4000 characters), from the features on the website. It says that the app is an unofficial
-  port, not affiliated with the kv4p HT project, and that it needs the radio.
+- **Description** (up to 4000 characters), from the features on the website. It says that the app is not an official
+  app of the kv4p HT project, and that it needs the radio.
 - **Keywords** (100 characters), such as ham radio, amateur radio, APRS, FreeDV, VHF, UHF, transceiver, repeater.
 - **Category** (proposed: Utilities), age rating, copyright line.
 - **Support, marketing and privacy policy URLs:** the pages of the website.

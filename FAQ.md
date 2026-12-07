@@ -18,7 +18,7 @@ If it doesn't detect your device while trying to flash, you may need to hold dow
 
 **Update:** Some people working on it and they have a working prototype,they're updating the [firmware to use Bluetooth instead of USB](https://github.com/VanceVagell/kv4p-ht/issues/107).
 
-**Apple app:** For the status of the macOS, iOS and iPadOS app, see the [Apple FAQ](docs/apple/faq.md).
+**Apple app:** For the status of Pocket Ham, the app for macOS, iOS and iPadOS, see its [FAQ](docs/apple/faq.md).
 # Q: When I plug my kv4p HT into my phone, none of the lights turn on and it doesn't seem to work. The kv4p HT app asks if the radio is plugged in. What gives?
 **A:** This is most common with v1.x versions of kv4p HT, since the ESP32 dev boards available on the market are often missing a couple resistors that tell Android to power it (computers ignore this and just send power). The most common solutions:
 

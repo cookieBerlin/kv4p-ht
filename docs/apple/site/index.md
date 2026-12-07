@@ -1,15 +1,16 @@
 ---
 pagetitle: Home
 hero: true
-description: A native app for iPhone, iPad and Mac for the kv4p HT, an open source handheld ham radio. Free, open source, without tracking.
+description: Pocket Ham, a native app for iPhone, iPad and Mac for the kv4p HT, an open source handheld ham radio. Free, open source, without tracking.
 ---
 
-## A native app for the kv4p HT
+## Pocket Ham, a native app for the kv4p HT
 
 The [kv4p HT]($kv4p$) is an open source handheld ham radio for 2 m or 70 cm: a small board that
 the phone controls, with no screen or buttons of its own. Its [open source project]($upstream$) makes the radio, its
-firmware and an Android app. This app is an unofficial port for Apple devices by DB3AC, written in Swift and SwiftUI
-for iPhone, iPad and Mac. It is not affiliated with the kv4p HT project, which makes and sells the radio. See
+firmware and an Android app. Pocket Ham brings the radio to Apple devices: written by DB3AC Angelo Cuccato in Swift
+and SwiftUI for iPhone, iPad and Mac. It is not an official app of the kv4p HT project, which makes and sells the
+radio. See
 [kv4p.com]($kv4p$) for what it looks like, how to build one and where to buy it.
 
 ::: screenshots
