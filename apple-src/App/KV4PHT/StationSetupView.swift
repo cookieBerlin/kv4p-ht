@@ -21,7 +21,7 @@ struct StationSetupView: View {
                         #endif
                 }
             } header: {
-                Text("Welcome to kv4p HT").foregroundStyle(Color.strongSecondary)
+                Text("Welcome to \(AboutInfo.appName)").foregroundStyle(Color.strongSecondary)
             } footer: {
                 Text("Transmitting needs an amateur radio licence. Without one, choose Listen only.").foregroundStyle(
                     Color.strongSecondary

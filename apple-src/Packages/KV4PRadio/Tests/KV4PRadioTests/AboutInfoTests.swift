@@ -35,17 +35,20 @@ struct AboutInfoTests {
         #expect(Set(sources.map(\.id)).count == sources.count)
     }
 
-    @Test("the About window names the developer of the Apple app")
+    @Test("the About window names the app, the radio it is for and its developer")
     func developer() {
-        #expect(AboutInfo.developer == "DB3AC")
-        #expect(AboutInfo.byline == "Apple app by DB3AC")
-        #expect(AboutInfo.components.first?.note == "© 2026 DB3AC · Source code: \(AboutInfo.sourceAddress)")
+        #expect(AboutInfo.appName == "Pocket Ham")
+        #expect(AboutInfo.developer == "DB3AC Angelo Cuccato")
+        #expect(AboutInfo.byline == "An app for the kv4p HT by DB3AC Angelo Cuccato")
+        #expect(
+            AboutInfo.components.first?.note == "© 2026 DB3AC Angelo Cuccato · Source code: \(AboutInfo.sourceAddress)"
+        )
     }
 
     @Test("the components name their licences; bundled licence texts are named once")
     func components() {
         let components = AboutInfo.components
-        #expect(components.first?.name == "kv4p HT for Apple platforms")
+        #expect(components.first?.name == "Pocket Ham")
         #expect(components.first?.licence == .gpl3)
         #expect(components.contains { $0.name == "Codec2 1.2.0" && $0.licence == .lgpl21 })
         #expect(components.contains { $0.name.hasPrefix("esptool flasher stub") && $0.licence == .gpl2OrLater })

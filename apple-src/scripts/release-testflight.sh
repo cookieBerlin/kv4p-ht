@@ -67,5 +67,5 @@ done
 if [[ -z "$dry_run" ]]; then
   echo "testflight: commit $changelog, with the section of build $build, in a pull request"
   echo "testflight: tag the build and publish it as a GitHub pre-release (ADR-0070):"
-  echo "  git tag -a apple-v$version-$build $commit -m \"kv4p HT for Apple $version ($build)\" && git push origin apple-v$version-$build"
+  echo "  git tag -a apple-v$version-$build $commit -m \"Pocket Ham $version ($build)\" && git push origin apple-v$version-$build"
 fi

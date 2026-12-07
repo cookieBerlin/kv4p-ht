@@ -28,11 +28,11 @@ page() {
 
 # The FAQ and the manual are read as on GitHub, so their anchors match.
 page docs/apple/faq.md gfm faq.html --metadata pagetitle=FAQ \
-  --metadata description="Questions and answers about the kv4p HT app for iPhone, iPad and Mac."
+  --metadata description="Questions and answers about Pocket Ham, the app for the kv4p HT on iPhone, iPad and Mac."
 page docs/apple/manual.md gfm manual.html --metadata pagetitle=Manual \
-  --metadata description="User manual of the kv4p HT app for iPhone, iPad and Mac."
+  --metadata description="User manual of Pocket Ham, the app for the kv4p HT on iPhone, iPad and Mac."
 page apple-src/App/KV4PHT/CHANGELOG.md gfm changelog.html --metadata pagetitle=Changelog \
-  --metadata description="What changed in each TestFlight build of the kv4p HT app for iPhone, iPad and Mac."
+  --metadata description="What changed in each TestFlight build of Pocket Ham, the app for the kv4p HT on iPhone, iPad and Mac."
 for source in "$site"/*.md; do
   name="$(basename "$source" .md)"
   page "docs/apple/site/$name.md" markdown "$name.html"

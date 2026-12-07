@@ -115,12 +115,12 @@ struct RootView: View {
                 CompactScreen(model: model, settingsPath: $settingsPath)
             } else {
                 NavigationStack(path: $settingsPath) {
-                    sideBySide.mainChrome(model, title: "kv4p HT", settingsPath: $settingsPath)
+                    sideBySide.mainChrome(model, title: AboutInfo.appName, settingsPath: $settingsPath)
                         .settingsDestinations(model)
                 }
             }
         #else
-            sideBySide.mainChrome(model, title: "kv4p HT").frame(minWidth: 720, minHeight: 600)
+            sideBySide.mainChrome(model, title: AboutInfo.appName).frame(minWidth: 720, minHeight: 600)
                 .transmitKeys(model)
         #endif
     }

@@ -51,7 +51,7 @@ struct SettingsView: View {
                 Section {
                     ForEach(pages.filter { $0 != .simulator }) { link(to: $0) }
                 }
-                Section { NavigationLink("About kv4p HT", value: SettingsDestination.about) }
+                Section { NavigationLink("About \(AboutInfo.appName)", value: SettingsDestination.about) }
             }
             .settingsPage("Settings", model: model)
         #endif

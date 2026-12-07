@@ -16,12 +16,12 @@ IPHONEOS_DEPLOYMENT_TARGET = 27.0
 SWIFT_VERSION = 6.0
 
 GENERATE_INFOPLIST_FILE = YES
-INFOPLIST_KEY_CFBundleDisplayName = kv4p HT
+INFOPLIST_KEY_CFBundleDisplayName = Pocket Ham
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.utilities
-INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = kv4p HT connects to your radio over Bluetooth.
-INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = kv4p HT sends your position in APRS beacons when you turn them on, also with the screen locked if you choose so, and shows how far away other stations are.
-INFOPLIST_KEY_NSLocationUsageDescription = kv4p HT sends your position in APRS beacons when you turn them on, also with the screen locked if you choose so, and shows how far away other stations are.
-INFOPLIST_KEY_NSMicrophoneUsageDescription = kv4p HT transmits your voice while you press the PTT button.
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = Pocket Ham connects to your radio over Bluetooth.
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = Pocket Ham sends your position in APRS beacons when you turn them on, also with the screen locked if you choose so, and shows how far away other stations are.
+INFOPLIST_KEY_NSLocationUsageDescription = Pocket Ham sends your position in APRS beacons when you turn them on, also with the screen locked if you choose so, and shows how far away other stations are.
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Pocket Ham transmits your voice while you press the PTT button.
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 // Buttons and links in a darker blue than the system's, which is too faint on a light background (ADR-0062).
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = StrongAccent

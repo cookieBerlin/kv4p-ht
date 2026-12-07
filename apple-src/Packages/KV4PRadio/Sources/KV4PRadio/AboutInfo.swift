@@ -50,11 +50,14 @@ public struct AboutInfo: Sendable {
         ),
     ]
 
-    /// The amateur radio call sign of the developer of the Apple app.
-    public static let developer = "DB3AC"
+    /// The name of the app; the radio and the original project are the kv4p HT (ADR-0081).
+    public static let appName = "Pocket Ham"
 
-    /// Who makes the Apple app, under the app name in the About window.
-    public static let byline = "Apple app by \(developer)"
+    /// The call sign and name of the developer of the app (ADR-0081).
+    public static let developer = "DB3AC Angelo Cuccato"
+
+    /// The radio the app is for and who makes it, under the app name in the About window.
+    public static let byline = "An app for the kv4p HT by \(developer)"
 
     /// The project, where the source code of every version is published.
     public static let sourceAddress = "https://github.com/cookieBerlin/kv4p-ht"
@@ -62,7 +65,7 @@ public struct AboutInfo: Sendable {
     /// The app first; then what it contains, then what it ports.
     public static let components = [
         Component(
-            name: "kv4p HT for Apple platforms",
+            name: appName,
             licence: .gpl3,
             note: "© 2026 \(developer) · Source code: \(sourceAddress)"
         ),

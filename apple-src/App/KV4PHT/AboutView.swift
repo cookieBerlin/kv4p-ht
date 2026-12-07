@@ -12,7 +12,7 @@ struct AboutView: View {
             Section {
                 VStack(spacing: 6) {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 40))
-                    Text("kv4p HT").font(.title)
+                    Text(AboutInfo.appName).font(.title)
                     Text(AboutInfo.byline).foregroundStyle(Color.strongSecondary)
                     Text(about.version)
                     if let url = URL(string: AboutInfo.sourceAddress) {
