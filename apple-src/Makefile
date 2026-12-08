@@ -59,6 +59,11 @@ vectors-check: vectors
 		git diff --unified=0 -- '$(VECTORS)' $(VENDORED) | cut -c1-200 | head -60 >&2; exit 1; fi
 	@echo "vectors: ok"
 
+# The SSTV audio check (ADR-0063): test signals through the radio's ADPCM, decoded by Robot36. Needs python3 and
+# JDK 17; writes .../tools/sstv-vectors/build/check. Not part of `ci`: it measures once, it does not guard.
+sstv-check:
+	JAVA_HOME="$(JAVA17_HOME)" ../tools/sstv-vectors/audio-check.sh
+
 # Replaces the bundled nightly firmware (ADR-0049); commit the result after a hardware test. Not part of `ci`.
 nightly-firmware:
 	scripts/update-nightly-firmware.sh

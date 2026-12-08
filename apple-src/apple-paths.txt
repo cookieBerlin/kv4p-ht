@@ -5,5 +5,6 @@ apple-src
 docs/apple
 tools/test-vectors
 tools/codec2-vectors
+tools/sstv-vectors
 .github/workflows/apple-ci.yml
 .github/workflows/apple-pages.yml
