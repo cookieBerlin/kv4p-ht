@@ -16,6 +16,13 @@ public struct SSTVPixelBuffer: Sendable {
         self.height = height
         line = 0
     }
+
+    init(width: Int, height: Int, line: Int, pixels: [UInt32]) {
+        self.pixels = pixels
+        self.width = width
+        self.height = height
+        self.line = line
+    }
 }
 
 enum ColorConverter {

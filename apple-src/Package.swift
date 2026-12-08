@@ -98,6 +98,7 @@ let package = Package(
         // SSTV, decoder ported from Robot36 (ADR-0063).
         .target(
             name: "KV4PSSTV",
+            dependencies: ["KV4PAudio", "KV4PProtocol"],
             path: "Packages/KV4PSSTV/Sources/KV4PSSTV"
         ),
         .testTarget(
