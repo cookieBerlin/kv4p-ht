@@ -144,7 +144,7 @@ let package = Package(
             dependencies: [
                 "KV4PDiagnostics",
                 "KV4PProtocol", "KV4PTransport", "KV4PAudio", "KV4PPersistence", "KV4PAPRS", "KV4PDigital",
-                "KV4PFlasher", "KV4PSimulator",
+                "KV4PFlasher", "KV4PSimulator", "KV4PSSTV",
             ],
             path: "Packages/KV4PRadio/Sources/KV4PRadio"
         ),
@@ -152,7 +152,7 @@ let package = Package(
             name: "KV4PRadioTests",
             dependencies: [
                 "KV4PRadio", "KV4PAudio", "KV4PPersistence", "KV4PAPRS", "KV4PDigital", "KV4PFlasher",
-                "KV4PSimulator", "KV4PTestSupport",
+                "KV4PSimulator", "KV4PSSTV", "KV4PTestSupport",
             ],
             path: "Packages/KV4PRadio/Tests/KV4PRadioTests",
             resources: [.copy("Vectors")]

@@ -357,6 +357,8 @@ public final class RadioViewModel {
     }
 
     let rxAudio = RXAudioPlayer()
+    /// SSTV from the received audio, with its gallery (ADR-0063).
+    public let sstv: SSTVReception
     /// The station's callsign for APRS, normalised; empty disables sending. Kept apart from `aprs`, which is still
     /// being changed when its callbacks read the callsign.
     public var callsign = "" {
@@ -685,6 +687,8 @@ public final class RadioViewModel {
         bluetoothScanner: (any BLEScanning)? = nil,
         failureAlerts: (any FailureAlerting)? = nil,
         messageNotifier: (any APRSMessageNotifying)? = nil,
+        sstvGallery: (any SSTVGalleryStoring)? = nil,
+        sstvNotifier: (any SSTVImageNotifying)? = nil,
         permissions: (any PermissionChecking)? = nil,
         diagnostics: DiagnosticLog? = nil,
         crashReports: CrashReportStore? = nil,
@@ -710,6 +714,11 @@ public final class RadioViewModel {
         self.bluetoothScanner = bluetoothScanner
         self.failureAlerts = failureAlerts
         self.messageNotifier = messageNotifier
+        sstv = SSTVReception(
+            gallery: sstvGallery,
+            notifier: sstvNotifier,
+            now: { Date(timeIntervalSince1970: Double(now()) / 1000) }
+        )
         self.diagnostics = diagnostics
         liveLog = diagnostics.map { LiveLog(diagnostics: $0) }
         self.crashReports = crashReports
@@ -751,11 +760,15 @@ public final class RadioViewModel {
                 diagnostics: diagnostics
             )
         }
+        sstv.frequency = { [weak self] in self?.frequency }
+        sstv.isAppActive = { [weak self] in self?.isAppActive ?? true }
+        sstv.onSettingsChange = { [weak self] in self?.sstvSettingsChanged() }
         let stored = settings?.load()
         if AppSettings.isUnreadable(stored) {
             diagnostics?.log(.error, .storage, "The settings could not be read, so all are back to their defaults")
         }
         restore(AppSettings(data: stored))
+        sstv.load()
         liveLog?.onFilterChange = { [weak self] _ in self?.saveSettings() }
         diagnostics?.log(
             .info,
@@ -785,6 +798,9 @@ public final class RadioViewModel {
         settings.isSettingsSyncEnabled = isSettingsSyncEnabled
         settings.isAPRSEnabled = isAPRSEnabled
         settings.isMapEnabled = isMapEnabled
+        settings.isSSTVEnabled = sstv.isEnabled
+        settings.notifiesAboutSSTVImages = sstv.notifies
+        settings.sstvRetentionDays = sstv.retentionDays
         settings.mapLayers = mapLayers
         settings.isMapShownAsList = isMapShownAsList
         settings.mapBand = mapBand
@@ -841,6 +857,9 @@ public final class RadioViewModel {
         isSettingsSyncEnabled = settings.isSettingsSyncEnabled
         isAPRSEnabled = settings.isAPRSEnabled
         isMapEnabled = settings.isMapEnabled
+        sstv.isEnabled = settings.isSSTVEnabled
+        sstv.notifies = settings.notifiesAboutSSTVImages
+        sstv.retentionDays = settings.sstvRetentionDays
         mapLayers = settings.mapLayers
         isMapShownAsList = settings.isMapShownAsList
         mapBand = settings.mapBand
@@ -1087,8 +1106,8 @@ public final class RadioViewModel {
 
     /// Everything but Bluetooth, which the connection itself asks for; the simulator needs nothing real.
     private func askForPermissions() {
-        if notifiesAboutMessages {
-            askForNotifications()
+        if notifiesAboutMessages && messageNotifier != nil || sstv.wantsNotifications {
+            permissions?.request(.notifications)
         }
         guard selectedConnection != .simulator else { return }
         permissions?.request(.microphone)
@@ -1381,7 +1400,7 @@ public final class RadioViewModel {
         await tearDown()
         diagnostics?.log(.info, .connection, "Connecting over \(Self.kind(of: selectedConnection))")
         askForPermissions()
-        let controller = makeController(selectedConnection, rxAudio)
+        let controller = makeController(selectedConnection, RXAudioTee(rxAudio, sstv.receiver))
         self.controller = controller
         await controller.setTXLimits(txLimits)
         connection = selectedConnection
@@ -1966,6 +1985,22 @@ public final class RadioViewModel {
 
     /// Goes up with each request to show a chat from elsewhere, for the views to bring the APRS page to the front.
     public private(set) var chatRequestCount = 0
+
+    /// Goes up with each request to show the SSTV page, for the views to bring it to the front.
+    public private(set) var sstvRequestCount = 0
+
+    /// From the notification of an image: the SSTV page, wherever the user was (ADR-0063).
+    public func showSSTV() {
+        sstvRequestCount += 1
+    }
+
+    /// Saved; notifications switched on ask for the permission, as for messages.
+    private func sstvSettingsChanged() {
+        saveSettings()
+        if !isRestoring, sstv.wantsNotifications {
+            permissions?.request(.notifications)
+        }
+    }
 
     /// From a notification: the chat on the chats page, wherever the user was.
     public func openChat(with peer: String) {

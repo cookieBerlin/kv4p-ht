@@ -23,6 +23,11 @@ public struct SSTVImage: Equatable, Sendable {
 public struct SSTVProgress: Equatable, Sendable {
     public let image: SSTVImage
     public let lines: Int
+
+    public init(image: SSTVImage, lines: Int) {
+        self.image = image
+        self.lines = lines
+    }
 }
 
 /// Decodes SSTV from the radio's received audio (ADR-0063): a sink beside the player, which decodes on a queue of its

@@ -13,6 +13,14 @@ public struct SSTVGalleryItem: Equatable, Identifiable, Sendable {
     public let frequency: Float?
     /// The PNG file.
     public let url: URL
+
+    public init(id: String, mode: String, date: Date, frequency: Float?, url: URL) {
+        self.id = id
+        self.mode = mode
+        self.date = date
+        self.frequency = frequency
+        self.url = url
+    }
 }
 
 /// The received images, kept on this device only (ADR-0063).
