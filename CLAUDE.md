@@ -40,7 +40,9 @@ These rules apply to all work on the Apple port (`apple-src/`, `docs/apple/`,
    docs or commit metadata. Use placeholders such as `N0CALL` and documentation
    IP ranges/domains (`example.com`). Exception: the fork maintainer's GitHub
    display name as author of merge commits created by GitHub (e-mail addresses
-   stay GitHub noreply addresses).
+   stay GitHub noreply addresses); the developer of the Apple app as
+   *DB3AC Angelo Cuccato* in its About window, on its website and in its
+   copyright line ([ADR-0081](docs/apple/adr/0081-app-name-pocket-ham.md)).
 7. **Architecture decisions require an ADR** in `docs/apple/adr/` (see
    [ADR-0001](docs/apple/adr/0001-record-architecture-decisions.md)). Accepted ADRs
    are immutable; supersede them with a new ADR.

@@ -189,8 +189,8 @@ final class AccessibilityAuditTests: XCTestCase {
         private func auditAbout() throws {
             app.activate()
             app.menuBars.menuBarItems.element(boundBy: 1).click()
-            app.menuItems["About kv4p HT"].firstMatch.click()
-            XCTAssertTrue(app.windows["About kv4p HT"].waitForExistence(timeout: 5), "The About window did not open")
+            app.menuItems["About Pocket Ham"].firstMatch.click()
+            XCTAssertTrue(app.windows["About Pocket Ham"].waitForExistence(timeout: 5), "The About window did not open")
             try audit("default about")
             try auditWhatsNew(size: "default")
             app.closeAbout()
@@ -217,7 +217,7 @@ final class AccessibilityAuditTests: XCTestCase {
     /// settings.
     private func auditWhatsNew(size: String) throws {
         #if os(iOS)
-            let about = app.buttons["About kv4p HT"].firstMatch
+            let about = app.buttons["About Pocket Ham"].firstMatch
             guard reveal(about) == .onScreen else {
                 record("A11Y \(size) about: not reached")
                 return

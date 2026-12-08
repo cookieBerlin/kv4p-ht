@@ -1,0 +1,2 @@
+/* The app name in the menu bar of the Mac; the product name stays KV4PHT (ADR-0081). */
+"CFBundleName" = "Pocket Ham";

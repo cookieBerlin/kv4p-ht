@@ -20,8 +20,10 @@ struct KV4PHTApp: App {
         #endif
         #if os(macOS)
             Settings { SettingsView(model: model).preferredColorScheme(demoColorScheme) }
-            Window("About kv4p HT", id: AboutCommand.window) { AboutView().preferredColorScheme(demoColorScheme) }
-                .windowResizability(.contentSize)
+            Window("About \(AboutInfo.appName)", id: AboutCommand.window) {
+                AboutView().preferredColorScheme(demoColorScheme)
+            }
+            .windowResizability(.contentSize)
         #endif
     }
 
@@ -51,13 +53,13 @@ struct KV4PHTApp: App {
         }
     }
 
-    /// "About kv4p HT" in the app menu opens the About window instead of the standard panel.
+    /// "About Pocket Ham" in the app menu opens the About window instead of the standard panel.
     private struct AboutCommand: View {
         static let window = "about"
         @Environment(\.openWindow) private var openWindow
 
         var body: some View {
-            Button("About kv4p HT") { openWindow(id: Self.window) }
+            Button("About \(AboutInfo.appName)") { openWindow(id: Self.window) }
         }
     }
 #endif

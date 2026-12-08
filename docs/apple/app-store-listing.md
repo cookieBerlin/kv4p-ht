@@ -8,12 +8,12 @@ there by hand, field by field; the limit of each field is in its heading. The no
 
 | Field | Value |
 |---|---|
-| Name (30) | kv4p HT (by DB3AC) |
-| Subtitle (30) | Ham radio for the kv4p HT |
+| Name (30) | Pocket Ham for kv4p HT |
+| Subtitle (30) | Voice and APRS on 2 m / 70 cm |
 | Primary category | Utilities |
 | Secondary category | Reference |
 | Age rating | 4+; no item of the questionnaire applies. Messages over APRS are not moderated, so *Unrestricted Web Access* and *User-Generated Content* are answered for APRS-IS, see below. |
-| Copyright | 2026 DB3AC |
+| Copyright | 2026 DB3AC Angelo Cuccato |
 | Support URL | <https://cookieberlin.github.io/kv4p-ht/support.html> |
 | Marketing URL | <https://cookieberlin.github.io/kv4p-ht/> |
 | Privacy Policy URL | <https://cookieberlin.github.io/kv4p-ht/privacy.html> |
@@ -29,11 +29,11 @@ and maps, FreeDV digital voice.
 
 ## Description (4000)
 
-kv4p HT turns your iPhone, iPad or Mac into a ham radio transceiver, together with the kv4p HT: an open source
+Pocket Ham turns your iPhone, iPad or Mac into a ham radio transceiver, together with the kv4p HT: an open source
 handheld radio for 2 m or 70 cm, a small board without a screen or buttons of its own, which the app controls.
 
-This app is an unofficial port for Apple devices by DB3AC, written in Swift for iPhone, iPad and Mac. It is not
-affiliated with the kv4p HT project, which makes and sells the radio. You need the radio to use it on air; see
+Pocket Ham is made by DB3AC Angelo Cuccato, written in Swift for iPhone, iPad and Mac. It is not an official app of
+the kv4p HT project, which makes and sells the radio. You need the radio to use it on air; see
 kv4p.com for how to build or buy one.
 
 RECEIVE AND TRANSMIT

@@ -1,6 +1,6 @@
 ---
 pagetitle: Support
-description: Help with the kv4p HT (by DB3AC) app.
+description: Help with the Pocket Ham app.
 ---
 
 # Support

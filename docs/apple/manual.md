@@ -1,4 +1,4 @@
-# kv4p HT for Apple — User Manual
+# Pocket Ham — User Manual
 
 > **Status:** the Apple app is in development and not released yet. This manual
 > grows with each feature; sections marked *planned* describe intended behaviour.
@@ -512,7 +512,7 @@ the simulator is the chosen radio, its page follows in a group of its own.
 | **APRS** | Packets, position beacon, units, history, digipeating, iGate, APRS-IS feed |
 | **Memories** | Groups and memories: sort, edit, import |
 | **Simulator** | The simulated radio; only while it is the chosen radio |
-| **About kv4p HT** | 📱 Version, licences and what's new; on the Mac in the **kv4p HT** menu |
+| **About Pocket Ham** | 📱 Version, licences and what's new; on the Mac in the **Pocket Ham** menu |
 
 **Pages** keeps the app simple for those who do not need all of it. **APRS**, on by default,
 switches APRS off as a whole: the packets, the chats and the APRS page of the settings go, and the app
@@ -549,7 +549,7 @@ its settings between launches:
 - **APRS list:** the list filter.
 - **Memories:** the group shown.
 
-**kv4p HT → About kv4p HT** (📱 at the end of ⚙ **Settings**) shows the version, build and commit of the app, and the licences of everything it contains
+**Pocket Ham → About Pocket Ham** (📱 at the end of ⚙ **Settings**) shows the version, build and commit of the app, and the licences of everything it contains
 or is ported from, with the licence texts. **What's New** there shows the
 [changelog](../../apple-src/App/KV4PHT/CHANGELOG.md): what changed in each TestFlight build, newest first. After an
 update, the app shows once what is new in that build; after the first installation it does not.
