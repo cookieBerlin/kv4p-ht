@@ -45,11 +45,13 @@ privacy:
 changed:
 	@scripts/apple-changed.sh '$(BASE)' '$(HEAD_REF)' $(ORACLE) $(CODE)
 
-# Regenerates the golden test vectors from the unmodified Android code (ADR-0004)
-# and the vendored Codec2 with its vectors from the pinned upstream commit (ADR-0027).
+# Regenerates the golden test vectors from the unmodified Android code (ADR-0004),
+# the vendored Codec2 with its vectors from the pinned upstream commit (ADR-0027)
+# and the SSTV vectors from the pinned Robot36 (ADR-0063; needs python3).
 vectors:
 	JAVA_HOME="$(JAVA17_HOME)" $(GRADLEW) --quiet --project-dir ../tools/test-vectors run
 	../tools/codec2-vectors/generate.sh
+	JAVA_HOME="$(JAVA17_HOME)" ../tools/sstv-vectors/generate.sh
 
 # Fails if the committed vectors or vendored sources differ from the generator output.
 vectors-check: vectors

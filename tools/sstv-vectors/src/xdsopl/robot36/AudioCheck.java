@@ -5,23 +5,15 @@
 // Usage: AudioCheck <directory with <mode>.png and <mode>.wav> <output directory> <mode>...
 package xdsopl.robot36;
 
-import com.vagell.kv4pht.radio.ImaAdpcm;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Locale;
 import javax.imageio.ImageIO;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.UnsupportedAudioFileException;
 
 public final class AudioCheck {
-    private static final int SAMPLE_RATE = 16000;
-    // A 128-byte block of the firmware's RX audio decodes to 249 samples (globals.h).
-    private static final int ADPCM_BLOCK_SAMPLES = 249;
+    private static final int SAMPLE_RATE = Signals.SAMPLE_RATE;
     // Peak levels relative to full scale: loud, typical and quiet reception.
     private static final int[] LEVELS_DB = {-1, -12, -24};
     // The colour bars and the grey ramp fill the top three quarters of the card (signals.py). Below them,
@@ -41,11 +33,11 @@ public final class AudioCheck {
             for (int i = 2; i < args.length; i++) {
                 String mode = args[i];
                 BufferedImage card = ImageIO.read(new File(in, mode + ".png"));
-                short[] signal = readWav(new File(in, mode + ".wav"));
+                short[] signal = Signals.readWav(new File(in, mode + ".wav"));
                 for (int level : LEVELS_DB) {
                     short[] scaled = scale(signal, level);
                     Result clean = decode(scaled);
-                    Result adpcm = decode(adpcmRoundTrip(scaled));
+                    Result adpcm = decode(Signals.pcm(Signals.adpcm(scaled), scaled.length));
                     String name = mode + "_" + -level + "dB";
                     write(clean, new File(out, name + "_clean.png"));
                     write(adpcm, new File(out, name + "_adpcm.png"));
@@ -100,19 +92,6 @@ public final class AudioCheck {
         return image;
     }
 
-    /** Encodes and decodes the signal in the firmware's blocks, as it travels from the radio to the app. */
-    private static short[] adpcmRoundTrip(short[] pcm) {
-        ImaAdpcm.Encoder encoder = new ImaAdpcm.Encoder();
-        short[] result = new short[pcm.length];
-        byte[] block = new byte[ImaAdpcm.encodedSize(ADPCM_BLOCK_SAMPLES)];
-        for (int offset = 0; offset < pcm.length; offset += ADPCM_BLOCK_SAMPLES) {
-            int samples = Math.min(ADPCM_BLOCK_SAMPLES, pcm.length - offset);
-            int bytes = encoder.encodeBlock(pcm, offset, samples, block, 0);
-            ImaAdpcm.decodeBlock(block, 0, bytes, result, offset, samples);
-        }
-        return result;
-    }
-
     private static short[] scale(short[] pcm, int levelDb) {
         int peak = 1;
         for (short sample : pcm) {
@@ -156,16 +135,4 @@ public final class AudioCheck {
         }
     }
 
-    private static short[] readWav(File file) throws IOException, UnsupportedAudioFileException {
-        try (AudioInputStream stream = AudioSystem.getAudioInputStream(file)) {
-            if (stream.getFormat().getSampleRate() != SAMPLE_RATE || stream.getFormat().getChannels() != 1
-                    || stream.getFormat().getSampleSizeInBits() != 16) {
-                throw new IOException(file + ": expected 16 kHz, mono, 16 bit");
-            }
-            byte[] bytes = stream.readAllBytes();
-            short[] pcm = new short[bytes.length / 2];
-            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
-            return pcm;
-        }
-    }
 }
