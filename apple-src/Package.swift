@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "KV4PAPRS", targets: ["KV4PAPRS"]),
         .library(name: "KV4PDigital", targets: ["KV4PDigital"]),
         .library(name: "KV4PFlasher", targets: ["KV4PFlasher"]),
+        .library(name: "KV4PSSTV", targets: ["KV4PSSTV"]),
     ],
     targets: [
         .target(
@@ -92,6 +93,17 @@ let package = Package(
             name: "KV4PDigitalTests",
             dependencies: ["KV4PDigital", "CCodec2", "KV4PAudio", "KV4PSimulator", "KV4PTestSupport"],
             path: "Packages/KV4PDigital/Tests/KV4PDigitalTests",
+            resources: [.copy("Vectors")]
+        ),
+        // SSTV, decoder ported from Robot36 (ADR-0063).
+        .target(
+            name: "KV4PSSTV",
+            path: "Packages/KV4PSSTV/Sources/KV4PSSTV"
+        ),
+        .testTarget(
+            name: "KV4PSSTVTests",
+            dependencies: ["KV4PSSTV", "KV4PAudio", "KV4PTestSupport"],
+            path: "Packages/KV4PSSTV/Tests/KV4PSSTVTests",
             resources: [.copy("Vectors")]
         ),
         // ESP32 ROM bootloader flashing like esp32-flash-lib (ADR-0009, ADR-0028).
