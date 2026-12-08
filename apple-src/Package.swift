@@ -53,12 +53,12 @@ let package = Package(
         ),
         .target(
             name: "KV4PPersistence",
-            dependencies: ["KV4PDiagnostics"],
+            dependencies: ["KV4PDiagnostics", "KV4PSSTV"],
             path: "Packages/KV4PPersistence/Sources/KV4PPersistence"
         ),
         .testTarget(
             name: "KV4PPersistenceTests",
-            dependencies: ["KV4PPersistence"],
+            dependencies: ["KV4PPersistence", "KV4PSSTV"],
             path: "Packages/KV4PPersistence/Tests/KV4PPersistenceTests",
             resources: [.copy("Fixtures")]
         ),
