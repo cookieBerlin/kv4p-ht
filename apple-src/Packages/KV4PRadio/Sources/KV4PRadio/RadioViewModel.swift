@@ -25,7 +25,8 @@ public protocol RadioControlling: Actor {
     func stopTransmitting()
     func tune(to memory: ChannelMemory) throws(RadioError)
     func transmitAX25(_ frame: [UInt8], frequency: Float) throws(RadioError)
-    func sendAccessTone(_ tone: AccessTone) async throws(RadioError) -> AccessToneResult
+    func sendAccessTone(_ tone: AccessTone) async throws(RadioError) -> SignalResult
+    func sendSSTV(_ samples: [Int16]) async throws(RadioError) -> SignalResult
     func startScan(_ memories: [ChannelMemory]) throws(RadioError)
     func stopScan()
 }

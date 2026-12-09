@@ -9,8 +9,7 @@ public struct AccessTone: Equatable, Sendable {
     public static let defaultLengthMs = 1000
     public static let defaultWaitMs = 200
 
-    /// Half of full scale, for now: the deviation it causes is for a hardware test to check.
-    private static let level = 0.5
+    private static let level = GeneratedSignal.level
     /// On the device, close to the ear: a tone sounds far louder than speech at the same level. Found by ear on an
     /// iPhone with the volume of the app at full.
     private static let deviceLevel = 0.02
