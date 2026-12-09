@@ -121,5 +121,35 @@ extension RadioViewModel {
             await save(memory)
         }
         receiveDemo(DemoContent.aprsLines(small: small))
+        sstv.handle(.completed(DemoContent.sstvCard(mode: "PD 120", width: 640, height: 496)))
+        sstv.handle(.completed(DemoContent.sstvCard(mode: "Martin 1", width: 320, height: 256)))
+        let card = DemoContent.sstvCard(mode: "Robot 36 Color", width: 320, height: 240)
+        // As the receiver shows it: the rows to come are black.
+        let pixels = card.pixels.prefix(150 * 320) + [UInt32](repeating: 0xff00_0000, count: 90 * 320)
+        let underWay = SSTVImage(mode: card.mode, width: 320, height: 240, pixels: Array(pixels))
+        sstv.handle(.progress(SSTVProgress(image: underWay, lines: 150)))
+    }
+}
+
+extension DemoContent {
+    private static let bars: [UInt32] = [
+        0xffff_ffff, 0xffff_ff00, 0xff00_ffff, 0xff00_ff00, 0xffff_00ff, 0xffff_0000, 0xff00_00ff, 0xff00_0000,
+    ]
+
+    /// A test card for the SSTV page of the demo: colour bars over the top half, a grey ramp below.
+    static func sstvCard(mode: String, width: Int, height: Int) -> SSTVImage {
+        var pixels: [UInt32] = []
+        pixels.reserveCapacity(width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                if y < height / 2 {
+                    pixels.append(bars[x * bars.count / width])
+                } else {
+                    let grey = UInt32(255 * x / (width - 1))
+                    pixels.append(0xff00_0000 | grey << 16 | grey << 8 | grey)
+                }
+            }
+        }
+        return SSTVImage(mode: mode, width: width, height: height, pixels: pixels)
     }
 }
