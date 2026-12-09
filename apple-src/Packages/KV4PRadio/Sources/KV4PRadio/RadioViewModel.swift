@@ -1290,6 +1290,19 @@ public final class RadioViewModel {
         Task { await simulator.hear(frame) }
     }
 
+    /// The demo test card as an SSTV image on air in `mode`, so that the SSTV page can be tried without a radio. It
+    /// is encoded off the main actor: PD 180 takes over three million samples.
+    public func simulateSSTV(_ mode: SSTVEncoder.Mode) {
+        guard let simulator else { return }
+        Task {
+            let signal = await Task.detached(priority: .utility) {
+                let card = DemoContent.sstvCard(mode: mode.name, width: mode.width, height: mode.height)
+                return try? SSTVEncoder(mode: mode).samples(of: card)
+            }.value
+            if let signal { await simulator.play(signal) }
+        }
+    }
+
     // MARK: Firmware
 
     /// Flashing needs USB and the bundled firmware, so only the Mac can.

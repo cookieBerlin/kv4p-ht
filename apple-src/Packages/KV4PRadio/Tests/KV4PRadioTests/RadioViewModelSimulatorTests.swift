@@ -130,6 +130,12 @@ struct RadioViewModelSimulatorTests {
         func loseConnection() async {}
 
         func hear(_ frame: [UInt8]) async {}
+
+        private(set) var played: [[Float]] = []
+
+        func play(_ signal: [Float]) async {
+            played.append(signal)
+        }
     }
 
     static func rampModel(_ fake: FakeSimulator, step: Duration) -> RadioViewModel {
@@ -145,6 +151,17 @@ struct RadioViewModelSimulatorTests {
             simulator: fake,
             simulatedSignalStep: step
         )
+    }
+
+    @Test("the demo test card goes on air as an SSTV image in the chosen mode; without a simulator nothing does")
+    func sstv() async throws {
+        let fake = FakeSimulator()
+        let model = Self.rampModel(fake, step: .zero)
+        model.simulateSSTV(.martin1)
+        #expect(await KV4PTestSupport.eventually { fake.played.count == 1 })
+        let card = DemoContent.sstvCard(mode: "Martin 1", width: 320, height: 256)
+        #expect(try fake.played.first == SSTVEncoder(mode: .martin1).samples(of: card))
+        RadioViewModelTests.model().simulateSSTV(.robot36)
     }
 
     @Test("the ramp plays every strength up and down, then ends without a signal")
