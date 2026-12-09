@@ -136,6 +136,7 @@ struct SimulatorRadioTests {
         await radio.setSignal(.s9)
         await radio.loseConnection()
         await radio.hear([1])
+        await radio.play([0.5])
         let transport = radio.makeTransport()
         var states = transport.states.makeAsyncIterator()
         var bytes = transport.incoming.makeAsyncIterator()
@@ -148,6 +149,8 @@ struct SimulatorRadioTests {
         #expect(await transport.simulator.carrier == nil)
         await radio.hear([0x82, 0xA0, 0x41])
         #expect(await bytes.next() != nil)
+        await radio.play([1, -1, 0.5])
+        #expect(await transport.simulator.isPlaying)
         await radio.loseConnection()
         var last: TransportState?
         while last != .failed(.connectionLost), let state = await states.next() {

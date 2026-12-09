@@ -1,3 +1,4 @@
+import Foundation
 import KV4PAudio
 import Testing
 
@@ -147,5 +148,48 @@ struct RXAudioTests {
         let tx = try events(simulator.advance(to: .milliseconds(783)))
         #expect(tx.audioBlocks.isEmpty)
         #expect(try events(simulator.advance(to: .milliseconds(799))).audioBlocks.count == 1)
+    }
+
+    /// A tone of 1 kHz at a level of 8000, as a recording.
+    static let recording = (0..<800).map { Int16((8000 * sin(2 * Double.pi * Double($0) / 16)).rounded()) }
+
+    @Test("a transmission plays once over the received audio, with the squelch open and S9 meanwhile")
+    func transmission() throws {
+        var simulator = Self.listening(flags: [.rxAudioOpen, .rssiEnabled])
+        let started = try events(simulator.play(Self.recording, at: .zero))
+        #expect(started.states.last.map { !$0.radio.flags.contains(.squelched) } == true)
+        #expect(simulator.deviceState.latestRssi == SimulatedSignal.s9.rssi)
+        #expect(simulator.isPlaying)
+        let output = try events(simulator.advance(to: .milliseconds(200)))
+        let samples = Self.decoded(output.audioBlocks)
+        // ADPCM needs a few samples after the loud end to reach silence again.
+        #expect(samples.prefix(800).map { abs(Int($0)) }.max().map { (7000...9000).contains($0) } == true)
+        #expect(samples.dropFirst(900).allSatisfy { abs(Int($0)) < 50 })
+        // When it ends, the squelch closes again and the state says so.
+        #expect(!simulator.isPlaying)
+        #expect(output.states.last.map { $0.radio.flags.contains(.squelched) } == true)
+        #expect(simulator.deviceState.latestRssi == 0)
+    }
+
+    @Test("over a carrier, the transmission replaces its tone, and the carrier stays")
+    func transmissionOverCarrier() throws {
+        var scenario = Scenario()
+        scenario.carrier = Carrier(toneHz: 1000, amplitude: 100, rssi: 120)
+        var simulator = Self.listening(scenario, flags: [.rxAudioOpen, .rssiEnabled])
+        _ = simulator.play(Self.recording, at: .zero)
+        #expect(simulator.deviceState.latestRssi == 120)
+        let samples = Self.decoded(try events(simulator.advance(to: .milliseconds(200))).audioBlocks)
+        #expect(samples.prefix(800).map { abs(Int($0)) }.max().map { $0 > 7000 } == true)
+        #expect(samples.dropFirst(900).map { abs(Int($0)) }.max().map { $0 < 200 } == true)
+        #expect(!simulator.deviceState.radio.flags.contains(.squelched))
+    }
+
+    @Test("in FreeDV mode the modem hears no analog transmission; it waits")
+    func transmissionInFreeDV() throws {
+        var simulator = Self.listening(flags: [.rxAudioOpen, .freeDV2400B])
+        _ = simulator.play(Self.recording, at: .zero)
+        #expect(simulator.deviceState.radio.flags.contains(.squelched))
+        #expect(try events(simulator.advance(to: .milliseconds(200))).digitalFrames.isEmpty)
+        #expect(simulator.isPlaying)
     }
 }

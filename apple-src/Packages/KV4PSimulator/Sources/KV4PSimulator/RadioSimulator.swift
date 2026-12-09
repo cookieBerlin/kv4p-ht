@@ -17,7 +17,8 @@ public struct TransmittedPacket: Equatable, Sendable {
 /// must not decrease. Deadlines that pass between calls (status reports, watchdog) are processed in order.
 ///
 /// RX audio follows `carrier`: without one the squelch is closed and the audio muted. In FreeDV 2400B mode the
-/// carrier's voice frames replace the RX audio, and a signal without them keeps the squelch closed.
+/// carrier's voice frames replace the RX audio, and a signal without them keeps the squelch closed. A transmission
+/// (`play`) is heard once in place of the carrier's tone, such as an SSTV image.
 ///
 /// Not simulated yet: the FreeDV modem itself, the AX.25 TX scheduler (accepted
 /// packets are recorded in `transmittedPackets`) and the physical PTT button.
@@ -57,6 +58,12 @@ public struct RadioSimulator: Sendable {
     /// The next of the carrier's voice frames.
     private var voiceFrameIndex = 0
     private var noise = NoiseGenerator()
+    /// The samples of a transmission on air, and the next of them.
+    private var transmission: [Int16] = []
+    private var transmissionIndex = 0
+
+    /// A transmission is on air.
+    public var isPlaying: Bool { transmissionIndex < transmission.count }
 
     /// Boots the device at time zero.
     public init(scenario: Scenario = Scenario()) {
@@ -82,7 +89,8 @@ public struct RadioSimulator: Sendable {
         if mode == .tx {
             radio.flags.insert(.txActive)
         }
-        let rssi = radio.flags.contains(.rssiEnabled) ? carrier?.rssi ?? 0 : 0
+        let heard = carrier?.rssi ?? (isPlaying ? SimulatedSignal.s9.rssi : 0)
+        let rssi = radio.flags.contains(.rssiEnabled) ? heard : 0
         return DeviceState(radio: radio, radioModuleStatus: scenario.radioModuleStatus, mode: mode, latestRssi: rssi)
     }
 
@@ -143,6 +151,17 @@ public struct RadioSimulator: Sendable {
                 simulator.carrier = carrier
                 simulator.stateDirty = true
             }
+            return []
+        }
+    }
+
+    /// A transmission starts on the receive frequency: its samples at `KV4P.audioSampleRate`, heard once at S9, or
+    /// at the carrier's strength over a carrier. It passes as the audio streams, and only an analog radio hears it.
+    public mutating func play(_ samples: [Int16], at time: Duration) -> [UInt8] {
+        step(to: time) { simulator in
+            simulator.transmission = samples
+            simulator.transmissionIndex = 0
+            simulator.stateDirty = true
             return []
         }
     }
@@ -216,6 +235,7 @@ public struct RadioSimulator: Sendable {
     /// The squelch: a carrier opens it from the set level on, taken as the same as the S-meter value; in FreeDV mode
     /// only one with voice frames (`freeDvSquelch.open()`).
     private var isSignalOpen: Bool {
+        if isPlaying, !isFreeDV { return true }
         guard let carrier, SMeter.value(rssi: carrier.rssi) >= Int(applied.squelch) else { return false }
         return !isFreeDV || !carrier.voiceFrames.isEmpty
     }
@@ -234,10 +254,25 @@ public struct RadioSimulator: Sendable {
     private mutating func nextRXSamples() -> [Int16] {
         (0..<KV4P.audioBlockSamples).map { _ in
             defer { toneIndex = (toneIndex + 1) % KV4P.audioSampleRate }
-            guard isSignalOpen, let carrier else { return 0 }
+            guard isSignalOpen else { return 0 }
+            if isPlaying { return nextTransmissionSample() }
+            guard let carrier else { return 0 }
             let noisy = Int(carrier.sample(toneIndex)) + noise.next(level: carrier.noiseAmplitude)
             return Int16(clamping: noisy)
         }
+    }
+
+    /// The transmission's next sample; after the last, the squelch follows the carrier again.
+    private mutating func nextTransmissionSample() -> Int16 {
+        defer {
+            transmissionIndex += 1
+            if !isPlaying {
+                transmission = []
+                transmissionIndex = 0
+                stateDirty = true
+            }
+        }
+        return transmission[transmissionIndex]
     }
 
     private mutating func txAudioLoop() {
