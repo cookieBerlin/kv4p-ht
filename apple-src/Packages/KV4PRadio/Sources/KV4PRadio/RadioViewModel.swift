@@ -761,7 +761,7 @@ public final class RadioViewModel {
             )
         }
         sstv.frequency = { [weak self] in self?.frequency }
-        sstv.isAppActive = { [weak self] in self?.isAppActive ?? true }
+        sstv.isAppActive = { [weak self] in self?.isAppActive != false }
         sstv.onSettingsChange = { [weak self] in self?.sstvSettingsChanged() }
         let stored = settings?.load()
         if AppSettings.isUnreadable(stored) {

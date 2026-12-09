@@ -70,6 +70,7 @@ struct RadioViewModelSSTVTests {
     func notifies() async {
         let setup = Setup()
         setup.model.isAppActive = false
+        #expect(!setup.model.sstv.isAppActive())
         setup.model.sstv.handle(.completed(Self.image))
         #expect(setup.notifier.notices.map(\.text) == ["Martin 1"])
         #expect(setup.model.sstv.items.count == 1)

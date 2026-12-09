@@ -1,11 +1,11 @@
 import Foundation
 import KV4PPersistence
-import KV4PSSTV
 import KV4PTestSupport
 import Synchronization
 import Testing
 
 @testable import KV4PRadio
+@testable import KV4PSSTV
 
 @MainActor
 @Suite("SSTV reception")
@@ -78,8 +78,8 @@ struct SSTVReceptionTests {
     @Test("what the receiver reports arrives, in its order")
     func fromReceiver() async {
         let reception = reception()
-        reception.events.yield(.progress(SSTVProgress(image: Self.image, lines: 1)))
-        reception.events.yield(.completed(Self.image))
+        reception.receiver.onEvent(.progress(SSTVProgress(image: Self.image, lines: 1)))
+        reception.receiver.onEvent(.completed(Self.image))
         #expect(await eventually { reception.items.count == 1 })
         #expect(reception.progress == nil)
     }

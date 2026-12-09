@@ -1,6 +1,6 @@
 import Foundation
 import KV4PPersistence
-import KV4PSSTV
+@_exported import KV4PSSTV
 import Observation
 
 /// A received SSTV image, for a notification (ADR-0063).
@@ -70,7 +70,7 @@ public final class SSTVReception {
     private let notifier: (any SSTVImageNotifying)?
     private let now: () -> Date
     /// Where the receiver reports, in its order.
-    let events: AsyncStream<SSTVReceiver.Event>.Continuation
+    private let events: AsyncStream<SSTVReceiver.Event>.Continuation
     private var listener: Task<Void, Never>?
 
     init(

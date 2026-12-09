@@ -50,7 +50,8 @@ public final class SSTVReceiver: RXAudioSink, Sendable {
     }
 
     private let queue: DispatchQueue
-    private let onEvent: @Sendable (Event) -> Void
+    /// Internal for the tests of who listens.
+    let onEvent: @Sendable (Event) -> Void
     private let enabled = Atomic<Bool>(true)
     /// Touched on `queue` only; the lock is never contended.
     private let state = Mutex(State())
