@@ -5,10 +5,16 @@ vertical lines and the name of the mode. PySSTV renders the signals at 16 kHz, t
 audio, as 16-bit mono WAV, without VOX tones or FSK ID. Its dithering is random, so it is seeded.
 Robot 72 and scan lines without a VIS code, which PySSTV lacks, are added below, for these tests only.
 
+The encoder's vectors (roadmap 6.2a) are PySSTV's signal of a pattern in each mode, before quantization, so that
+the Swift encoder can be compared sample by sample. The colours go in as YCbCr of the formula below, as the Swift
+encoder converts them, instead of Pillow's integer tables: PySSTV is the oracle for the signal, not for the colours.
+
 Usage: signals.py cards <output directory>     the cards and their full signals (audio check)
        signals.py vectors <output directory>   the inputs of the golden vectors
+       signals.py encoder <output file>        the golden vectors of the encoder, as JSON
 """
 
+import json
 import math
 import random
 import struct
@@ -177,8 +183,53 @@ def vectors(out):
     write(out / "noise.wav", noisy([0.0] * (3 * SAMPLE_RATE), 0.3))
 
 
+def pattern(x, y):
+    """A colour for every pixel that only needs integers, so that Swift draws the same image."""
+    return (x * 7 + y * 3) % 256, (x * y) % 256, (x + 5 * y) % 256
+
+
+def ycbcr(r, g, b):
+    """JPEG's YCbCr (ITU-T T.871), rounded half up and clamped; Swift computes it in the same order."""
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b
+    cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b
+    return tuple(min(255, max(0, math.floor(v + 0.5))) for v in (y, cb, cr))
+
+
+class Prepared:
+    """An image that PySSTV converts to RGB or to YCbCr: the YCbCr of the formula above, not of Pillow."""
+
+    def __init__(self, width, height):
+        rgb = [pattern(x, y) for y in range(height) for x in range(width)]
+        self.rgb = Image.new("RGB", (width, height))
+        self.rgb.putdata(rgb)
+        self.ycbcr = Image.new("YCbCr", (width, height))
+        self.ycbcr.putdata([ycbcr(*p) for p in rgb])
+
+    def convert(self, mode):
+        return {"RGB": self.rgb, "YCbCr": self.ycbcr}[mode]
+
+
+ENCODER_STRIDE = 997
+
+
+def encoder(path):
+    """Each mode's signal of the pattern: how many samples, and every 997th of them, from the first on."""
+    modes = []
+    for name, mode in MODES.items():
+        values = list(mode(Prepared(mode.WIDTH, mode.HEIGHT), SAMPLE_RATE, 16).gen_values())
+        modes.append({"mode": name, "count": len(values),
+                      "samples": [round(v, 9) for v in values[::ENCODER_STRIDE]]})
+    document = {"source": "PySSTV 0.5.10, tools/sstv-vectors/signals.py", "sampleRate": SAMPLE_RATE,
+                "stride": ENCODER_STRIDE, "modes": modes}
+    path.write_text(json.dumps(document, separators=(",", ":")) + "\n")
+
+
 def main():
     task, out = sys.argv[1], Path(sys.argv[2])
+    if task == "encoder":
+        encoder(out)
+        return
     out.mkdir(parents=True, exist_ok=True)
     {"cards": cards, "vectors": vectors}[task](out)
 
