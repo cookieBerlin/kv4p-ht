@@ -113,7 +113,9 @@ under *Connection*, together with the state of the connection:
   chosen. Each connection starts with squelch 3, as with its fixed frequency. It behaves like a real radio: 🖥 on the Mac,
   **Update firmware…** runs a simulated update with the chosen firmware; 📱 on iPhone and iPad, a firmware other than the one
   for this app fails the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
-  strengths up and down, lose the connection and receive APRS test packets. A weak signal
+  strengths up and down, lose the connection, receive APRS test packets and receive a test card as an SSTV image in
+  one of the five modes the app decodes, which takes as long as a real one (36 s for Robot 36, 3 min for PD 180) and
+  shows on the SSTV page. A weak signal
   is quiet noise, out of which the tone grows up to S9; a real FM signal stays equally
   loud and only gets less noisy. Each squelch level opens from the same S value on.
   The station you write to over the simulator answers as *Answer to messages* says: with an acknowledgement after

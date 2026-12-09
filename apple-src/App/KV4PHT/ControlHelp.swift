@@ -78,6 +78,8 @@ enum ControlHelp {
         "A message to your callsign, with any SSID, brings a notification while the app is in the background."
     static let simulatedAnswer =
         "How the station you write to over the simulator answers: with an acknowledgement after 2 s, also with a reply, by rejecting it, or not at all, as to try Send again."
+    static let simulatedSSTV =
+        "A test card arrives as an SSTV image in the chosen mode, and takes as long as a real one. The SSTV page decodes it."
     static let simulatedReplyDelay =
         "Time to put the app in the background, to see the notification of the reply."
     static let keepMessages =

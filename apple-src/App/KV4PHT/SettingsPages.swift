@@ -533,6 +533,14 @@ struct SimulatorSettings: View {
                 ForEach(SimulatedPacket.allCases, id: \.self) { packet in
                     Button("Receive APRS \(packet.label.lowercased())") { model.simulatePacket(packet) }
                 }
+                Menu("Receive SSTV image") {
+                    ForEach(SSTVEncoder.Mode.allCases, id: \.self) { mode in
+                        Button("\(mode.name), \(Self.sstvSeconds[mode, default: 0]) s") {
+                            model.simulateSSTV(mode)
+                        }
+                    }
+                }
+                .explained(ControlHelp.simulatedSSTV)
             } header: {
                 Text("Simulator actions").foregroundStyle(Color.strongSecondary)
             } footer: {
@@ -543,6 +551,11 @@ struct SimulatorSettings: View {
             .disabled(!model.canSimulateSignal)
         }
     }
+
+    /// How long each mode lasts, worked out once: it takes every tone of the mode.
+    private static let sstvSeconds = Dictionary(
+        uniqueKeysWithValues: SSTVEncoder.Mode.allCases.map { ($0, Int(SSTVEncoder(mode: $0).seconds.rounded())) }
+    )
 }
 
 /// The received SSTV images (ADR-0063).
