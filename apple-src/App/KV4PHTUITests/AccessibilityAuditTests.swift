@@ -17,7 +17,8 @@ final class AccessibilityAuditTests: XCTestCase {
     // Two parts per text size, each in a job of its own on CI (ADR-0072): a failure, or a test runner that exits in the
     // middle, then runs only its part once more.
 
-    /// The pages: the memories, the packets with their filter, the chats, and the map with its layers and its list.
+    /// The pages: the memories, the packets with their filter, the chats, the map with its layers and its list, and SSTV
+    /// with an image.
     func testPagesWithDefaultText() throws {
         try auditThePages(textSize: nil)
     }
@@ -67,7 +68,7 @@ final class AccessibilityAuditTests: XCTestCase {
         var pages: [String] {
             switch self {
             case .first: ["Station", "Pages", "Radio", "Transmit", "Audio"]
-            case .last: ["APRS", "Memories", "Simulator", "Logging"]
+            case .last: ["APRS", "SSTV", "Memories", "Simulator", "Logging"]
             }
         }
     }
@@ -127,6 +128,23 @@ final class AccessibilityAuditTests: XCTestCase {
             .allElementsBoundByIndex.first(where: \.isHittable)
         list?.tapOrClick()
         try audit("\(size) map list")
+        app.showPage("SSTV")
+        try audit("\(size) SSTV")
+        let image = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'SSTV image, '")).firstMatch
+        if image.waitForExistence(timeout: 5) {
+            image.tapOrClick()
+            try audit("\(size) SSTV image")
+            // The sheet's own; another, without a place on the screen, can come first and stalls the click.
+            let done = app.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex
+                .first(where: \.isHittable)
+            if let done {
+                done.tapOrClick()
+            } else {
+                record("A11Y \(size) SSTV image: did not close")
+            }
+        } else {
+            record("A11Y \(size) SSTV image: did not open")
+        }
         report("\(size) pages")
     }
 
