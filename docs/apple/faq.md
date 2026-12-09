@@ -182,8 +182,14 @@ that only sends messages is not on the map. Under *Layers*, **Heard within** cho
 
 Yes, on the **SSTV** page: while the radio is connected, the app decodes images in the audio it receives, also on
 other pages and with the screen locked, and keeps them on this device. It knows Robot, Martin, Scottie, Wraase and
-the PD modes, and finds them by their VIS code. Sending images comes later
-([ADR-0063](adr/0063-sstv.md)).
+the PD modes, and finds them by their VIS code. It sends images too: a photo with your callsign, in Robot 36, Martin 1,
+Scottie 1, PD 120 or PD 180 ([ADR-0063](adr/0063-sstv.md)).
+
+## Can the app send SSTV images?
+
+Yes: **Send an Image…** on the **SSTV** page takes a photo from your library, the camera on iPhone and iPad or a file
+on the Mac, crops it to the mode and writes your callsign on it, with a line of text if you like. Longer modes such as
+PD 240 and Scottie DX follow once the radio's firmware allows transmissions longer than 200 seconds.
 
 ## Does the app keep the APRS packets?
 

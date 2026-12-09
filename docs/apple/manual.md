@@ -494,6 +494,21 @@ with the screen locked; tune to the frequency and wait.
 - The images stay on this device and are not synced. ⚙ **Settings → SSTV** chooses how long they stay, 30 days at
   first, whether images bring notifications, and deletes all of them.
 
+**Sending an image:** **Send an Image…** at the top of the page opens a sheet.
+
+- **Choose from Photos…** takes a photo from your library, without asking for access to it; on iPhone and iPad,
+  **Take Photo…** uses the camera, and on the Mac, **Choose File…** opens an image file.
+- **Mode** chooses Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, with how long each takes on air, from 36 s
+  for Robot 36 to about 3 minutes for PD 180. The photo is cropped to the mode's size, from its middle.
+- Your **callsign** is always written at the top left. **Text** adds an optional line at the bottom, such as *CQ*
+  or a report, of up to 40 characters.
+- The preview shows the image as it goes out. **Send** closes the sheet, and the page shows the image, how long it
+  still takes and **Stop Sending**, which ends the transmission at once.
+
+Sending needs your callsign and a frequency where you may transmit, not listen-only mode, and analog FM: with FreeDV
+on, the button stays off and says why. The app's own safety stop after 3 minutes does not end an image; the radio's
+own limit of 200 seconds does, which all five modes fit into.
+
 You can switch SSTV off in ⚙ **Settings → Pages**: the page goes, and the app no longer decodes the audio.
 
 ## FreeDV digital voice

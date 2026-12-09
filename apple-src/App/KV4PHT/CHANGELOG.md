@@ -11,6 +11,9 @@ own, with its version, build and date.
   screen locked, shows each as it builds up and keeps it in a gallery on this device, to share or delete. A received
   image in the background brings a notification. **Settings → Pages** switches it off, **Settings → SSTV** chooses
   how long images stay.
+- **Sending SSTV images**: **Send an Image…** on the SSTV page sends a photo from your library, the camera on iPhone
+  and iPad or a file on the Mac, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, cropped to the mode, with your
+  callsign and an optional line of text. The page shows how long it still takes, and **Stop Sending** ends it.
 - The simulator can receive a test card as an SSTV image, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, to
   try the SSTV page without a radio.
 
