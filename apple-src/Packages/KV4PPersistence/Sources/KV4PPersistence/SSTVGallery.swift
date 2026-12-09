@@ -106,27 +106,10 @@ public struct FileSSTVGallery: SSTVGalleryStoring {
         )
     }
 
-    /// The pixels, 0xAARRGGBB in the byte order of the device, as an sRGB PNG.
+    /// The image as a PNG file.
     static func png(_ image: SSTVImage) throws -> Data {
-        let data = image.pixels.withUnsafeBytes { Data($0) } as CFData
         let output = NSMutableData()
-        guard let provider = CGDataProvider(data: data),
-            let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let cgImage = CGImage(
-                width: image.width,
-                height: image.height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: 4 * image.width,
-                space: space,
-                bitmapInfo: CGBitmapInfo(
-                    rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-                ),
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: false,
-                intent: .defaultIntent
-            ),
+        guard let cgImage = image.cgImage,
             let destination = CGImageDestinationCreateWithData(output, "public.png" as CFString, 1, nil)
         else { throw SSTVGalleryError.notEncoded }
         CGImageDestinationAddImage(destination, cgImage, nil)
