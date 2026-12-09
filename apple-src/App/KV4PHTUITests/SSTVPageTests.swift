@@ -45,6 +45,22 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(image("PD 120").exists, "The other image went too")
     }
 
+    func testSendingOpensASheetThatWaitsForAPhoto() {
+        app.showPage("SSTV")
+        let send = app.buttons["sstv-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10), "No button to send an image")
+        XCTAssertTrue(send.isEnabled, "Sending is blocked in the demo")
+        send.tapOrClick()
+        XCTAssertTrue(app.buttons["Choose from Photos…"].waitForExistence(timeout: 5), "The sheet did not open")
+        XCTAssertFalse(app.buttons["Send"].isEnabled, "Send without a photo")
+        let text = app.textFields["sstv-text"]
+        text.tapOrClick()
+        text.typeText("CQ")
+        XCTAssertEqual(text.value as? String, "CQ")
+        app.buttons["Cancel"].tapOrClick()
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "The sheet did not close")
+    }
+
     func testSwitchingSSTVOffHidesItsPage() {
         XCTAssertTrue(sstvPage.waitForExistence(timeout: 30), "No SSTV page to begin with")
         app.openSettings()

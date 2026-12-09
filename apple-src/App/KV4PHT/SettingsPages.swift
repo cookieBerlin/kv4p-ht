@@ -535,7 +535,7 @@ struct SimulatorSettings: View {
                 }
                 Menu("Receive SSTV image") {
                     ForEach(SSTVEncoder.Mode.allCases, id: \.self) { mode in
-                        Button("\(mode.name), \(Self.sstvSeconds[mode, default: 0]) s") {
+                        Button(mode.label) {
                             model.simulateSSTV(mode)
                         }
                     }
@@ -553,9 +553,6 @@ struct SimulatorSettings: View {
     }
 
     /// How long each mode lasts, worked out once: it takes every tone of the mode.
-    private static let sstvSeconds = Dictionary(
-        uniqueKeysWithValues: SSTVEncoder.Mode.allCases.map { ($0, Int(SSTVEncoder(mode: $0).seconds.rounded())) }
-    )
 }
 
 /// The received SSTV images (ADR-0063).

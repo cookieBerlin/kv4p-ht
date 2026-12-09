@@ -3,17 +3,28 @@ import KV4PPersistence
 import KV4PRadio
 import SwiftUI
 
-/// SSTV (ADR-0063): the image under way as it builds up, and below it the images received. The receiver decodes
-/// while the page is on in the settings, whichever page is shown.
+/// SSTV (ADR-0063): sending an image, the image under way as it builds up, and below it the images received. The
+/// receiver decodes while the page is on in the settings, whichever page is shown.
 struct SSTVPage: View {
     let model: RadioViewModel
     @State private var shown: SSTVGalleryItem?
+    @State private var isSending = false
 
     private var sstv: SSTVReception { model.sstv }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let outgoing = model.sstvOutgoing {
+                    goingOut(outgoing)
+                } else {
+                    Button("Send an Image…", systemImage: "paperplane") { isSending = true }
+                        .disabled(model.sstvSendBlockedText != nil)
+                        .accessibilityIdentifier("sstv-send")
+                    if let blocked = model.sstvSendBlockedText {
+                        Text(blocked).font(.footnote).foregroundStyle(Color.strongSecondary)
+                    }
+                }
                 if let progress = sstv.progress {
                     underWay(progress)
                 } else if sstv.items.isEmpty {
@@ -28,11 +39,39 @@ struct SSTVPage: View {
             }
             .padding()
         }
+        .sheet(isPresented: $isSending) { SSTVSendView(model: model) }
         .sheet(item: $shown) { item in
             SSTVImageDetail(item: item) {
                 sstv.delete(item)
                 shown = nil
             }
+        }
+    }
+
+    /// The image going out, how far it got, and the button that ends it.
+    private func goingOut(_ outgoing: SSTVOutgoing) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let image = outgoing.image.cgImage {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 300)
+                    .accessibilityLabel("SSTV image being sent")
+            }
+            if let left = model.sstvSecondsLeft {
+                ProgressView(value: 1 - left / outgoing.seconds) {
+                    Text("Sending \(outgoing.image.mode)")
+                } currentValueLabel: {
+                    Text("\(Int(left.rounded(.up))) s left").foregroundStyle(Color.strongSecondary)
+                }
+            } else {
+                ProgressView { Text("Starting to send \(outgoing.image.mode)") }
+            }
+            Button("Stop Sending", systemImage: "stop.fill", role: .destructive) {
+                Task { await model.stopSSTV() }
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("sstv-stop")
         }
     }
 
