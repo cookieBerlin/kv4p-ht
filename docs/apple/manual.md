@@ -15,10 +15,11 @@
 7. [Memories and scanning](#memories-and-scanning)
 8. [APRS](#aprs)
 9. [Map](#map)
-10. [FreeDV digital voice](#freedv-digital-voice)
-11. [Settings](#settings)
-12. [Firmware updates](#firmware-updates)
-13. [Troubleshooting](#troubleshooting)
+10. [SSTV](#sstv)
+11. [FreeDV digital voice](#freedv-digital-voice)
+12. [Settings](#settings)
+13. [Firmware updates](#firmware-updates)
+14. [Troubleshooting](#troubleshooting)
 
 ## Requirements
 
@@ -474,6 +475,24 @@ stations heard, with Apple's maps.
 
 The map needs the internet; without it, only the parts seen before show. Map and list, the layers, the band and the time
 window stay on this device. You can switch the map off in ⚙ **Settings → Pages**.
+
+## SSTV
+
+**SSTV** (slow-scan television) receives images sent as tones, such as those the ISS sends on 145.800 MHz from time
+to time. While the radio is connected, the app decodes the audio it receives, on every page and, on iPhone and iPad,
+with the screen locked; tune to the frequency and wait.
+
+- An image starts with its **VIS code**, which names the mode: Robot 36 and 72, Martin 1 and 2, Scottie 1, 2 and
+  DX, Wraase SC2-180 and the PD modes. The page shows it as it builds up, with the mode and the lines received.
+  Lines without a VIS code, from a transmission that started before you tuned in, start no image.
+- A complete image goes into the **gallery** below, newest first, with its mode, time and frequency. Tap one to see
+  it large, to **share** it, for example to save it to your photos or send it on, or to **delete** it; on the Mac,
+  a right-click on an image offers the same.
+- In the background, a received image brings a **notification**; a tap on it opens the page.
+- The images stay on this device and are not synced. ⚙ **Settings → SSTV** chooses how long they stay, 30 days at
+  first, whether images bring notifications, and deletes all of them.
+
+You can switch SSTV off in ⚙ **Settings → Pages**: the page goes, and the app no longer decodes the audio.
 
 ## FreeDV digital voice
 

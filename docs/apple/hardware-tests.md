@@ -52,6 +52,7 @@ open until the maintainer marks it as done for that platform.
 | [HW-43](#hw-43) | Map | ⬜ | ⬜ |
 | [HW-44](#hw-44) | Layout change while in use | – | ⬜ |
 | [HW-45](#hw-45) | Connecting where PTT stands, and the Mac's keys | ⬜ | ⬜ |
+| [HW-46](#hw-46) | SSTV reception | ⬜ | ⬜ |
 
 ## TestFlight
 
@@ -418,3 +419,12 @@ iPad, also disconnect with the small **Disconnect** at the top right; on a Mac a
 bar: the radio transmits until you let go; with ⌥, the access tone goes out. Hold the space bar and switch to
 another app with ⌘Tab: the transmission ends. Click into the frequency field and press the space bar: nothing is
 sent.
+
+### HW-46
+
+Needs an SSTV signal on the air: a second station that sends SSTV, for example another radio with an SSTV app, or
+the ISS during an SSTV event on 145.800 MHz. Tune to it with the radio connected and open **SSTV**: with the VIS code,
+the image builds up line by line and names its mode; once complete, it is in the gallery with mode, time and
+frequency. Receive one more with another page shown and, on iPhone, with the screen locked: it arrives as well, with a
+notification. Open an image, share it and save it to Photos; delete it. Switch SSTV off in **Settings → Pages**: the
+page goes, and a new image is not received.

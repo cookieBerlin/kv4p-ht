@@ -161,7 +161,7 @@ meanings of the symbols from the [aprs.fi APRS symbols index](https://github.com
 
 ## Can I hide APRS?
 
-Yes: switch off **APRS** in ⚙ **Settings → Pages**; the map can go there as well. The packets, the chats and the APRS settings go, and the
+Yes: switch off **APRS** in ⚙ **Settings → Pages**; the map and SSTV can go there as well. The packets, the chats and the APRS settings go, and the
 app no longer receives or sends APRS, so no beacon goes out unseen. Your APRS settings stay for when you
 switch it on again ([ADR-0066](adr/0066-hideable-pages.md)).
 
@@ -177,6 +177,13 @@ map comes from Apple and needs the internet; without it, only the parts seen bef
 The map shows only APRS packets with a position: positions, objects and weather. A message has none, so a station
 that only sends messages is not on the map. Under *Layers*, **Heard within** chooses how far back the map looks,
 1 hour at first ([ADR-0068](adr/0068-map.md)).
+
+## Can the app receive SSTV images?
+
+Yes, on the **SSTV** page: while the radio is connected, the app decodes images in the audio it receives, also on
+other pages and with the screen locked, and keeps them on this device. It knows Robot, Martin, Scottie, Wraase and
+the PD modes, and finds them by their VIS code. Sending images comes later
+([ADR-0063](adr/0063-sstv.md)).
 
 ## Does the app keep the APRS packets?
 
@@ -203,8 +210,8 @@ kept in your own iCloud account, to reach your other devices; you can turn that 
 The app is free software under the GNU GPL 3.0, like the whole kv4p HT project
 ([source code](https://github.com/cookieBerlin/kv4p-ht)). It contains Codec2 1.2.0
 (GNU LGPL 2.1) and the esptool flasher stub (GNU GPL 2.0 or later), both
-unmodified, and ports code from the Android app, java-aprs, javAX25 and
-esp32-flash-lib. **About Pocket Ham** lists them with their licence texts. It also contains the names of
+unmodified, and ports code from the Android app, java-aprs, javAX25,
+esp32-flash-lib and, for SSTV, Robot36 (BSD Zero Clause). **About Pocket Ham** lists them with their licence texts. It also contains the names of
 the APRS symbols from the [aprs.fi symbols index](https://github.com/hessu/aprs-symbol-index)
 (CC BY-SA 4.0) and the list of radios from the
 [APRS device identification database](https://github.com/aprsorg/aprs-deviceid) (CC BY-SA 2.0), which it
