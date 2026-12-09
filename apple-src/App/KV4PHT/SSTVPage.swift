@@ -1,0 +1,176 @@
+import ImageIO
+import KV4PPersistence
+import KV4PRadio
+import SwiftUI
+
+/// SSTV (ADR-0063): the image under way as it builds up, and below it the images received. The receiver decodes
+/// while the page is on in the settings, whichever page is shown.
+struct SSTVPage: View {
+    let model: RadioViewModel
+    @State private var shown: SSTVGalleryItem?
+
+    private var sstv: SSTVReception { model.sstv }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let progress = sstv.progress {
+                    underWay(progress)
+                } else if sstv.items.isEmpty {
+                    waiting
+                }
+                if let problem = sstv.storageProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
+                }
+                if !sstv.items.isEmpty {
+                    gallery
+                }
+            }
+            .padding()
+        }
+        .sheet(item: $shown) { item in
+            SSTVImageDetail(item: item) {
+                sstv.delete(item)
+                shown = nil
+            }
+        }
+    }
+
+    private func underWay(_ progress: SSTVProgress) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let image = progress.image.cgImage {
+                // Not higher than a third of a large window, so that the images received stay in sight.
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 300)
+                    .accessibilityLabel("SSTV image being received")
+            }
+            ProgressView(value: Double(progress.lines), total: Double(progress.image.height)) {
+                Text("Receiving \(progress.image.mode)")
+            } currentValueLabel: {
+                Text("\(progress.lines) of \(progress.image.height) lines").foregroundStyle(Color.strongSecondary)
+            }
+        }
+    }
+
+    private var waiting: some View {
+        ContentUnavailableView(
+            "No SSTV images yet",
+            systemImage: PageSymbol.sstv,
+            description: Text(
+                "While the radio is connected, images in the received audio are decoded, also on other pages. "
+                    + "The ISS sends SSTV on 145.800 MHz from time to time."
+            )
+            .foregroundStyle(Color.strongSecondary)
+        )
+    }
+
+    private var gallery: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+            ForEach(sstv.items) { item in
+                Button {
+                    shown = item
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        StoredImage(url: item.url).aspectRatio(5 / 4, contentMode: .fit)
+                        Text(item.mode).font(.subheadline)
+                        Text(item.date, format: .dateTime.day().month().hour().minute())
+                            .font(.caption)
+                            .foregroundStyle(Color.strongSecondary)
+                    }
+                    .contentShape(.rect)
+                    // One element to read; on the button, it would lose the button's action on the Mac.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Self.description(of: item))
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    ShareLink("Share…", item: item.url)
+                    Button("Delete", role: .destructive) { sstv.delete(item) }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Received SSTV images")
+    }
+
+    /// For VoiceOver: the mode, when and where.
+    static func description(of item: SSTVGalleryItem) -> String {
+        let date = item.date.formatted(date: .abbreviated, time: .shortened)
+        let frequency = item.frequency.map { String(format: ", %.3f MHz", $0) } ?? ""
+        return "SSTV image, \(item.mode), \(date)\(frequency)"
+    }
+}
+
+/// One received image, large, with what is known of it, to share or delete.
+private struct SSTVImageDetail: View {
+    let item: SSTVGalleryItem
+    let delete: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var isConfirmingDelete = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    StoredImage(url: item.url)
+                        .aspectRatio(contentMode: .fit)
+                        .accessibilityLabel(SSTVPage.description(of: item))
+                    LabeledContent("Mode", value: item.mode)
+                    LabeledContent("Received") {
+                        Text(item.date, format: .dateTime.day().month().year().hour().minute().second())
+                    }
+                    if let frequency = item.frequency {
+                        LabeledContent("Frequency", value: String(format: "%.3f MHz", frequency))
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("SSTV image")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: item.url)
+                }
+                ToolbarItem(placement: .destructiveAction) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                }
+            }
+            .alert("Delete this image?", isPresented: $isConfirmingDelete) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive, action: delete)
+            }
+        }
+        #if os(macOS)
+            .frame(minWidth: 480, minHeight: 480)
+        #endif
+    }
+}
+
+/// A PNG of the gallery, read off the main thread.
+private struct StoredImage: View {
+    let url: URL
+    @State private var image: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                Rectangle().fill(.quaternary)
+            }
+        }
+        .task(id: url) {
+            let url = url
+            image = await Task.detached(priority: .utility) {
+                CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            }.value
+        }
+    }
+}

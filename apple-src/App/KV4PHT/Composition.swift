@@ -119,6 +119,8 @@ enum Composition {
                 bluetoothScanner: bluetoothScanner,
                 failureAlerts: PlatformFailureAlerts(diagnostics: diagnostics),
                 messageNotifier: SystemMessageNotifier(diagnostics: diagnostics),
+                sstvGallery: FileSSTVGallery(folder: URL.applicationSupportDirectory.appending(path: "SSTV")),
+                sstvNotifier: SystemMessageNotifier(diagnostics: diagnostics),
                 permissions: SystemPermissions(),
                 diagnostics: diagnostics,
                 crashReports: CrashReportStore(folder: diagnosticsFolder.appending(path: "Crashes")),
@@ -181,7 +183,7 @@ enum Composition {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     }
 
-    /// For the accessibility audit: the simulator, stores in memory only, settings of their own that start anew, no
+    /// For the accessibility audit: the simulator, stores in memory only (the SSTV images in a temporary folder), settings of their own that start anew, no
     /// iCloud, no notifications and no permission asked, so that nothing in it depends on the device.
     private static func makeDemoViewModel() -> RadioViewModel {
         let defaults = viewDefaults
@@ -195,12 +197,16 @@ enum Composition {
         settings.connectsAtStart = false
         let store = UserDefaultsSettingsStore(defaults: defaults)
         if let data = try? settings.encoded() { store.save(data) }
+        // The SSTV images of the demo, anew at each start.
+        let sstvFolder = FileManager.default.temporaryDirectory.appending(path: demoSuite + "-sstv")
+        try? FileManager.default.removeItem(at: sstvFolder)
         let model = RadioViewModel(
             makeController: { _, rxAudio in RadioController(transport: simulator.makeTransport(), rxAudio: rxAudio) },
             serialDevices: { [] },
             memories: try? SwiftDataMemoryRepository.inMemory(),
             aprsHistory: try? SwiftDataAPRSHistory.inMemory(),
             settings: store,
+            sstvGallery: FileSSTVGallery(folder: sstvFolder),
             simulator: simulator
         )
         model.decimalSeparator = decimalSeparator

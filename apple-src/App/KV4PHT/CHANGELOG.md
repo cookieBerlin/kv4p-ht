@@ -5,6 +5,13 @@ own, with its version, build and date.
 
 ## Unreleased
 
+### Added
+
+- **SSTV**: a page of its own receives SSTV images while the radio is connected, also on other pages and with the
+  screen locked, shows each as it builds up and keeps it in a gallery on this device, to share or delete. A received
+  image in the background brings a notification. **Settings → Pages** switches it off, **Settings → SSTV** chooses
+  how long images stay.
+
 ### Changed
 
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not
