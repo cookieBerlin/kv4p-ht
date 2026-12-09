@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import KV4PAPRS
 import KV4PAudio
@@ -360,6 +361,25 @@ public final class RadioViewModel {
     let rxAudio = RXAudioPlayer()
     /// SSTV from the received audio, with its gallery (ADR-0063).
     public let sstv: SSTVReception
+    /// The photo to send as SSTV, read upright (`SSTVPicture.image(from:)`).
+    public var sstvSource: CGImage?
+    /// The mode to send in; Robot 36, the shortest, until another is chosen.
+    public var sstvMode = SSTVEncoder.Mode.robot36
+    /// The line of text below the callsign: one line, at most `sstvTextLimit` characters.
+    public var sstvText = "" {
+        didSet {
+            let line = String(sstvText.map { $0.isNewline ? " " : $0 }.prefix(Self.sstvTextLimit))
+            if line != sstvText { sstvText = line }
+        }
+    }
+    /// The image going out, from making its signal until it has gone.
+    public private(set) var sstvOutgoing: SSTVOutgoing?
+    /// Makes the signal of a picture, off the main thread; replaced by tests.
+    var makeSSTVSignal: @Sendable (SSTVEncoder.Mode, SSTVImage) async -> [Int16]? = { mode, picture in
+        await Task.detached(priority: .userInitiated) {
+            (try? SSTVEncoder(mode: mode).samples(of: picture)).map(GeneratedSignal.samples)
+        }.value
+    }
     /// The station's callsign for APRS, normalised; empty disables sending. Kept apart from `aprs`, which is still
     /// being changed when its callbacks read the callsign.
     public var callsign = "" {
@@ -1551,8 +1571,8 @@ public final class RadioViewModel {
             waitingStep = nil
             Task { await tune(to: step) }
         }
-        // The access tone keeps the microphone closed, so nothing of other apps goes on air.
-        let isUsingMicrophone = isTransmitting && !snapshot.isSendingAccessTone
+        // The access tone and SSTV keep the microphone closed, so nothing of other apps goes on air.
+        let isUsingMicrophone = isTransmitting && !snapshot.isSendingAccessTone && snapshot.sstvProgress == nil
         otherAudio?.update(isBusy: isUsingMicrophone || (isReceiving && squelch > 0))
     }
 
@@ -2598,6 +2618,62 @@ public final class RadioViewModel {
     /// A tone that is still going out ends at once; a finished one has nothing left to end.
     public func releaseAccessTone() async {
         guard let controller else { return }
+        await controller.stopTransmitting()
+        show(await controller.snapshot)
+    }
+
+    // MARK: Sending SSTV
+
+    public static let sstvTextLimit = 40
+    private static let sstvNotSent = "The radio did not start transmitting, so the image did not go out."
+
+    /// Why an SSTV image cannot go out now: listen-only, no callsign, no radio, the frequency or FreeDV.
+    public var sstvSendBlockedText: String? {
+        if let text = aprsSendBlockedText ?? transmitBlockedText { return text }
+        return isFreeDV ? "SSTV goes out as analog FM: turn FreeDV off to send an image." : nil
+    }
+
+    public var canSendSSTV: Bool { sstvSendBlockedText == nil && !isTransmitting && sstvOutgoing == nil }
+
+    /// The image goes out on air.
+    public var isSendingSSTV: Bool { snapshot.sstvProgress != nil }
+
+    /// How long the image going out still takes, in seconds.
+    public var sstvSecondsLeft: Double? {
+        guard let outgoing = sstvOutgoing, let progress = snapshot.sstvProgress else { return nil }
+        return outgoing.seconds * (1 - progress)
+    }
+
+    /// The photo in the chosen mode, with the callsign and the text, as it would go out.
+    public var sstvPicture: SSTVImage? {
+        sstvSource.map { sstvMode.picture(of: $0, callsign: callsign, text: sstvText) }
+    }
+
+    /// Sends the picture, and returns when it has gone out or was stopped.
+    public func sendSSTV() async {
+        guard let controller, canSendOnAir, sstvOutgoing == nil, let picture = sstvPicture else { return }
+        let mode = sstvMode
+        let outgoing = SSTVOutgoing(image: picture, seconds: SSTVEncoder(mode: mode).seconds)
+        sstvOutgoing = outgoing
+        if message == Self.sstvNotSent { message = nil }
+        defer {
+            if sstvOutgoing == outgoing { sstvOutgoing = nil }
+        }
+        let signal = await makeSSTVSignal(mode, picture)
+        // Stopped while the signal was being made.
+        guard sstvOutgoing == outgoing, let signal else { return }
+        do {
+            if try await controller.sendSSTV(signal) == .radioNotTransmitting { message = Self.sstvNotSent }
+        } catch {
+            message = Self.message(for: error)
+        }
+        show(await controller.snapshot)
+    }
+
+    /// Ends the image going out, also before it is on air.
+    public func stopSSTV() async {
+        guard sstvOutgoing != nil, let controller else { return }
+        sstvOutgoing = nil
         await controller.stopTransmitting()
         show(await controller.snapshot)
     }

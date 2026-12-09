@@ -146,3 +146,18 @@ public final class SSTVReception {
         }
     }
 }
+
+/// An SSTV image going out (ADR-0063, roadmap 6.2b).
+public struct SSTVOutgoing: Equatable, Sendable {
+    /// Tells two sendings of the same picture apart.
+    let id: UUID
+    public let image: SSTVImage
+    /// How long it takes on air.
+    public let seconds: Double
+
+    init(image: SSTVImage, seconds: Double) {
+        id = UUID()
+        self.image = image
+        self.seconds = seconds
+    }
+}
