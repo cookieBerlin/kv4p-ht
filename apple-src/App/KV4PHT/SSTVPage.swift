@@ -9,6 +9,8 @@ struct SSTVPage: View {
     let model: RadioViewModel
     @State private var shown: SSTVGalleryItem?
     @State private var isSending = false
+    /// The image shown is to be sent back, once its sheet has closed.
+    @State private var sendsBack = false
 
     private var sstv: SSTVReception { model.sstv }
 
@@ -40,9 +42,12 @@ struct SSTVPage: View {
             .padding()
         }
         .sheet(isPresented: $isSending) { SSTVSendView(model: model) }
-        .sheet(item: $shown) { item in
+        .sheet(item: $shown, onDismiss: sendBackIfChosen) { item in
             SSTVImageDetail(item: item) {
                 sstv.delete(item)
+                shown = nil
+            } sendBack: {
+                sendsBack = model.useForSSTV(item)
                 shown = nil
             }
         }
@@ -90,6 +95,8 @@ struct SSTVPage: View {
             } currentValueLabel: {
                 Text("\(progress.lines) of \(progress.image.height) lines").foregroundStyle(Color.strongSecondary)
             }
+            Button("Discard", systemImage: "xmark.bin") { sstv.discardUnderWay() }
+                .accessibilityIdentifier("sstv-discard")
         }
     }
 
@@ -134,6 +141,13 @@ struct SSTVPage: View {
         .accessibilityLabel("Received SSTV images")
     }
 
+    private func sendBackIfChosen() {
+        if sendsBack {
+            sendsBack = false
+            isSending = true
+        }
+    }
+
     /// For VoiceOver: the mode, when and where.
     static func description(of item: SSTVGalleryItem) -> String {
         let date = item.date.formatted(date: .abbreviated, time: .shortened)
@@ -146,6 +160,7 @@ struct SSTVPage: View {
 private struct SSTVImageDetail: View {
     let item: SSTVGalleryItem
     let delete: () -> Void
+    let sendBack: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var isConfirmingDelete = false
 
@@ -176,6 +191,9 @@ private struct SSTVImageDetail: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink(item: item.url)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Send Back…", systemImage: "arrowshape.turn.up.left", action: sendBack)
                 }
                 ToolbarItem(placement: .destructiveAction) {
                     Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }

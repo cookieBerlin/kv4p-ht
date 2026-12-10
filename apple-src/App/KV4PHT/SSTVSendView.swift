@@ -36,10 +36,11 @@ struct SSTVSendView: View {
                 } header: {
                     Text("Image").foregroundStyle(Color.strongSecondary)
                 } footer: {
-                    Text("The image is cropped to the mode. Your callsign is always part of it.")
+                    Text("The image is cropped to the mode.")
                         .foregroundStyle(Color.strongSecondary)
                 }
                 Section {
+                    Toggle("Write my callsign", isOn: $model.sstvWritesCallsign)
                     Picker("Mode", selection: $model.sstvMode) {
                         ForEach(SSTVEncoder.Mode.allCases, id: \.self) { Text($0.label) }
                     }
@@ -48,6 +49,9 @@ struct SSTVSendView: View {
                 } footer: {
                     if let blocked = model.sstvSendBlockedText {
                         Text(blocked).foregroundStyle(Color.strongSecondary)
+                    } else if !model.sstvWritesCallsign {
+                        Text("Send your callsign with every image: turn this off only if the image shows it already.")
+                            .foregroundStyle(Color.strongSecondary)
                     }
                 }
             }
@@ -93,7 +97,7 @@ struct SSTVSendView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(maxWidth: .infinity)
-                .accessibilityLabel("The image to send, with your callsign")
+                .accessibilityLabel("The image to send")
         } else {
             ContentUnavailableView(
                 "No image chosen",

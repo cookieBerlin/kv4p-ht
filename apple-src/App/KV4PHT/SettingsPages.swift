@@ -541,6 +541,8 @@ struct SimulatorSettings: View {
                     }
                 }
                 .explained(ControlHelp.simulatedSSTV)
+                Button("Stop SSTV image") { model.stopSimulatedSSTV() }
+                    .explained(ControlHelp.stopSimulatedSSTV)
             } header: {
                 Text("Simulator actions").foregroundStyle(Color.strongSecondary)
             } footer: {
