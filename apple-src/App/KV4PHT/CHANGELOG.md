@@ -13,9 +13,12 @@ own, with its version, build and date.
   how long images stay.
 - **Sending SSTV images**: **Send an Image…** on the SSTV page sends a photo from your library, the camera on iPhone
   and iPad or a file on the Mac, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, cropped to the mode, with your
-  callsign and an optional line of text. The page shows how long it still takes, and **Stop Sending** ends it.
+  callsign, unless the image shows it already, and an optional line of text. A received image can be sent back from
+  the gallery. The page shows how long it still takes, and **Stop Sending** ends it.
+- An SSTV image that is cut off, by another image or a signal that goes, is kept as far as it came; **Discard**
+  throws away the image under way.
 - The simulator can receive a test card as an SSTV image, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, to
-  try the SSTV page without a radio.
+  try the SSTV page without a radio, and stop it in the middle.
 
 ### Changed
 

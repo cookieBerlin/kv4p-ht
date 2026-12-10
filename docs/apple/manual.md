@@ -115,7 +115,7 @@ under *Connection*, together with the state of the connection:
   for this app fails the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
   strengths up and down, lose the connection, receive APRS test packets and receive a test card as an SSTV image in
   one of the five modes the app decodes, which takes as long as a real one (36 s for Robot 36, 3 min for PD 180) and
-  shows on the SSTV page. A weak signal
+  shows on the SSTV page; **Stop SSTV image** ends it in the middle. A weak signal
   is quiet noise, out of which the tone grows up to S9; a real FM signal stays equally
   loud and only gets less noisy. Each squelch level opens from the same S value on.
   The station you write to over the simulator answers as *Answer to messages* says: with an acknowledgement after
@@ -487,9 +487,12 @@ with the screen locked; tune to the frequency and wait.
 - An image starts with its **VIS code**, which names the mode: Robot 36 and 72, Martin 1 and 2, Scottie 1, 2 and
   DX, Wraase SC2-180 and the PD modes. The page shows it as it builds up, with the mode and the lines received.
   Lines without a VIS code, from a transmission that started before you tuned in, start no image.
+- An image that does not end, because another one starts or no new lines arrive for 5 seconds, goes into the gallery
+  as far as it came, if at least a tenth of it arrived. **Discard** below the image under way throws it away.
 - A complete image goes into the **gallery** below, newest first, with its mode, time and frequency. Tap one to see
-  it large, to **share** it, for example to save it to your photos or send it on, or to **delete** it; on the Mac,
-  a right-click on an image offers the same.
+  it large, to **share** it, for example to save it to your photos or send it on, to **delete** it, or to send it
+  back on air with **Send Back…**, in its own mode where the app sends that one; on the Mac, a right-click on an
+  image offers sharing and deleting too.
 - In the background, a received image brings a **notification**; a tap on it opens the page.
 - The images stay on this device and are not synced. ⚙ **Settings → SSTV** chooses how long they stay, 30 days at
   first, whether images bring notifications, and deletes all of them.
@@ -500,7 +503,8 @@ with the screen locked; tune to the frequency and wait.
   **Take Photo…** uses the camera, and on the Mac, **Choose File…** opens an image file.
 - **Mode** chooses Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, with how long each takes on air, from 36 s
   for Robot 36 to about 3 minutes for PD 180. The photo is cropped to the mode's size, from its middle.
-- Your **callsign** is always written at the top left. **Text** adds an optional line at the bottom, such as *CQ*
+- Your **callsign** is written at the top left. **Write my callsign** turns that off for an image that shows it
+  already; your callsign still has to be set to send. **Text** adds an optional line at the bottom, such as *CQ*
   or a report, of up to 40 characters.
 - The preview shows the image as it goes out. **Send** closes the sheet, and the page shows the image, how long it
   still takes and **Stop Sending**, which ends the transmission at once.
