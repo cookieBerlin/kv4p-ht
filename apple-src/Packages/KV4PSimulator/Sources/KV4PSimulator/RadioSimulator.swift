@@ -157,6 +157,7 @@ public struct RadioSimulator: Sendable {
 
     /// A transmission starts on the receive frequency: its samples at `KV4P.audioSampleRate`, heard once at S9, or
     /// at the carrier's strength over a carrier. It passes as the audio streams, and only an analog radio hears it.
+    /// No samples end the transmission on air.
     public mutating func play(_ samples: [Int16], at time: Duration) -> [UInt8] {
         step(to: time) { simulator in
             simulator.transmission = samples

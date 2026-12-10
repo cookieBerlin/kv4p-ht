@@ -1,9 +1,12 @@
 import CoreGraphics
+import Foundation
+import ImageIO
 import KV4PAudio
 import KV4PPersistence
 import KV4PSimulator
 import KV4PTestSupport
 import Testing
+import UniformTypeIdentifiers
 
 @testable import KV4PProtocol
 @testable import KV4PRadio
@@ -66,6 +69,10 @@ struct RadioViewModelSSTVSendTests {
         let plain = picture.pixels
         model.sstvText = "CQ"
         #expect(model.sstvPicture?.pixels != plain)
+        model.sstvText = ""
+        model.sstvWritesCallsign = false
+        let bare = try #require(model.sstvPicture)
+        #expect(bare.pixels != plain && Set(bare.pixels).count == 1)
     }
 
     @Test("the text is one line of at most 40 characters")
@@ -169,5 +176,27 @@ struct RadioViewModelSSTVSendTests {
         await model.sendSSTV()
         #expect(model.message == "The radio is busy transmitting or scanning.")
         await model.releasePTT()
+    }
+
+    @Test("a received image becomes the picture to send back, in its mode if the app sends that one")
+    func sendBack() throws {
+        let model = Setup().model
+        let url = FileManager.default.temporaryDirectory.appending(path: "sstv-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        )
+        CGImageDestinationAddImage(destination, try #require(Self.photo), nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let received = SSTVGalleryItem(id: "1", mode: "Martin 1", date: .now, frequency: nil, url: url)
+        #expect(model.useForSSTV(received))
+        #expect(model.sstvSource?.width == 64 && model.sstvMode == .martin1)
+        let other = SSTVGalleryItem(id: "2", mode: "Wraase SC2-180", date: .now, frequency: nil, url: url)
+        #expect(model.useForSSTV(other))
+        #expect(model.sstvMode == .martin1)
+        let gone = SSTVGalleryItem(id: "3", mode: "PD 120", date: .now, frequency: nil, url: url.appending(path: "x"))
+        #expect(!model.useForSSTV(gone))
+        #expect(model.sstvMode == .martin1)
     }
 }

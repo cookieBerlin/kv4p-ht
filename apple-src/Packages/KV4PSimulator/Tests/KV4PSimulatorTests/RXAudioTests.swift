@@ -171,6 +171,15 @@ struct RXAudioTests {
         #expect(simulator.deviceState.latestRssi == 0)
     }
 
+    @Test("nothing to play ends the transmission on air at once")
+    func transmissionStopped() throws {
+        var simulator = Self.listening(flags: [.rxAudioOpen, .rssiEnabled])
+        _ = simulator.play(Self.recording, at: .zero)
+        let stopped = try events(simulator.play([], at: .milliseconds(10)))
+        #expect(!simulator.isPlaying)
+        #expect(stopped.states.last.map { $0.radio.flags.contains(.squelched) } == true)
+    }
+
     @Test("over a carrier, the transmission replaces its tone, and the carrier stays")
     func transmissionOverCarrier() throws {
         var scenario = Scenario()

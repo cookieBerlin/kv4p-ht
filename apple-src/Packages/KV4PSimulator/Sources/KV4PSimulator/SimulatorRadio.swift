@@ -104,7 +104,7 @@ public protocol SimulatorControlling: AnyObject {
     /// An AX.25 packet (without FCS) received on air.
     func hear(_ frame: [UInt8]) async
     /// A transmission received on air, such as an SSTV image: samples between -1 and 1, heard once at the level of a
-    /// full signal.
+    /// full signal. An empty signal ends the one on air.
     func play(_ signal: [Float]) async
 }
 

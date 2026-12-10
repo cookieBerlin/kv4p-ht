@@ -68,6 +68,10 @@ struct SSTVPictureTests {
         #expect(Self.share(of: Self.red, in: Self.band(plain, rows: top)) < 0.9)
         #expect(Self.share(of: Self.red, in: Self.band(plain, rows: bottom)) > 0.99)
 
+        // Without a callsign, as a prepared image may carry it already.
+        let bare = mode.picture(of: source, callsign: "", text: "")
+        #expect(Self.share(of: Self.red, in: bare.pixels) > 0.99)
+
         let written = mode.picture(of: source, callsign: "N0CALL", text: "CQ CQ from the park")
         #expect(Self.share(of: Self.red, in: Self.band(written, rows: bottom)) < 0.95)
         #expect(Self.band(written, rows: top) == Self.band(plain, rows: top))

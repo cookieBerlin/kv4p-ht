@@ -22,8 +22,8 @@ public enum SSTVPicture {
 }
 
 extension SSTVEncoder.Mode {
-    /// `source` scaled to fill the mode's size and cropped in the middle, the callsign at the top left and `text`,
-    /// if any, at the bottom: white with a black outline, so that it can be read on any photo.
+    /// `source` scaled to fill the mode's size and cropped in the middle, the callsign, if any, at the top left and
+    /// `text`, if any, at the bottom: white with a black outline, so that it can be read on any photo.
     public func picture(of source: CGImage, callsign: String, text: String) -> SSTVImage {
         var pixels = [UInt32](repeating: 0, count: width * height)
         pixels.withUnsafeMutableBytes { buffer in
@@ -45,7 +45,9 @@ extension SSTVEncoder.Mode {
             let origin = CGPoint(x: (Double(width) - size.width) / 2, y: (Double(height) - size.height) / 2)
             context.draw(source, in: CGRect(origin: origin, size: size))
             let margin = Double(height) / 32
-            write(callsign, size: Double(height) / 7, margin: margin, atTop: true, in: context)
+            if !callsign.isEmpty {
+                write(callsign, size: Double(height) / 7, margin: margin, atTop: true, in: context)
+            }
             if !text.isEmpty {
                 write(text, size: Double(height) / 11, margin: margin, atTop: false, in: context)
             }

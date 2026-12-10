@@ -363,6 +363,8 @@ public final class RadioViewModel {
     public let sstv: SSTVReception
     /// The photo to send as SSTV, read upright (`SSTVPicture.image(from:)`).
     public var sstvSource: CGImage?
+    /// The callsign is written into the picture; off for a picture that carries it already.
+    public var sstvWritesCallsign = true
     /// The mode to send in; Robot 36, the shortest, until another is chosen.
     public var sstvMode = SSTVEncoder.Mode.robot36
     /// The line of text below the callsign: one line, at most `sstvTextLimit` characters.
@@ -1322,6 +1324,12 @@ public final class RadioViewModel {
             }.value
             if let signal { await simulator.play(signal) }
         }
+    }
+
+    /// Ends the SSTV image the simulator is sending, in the middle.
+    public func stopSimulatedSSTV() {
+        guard let simulator else { return }
+        Task { await simulator.play([]) }
     }
 
     // MARK: Firmware
@@ -2646,7 +2654,18 @@ public final class RadioViewModel {
 
     /// The photo in the chosen mode, with the callsign and the text, as it would go out.
     public var sstvPicture: SSTVImage? {
-        sstvSource.map { sstvMode.picture(of: $0, callsign: callsign, text: sstvText) }
+        sstvSource.map { sstvMode.picture(of: $0, callsign: sstvWritesCallsign ? callsign : "", text: sstvText) }
+    }
+
+    /// A received image as the picture to send back, in its mode if the app sends that one; `false` if it cannot be
+    /// read.
+    @discardableResult
+    public func useForSSTV(_ item: SSTVGalleryItem) -> Bool {
+        let image = (try? Data(contentsOf: item.url)).flatMap { SSTVPicture.image(from: $0) }
+        guard let image else { return false }
+        sstvSource = image
+        if let mode = SSTVEncoder.Mode.allCases.first(where: { $0.name == item.mode }) { sstvMode = mode }
+        return true
     }
 
     /// Sends the picture, and returns when it has gone out or was stopped.

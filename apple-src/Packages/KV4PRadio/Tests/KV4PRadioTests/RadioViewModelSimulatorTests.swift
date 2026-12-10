@@ -162,6 +162,10 @@ struct RadioViewModelSimulatorTests {
         let card = DemoContent.sstvCard(mode: "Martin 1", width: 320, height: 256)
         #expect(try fake.played.first == SSTVEncoder(mode: .martin1).samples(of: card))
         RadioViewModelTests.model().simulateSSTV(.robot36)
+        model.stopSimulatedSSTV()
+        #expect(await KV4PTestSupport.eventually { fake.played.count == 2 })
+        #expect(fake.played.last == [])
+        RadioViewModelTests.model().stopSimulatedSSTV()
     }
 
     @Test("the ramp plays every strength up and down, then ends without a signal")
