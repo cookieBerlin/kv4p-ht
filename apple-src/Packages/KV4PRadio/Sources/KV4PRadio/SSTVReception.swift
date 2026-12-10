@@ -24,6 +24,9 @@ public protocol SSTVImageNotifying {
 public final class SSTVReception {
     /// Days, with 0 for without limit, as for the APRS packets.
     public static let retentionOptions = [1, 7, 30, 0]
+    /// Without new lines for this long, an image has ended: the station stopped or its signal went. The slowest mode
+    /// brings a line every 0.75 s.
+    static let quietTimeout = Duration.seconds(5)
 
     /// The image under way, until it is complete.
     public private(set) var progress: SSTVProgress?
@@ -69,6 +72,9 @@ public final class SSTVReception {
     private let gallery: (any SSTVGalleryStoring)?
     private let notifier: (any SSTVImageNotifying)?
     private let now: () -> Date
+    private let clock: any Clock<Duration>
+    /// Ends the image under way once it is quiet.
+    private var quietWait: Task<Void, Never>?
     /// Where the receiver reports, in its order.
     private let events: AsyncStream<SSTVReceiver.Event>.Continuation
     private var listener: Task<Void, Never>?
@@ -76,11 +82,13 @@ public final class SSTVReception {
     init(
         gallery: (any SSTVGalleryStoring)?,
         notifier: (any SSTVImageNotifying)?,
-        now: @escaping () -> Date
+        now: @escaping () -> Date,
+        clock: any Clock<Duration> = ContinuousClock()
     ) {
         self.gallery = gallery
         self.notifier = notifier
         self.now = now
+        self.clock = clock
         let (stream, continuation) = AsyncStream.makeStream(of: SSTVReceiver.Event.self)
         events = continuation
         receiver = SSTVReceiver { continuation.yield($0) }
@@ -93,6 +101,7 @@ public final class SSTVReception {
 
     isolated deinit {
         listener?.cancel()
+        quietWait?.cancel()
     }
 
     /// Reads the gallery, without the images older than the time to keep them.
@@ -102,12 +111,47 @@ public final class SSTVReception {
 
     func handle(_ event: SSTVReceiver.Event) {
         switch event {
-        case .progress(let progress):
-            self.progress = progress
+        case .progress(let next):
+            // A new image, from a new VIS code, ends the one under way.
+            if let current = progress, next.lines < current.lines || next.image.mode != current.image.mode {
+                keepPart(current)
+            }
+            progress = next
+            waitForQuiet()
         case .completed(let image):
+            quietWait?.cancel()
             progress = nil
             keep(image)
         }
+    }
+
+    private func waitForQuiet() {
+        quietWait?.cancel()
+        let clock = clock
+        quietWait = Task { [weak self] in
+            guard (try? await clock.sleep(for: Self.quietTimeout)) != nil else { return }  // cancelled
+            self?.endQuietImage()
+        }
+    }
+
+    /// The receiver starts afresh, so that lines of the same signal later start no image without a VIS code.
+    private func endQuietImage() {
+        guard let part = progress else { return }
+        progress = nil
+        receiver.reset()
+        keepPart(part)
+    }
+
+    /// Part of an image is kept if at least a tenth of its lines arrived.
+    private func keepPart(_ part: SSTVProgress) {
+        if part.lines * 10 >= part.image.height { keep(part.image) }
+    }
+
+    /// Throws the image under way away; the receiver starts afresh and waits for the next VIS code.
+    public func discardUnderWay() {
+        quietWait?.cancel()
+        progress = nil
+        receiver.reset()
     }
 
     public func delete(_ item: SSTVGalleryItem) {

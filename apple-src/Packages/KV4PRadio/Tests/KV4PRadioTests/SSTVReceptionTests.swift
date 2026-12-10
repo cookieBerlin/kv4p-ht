@@ -70,9 +70,22 @@ struct SSTVReceptionTests {
         notifier = FakeNotifier()
     }
 
-    func reception() -> SSTVReception {
+    func reception(quiet: ManualClock = ManualClock()) -> SSTVReception {
         let clock = clock
-        return SSTVReception(gallery: gallery, notifier: notifier, now: { clock.date })
+        return SSTVReception(gallery: gallery, notifier: notifier, now: { clock.date }, clock: quiet)
+    }
+
+    /// An image under way in `mode`, `height` rows high, with its first `lines` done.
+    static func part(_ mode: String, height: Int, lines: Int) -> SSTVProgress {
+        SSTVProgress(
+            image: SSTVImage(
+                mode: mode,
+                width: 1,
+                height: height,
+                pixels: Array(repeating: 0xffff_ffff, count: height)
+            ),
+            lines: lines
+        )
     }
 
     @Test("what the receiver reports arrives, in its order")
@@ -179,5 +192,70 @@ struct SSTVReceptionTests {
         reception.notifies = false
         reception.retentionDays = 1
         #expect(changes == 3)
+    }
+
+    @Test("a new image keeps the one it interrupts, if a tenth of it arrived")
+    func interrupted() {
+        let reception = reception()
+        reception.handle(.progress(Self.part("Martin 1", height: 256, lines: 20)))
+        reception.handle(.progress(Self.part("Martin 1", height: 256, lines: 60)))
+        reception.handle(.progress(Self.part("Robot 36 Color", height: 240, lines: 2)))
+        #expect(reception.items.map(\.mode) == ["Martin 1"])
+        #expect(reception.progress?.image.mode == "Robot 36 Color")
+        // The same mode from its start again, and too little of the image before.
+        reception.handle(.progress(Self.part("Robot 36 Color", height: 240, lines: 23)))
+        reception.handle(.progress(Self.part("Robot 36 Color", height: 240, lines: 1)))
+        #expect(reception.items.count == 1)
+    }
+
+    @Test("an image that gets no new lines for 5 s has ended: what arrived is kept, and the receiver starts afresh")
+    func quiet() async {
+        let clock = ManualClock()
+        let reception = reception(quiet: clock)
+        reception.handle(.progress(Self.part("PD 120", height: 496, lines: 50)))
+        await clock.waitForSleepers(1)
+        clock.advance(by: .seconds(4))
+        reception.handle(.progress(Self.part("PD 120", height: 496, lines: 60)))
+        await clock.waitForSleepers(1)
+        clock.advance(by: .seconds(4))
+        #expect(reception.progress != nil)  // the second image's wait started anew
+        clock.advance(by: .seconds(1))
+        #expect(await KV4PTestSupport.eventually { reception.progress == nil })
+        #expect(reception.items.map(\.mode) == ["PD 120"])
+
+        // Too little to keep; and a complete image ends the wait.
+        reception.handle(.progress(Self.part("PD 120", height: 496, lines: 10)))
+        await clock.waitForSleepers(1)
+        clock.advance(by: .seconds(5))
+        #expect(await KV4PTestSupport.eventually { reception.progress == nil })
+        reception.handle(.progress(Self.part("Martin 1", height: 256, lines: 100)))
+        reception.handle(.completed(Self.image))
+        clock.advance(by: .seconds(5))
+        #expect(reception.items.count == 2)
+    }
+
+    @Test("switched off, an image under way is not kept when its wait ends")
+    func quietWhenOff() async {
+        let clock = ManualClock()
+        let reception = reception(quiet: clock)
+        reception.handle(.progress(Self.part("PD 120", height: 496, lines: 400)))
+        await clock.waitForSleepers(1)
+        reception.isEnabled = false
+        clock.advance(by: .seconds(5))
+        await Task.yield()
+        #expect(reception.items.isEmpty)
+    }
+
+    @Test("the image under way can be thrown away; it is not kept later")
+    func discard() async {
+        let clock = ManualClock()
+        let reception = reception(quiet: clock)
+        reception.handle(.progress(Self.part("Martin 1", height: 256, lines: 200)))
+        await clock.waitForSleepers(1)
+        reception.discardUnderWay()
+        #expect(reception.progress == nil)
+        clock.advance(by: .seconds(5))
+        await Task.yield()
+        #expect(reception.items.isEmpty)
     }
 }
