@@ -23,14 +23,20 @@ final class SSTVPageTests: XCTestCase {
         let underWay = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Receiving Robot 36 Color'")).firstMatch
         XCTAssertTrue(underWay.waitForExistence(timeout: 10), "No image under way")
-        XCTAssertTrue(image("Martin 1").exists, "No Martin 1 image")
-        XCTAssertTrue(image("PD 120").exists, "No PD 120 image")
+        XCTAssertTrue(scrolledTo(image("Martin 1")), "No Martin 1 image")
+        XCTAssertTrue(scrolledTo(image("PD 120")), "No PD 120 image")
+    }
+
+    /// The images received stand below the templates.
+    private func scrolledTo(_ element: XCUIElement) -> Bool {
+        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp() }
+        return element.waitForExistence(timeout: 5)
     }
 
     func testAnImageOpensLargeAndCanBeDeleted() {
         app.showPage("SSTV")
         let martin = image("Martin 1")
-        XCTAssertTrue(martin.waitForExistence(timeout: 10), "No Martin 1 image")
+        XCTAssertTrue(scrolledTo(martin), "No Martin 1 image")
         martin.tapOrClick()
         XCTAssertTrue(app.staticTexts["Martin 1"].waitForExistence(timeout: 5), "The image did not open")
         let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
@@ -59,7 +65,7 @@ final class SSTVPageTests: XCTestCase {
     func testATemplateOpensReadyToSendAndAsksBeforeChangesAreLost() {
         app.showPage("SSTV")
         let template = app.buttons["Template CQ, Robot 36 Color"]
-        XCTAssertTrue(template.waitForExistence(timeout: 10), "No template")
+        XCTAssertTrue(scrolledTo(template), "No template")
         template.tapOrClick()
         let canvas = app.descendants(matching: .any)["sstv-canvas"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The template did not open")
@@ -74,6 +80,22 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "The changes went without a question")
         discard.tapOrClick()
         XCTAssertTrue(template.waitForExistence(timeout: 5), "The sheet did not close")
+    }
+
+    func testASeriesRunsAndCanBeStopped() {
+        app.showPage("SSTV")
+        let series = app.buttons["Template Evening, Series, 2 images"]
+        XCTAssertTrue(scrolledTo(series), "No series")
+        series.tapOrClick()
+        let send = app.buttons["Send Series"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "The series did not open")
+        send.tapOrClick()
+        let stop = app.buttons["sstv-stop"]
+        for _ in 0..<5 where !stop.waitForExistence(timeout: 2) { app.swipeDown() }
+        XCTAssertTrue(stop.exists, "The series does not run")
+        XCTAssertTrue(app.staticTexts["Series Evening: image 1 of 4"].exists, "The page does not say where it is")
+        stop.tapOrClick()
+        XCTAssertTrue(app.buttons["sstv-send"].waitForExistence(timeout: 5), "The series goes on")
     }
 
     func testSwitchingSSTVOffHidesItsPage() {

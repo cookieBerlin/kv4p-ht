@@ -36,6 +36,7 @@ struct SSTVEditorView: View {
             Form {
                 photoSection
                 textSection(route: route)
+                receivedSection
                 modeSection(route: route)
                 if model.sstvTemplates.isAvailable { templateSection }
             }
@@ -96,7 +97,14 @@ struct SSTVEditorView: View {
     private var photoSection: some View {
         Section {
             if let source = draft.source {
-                SSTVCanvas(model: model, source: source, mode: draft.mode, layout: $draft.layout, selected: $selected)
+                SSTVCanvas(
+                    model: model,
+                    source: source,
+                    received: draft.received,
+                    mode: draft.mode,
+                    layout: $draft.layout,
+                    selected: $selected
+                )
                 LabeledContent("Zoom") {
                     Slider(value: $draft.layout.zoom, in: SSTVLayout.zooms) { Text("Zoom") }.labelsHidden()
                 }
@@ -126,7 +134,7 @@ struct SSTVEditorView: View {
             Text("Image").foregroundStyle(Color.strongSecondary)
         } footer: {
             if draft.source != nil {
-                Text("Drag a text or the image to move it.").foregroundStyle(Color.strongSecondary)
+                Text("Drag a text, a frame or the image to move it.").foregroundStyle(Color.strongSecondary)
             }
         }
     }
@@ -165,6 +173,45 @@ struct SSTVEditorView: View {
                 }
             }
             .foregroundStyle(Color.strongSecondary)
+        }
+    }
+
+    // MARK: The received image
+
+    private var receivedSection: some View {
+        Section {
+            Toggle("Show a received image", isOn: showsReceived)
+                .accessibilityIdentifier("sstv-shows-received")
+            if draft.layout.received != nil {
+                LabeledContent("Size") {
+                    Slider(value: receivedWidth, in: SSTVReceivedFrame.widths) { Text("Size") }.labelsHidden()
+                }
+            }
+        } header: {
+            Text("Reply").foregroundStyle(Color.strongSecondary)
+        } footer: {
+            if draft.layout.received != nil, draft.received == nil {
+                Text(
+                    "Choose this template at Send Back… of a received image to fill the frame. Otherwise it is left out."
+                )
+                .foregroundStyle(Color.strongSecondary)
+            }
+        }
+    }
+
+    private var showsReceived: Binding<Bool> {
+        Binding {
+            draft.layout.received != nil
+        } set: {
+            draft.layout.received = $0 ? SSTVReceivedFrame() : nil
+        }
+    }
+
+    private var receivedWidth: Binding<Double> {
+        Binding {
+            draft.layout.received?.width ?? 0
+        } set: {
+            draft.layout.received?.width = $0
         }
     }
 
@@ -229,6 +276,7 @@ struct SSTVEditorView: View {
 private struct SSTVCanvas: View {
     let model: RadioViewModel
     let source: CGImage
+    let received: CGImage?
     let mode: SSTVEncoder.Mode
     @Binding var layout: SSTVLayout
     @Binding var selected: SSTVCaption.ID?
@@ -238,6 +286,7 @@ private struct SSTVCanvas: View {
 
     private enum Dragged {
         case caption(SSTVCaption, frame: CGRect)
+        case received(SSTVReceivedFrame, frame: CGRect)
         case photo(SSTVLayout)
     }
 
@@ -246,8 +295,18 @@ private struct SSTVCanvas: View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack(alignment: .topLeading) {
-                if let image = mode.preview(of: source, layout: filled) {
+                if let image = mode.preview(of: source, layout: filled, received: received) {
                     Image(decorative: image, scale: 1).resizable()
+                }
+                if received == nil, let place = layout.received {
+                    let frame = mode.frame(of: place)
+                    Rectangle()
+                        .fill(.gray.opacity(0.6))
+                        .overlay {
+                            Image(systemName: "arrowshape.turn.up.left").font(.title2).foregroundStyle(.white)
+                        }
+                        .frame(width: frame.width * size.width, height: frame.height * size.height)
+                        .offset(x: frame.minX * size.width, y: frame.minY * size.height)
                 }
                 if let caption = filled.captions.first(where: { $0.id == selected }), !caption.text.isEmpty {
                     let frame = mode.frame(of: caption)
@@ -298,9 +357,12 @@ private struct SSTVCanvas: View {
             height: value.translation.height / size.height
         )
         if dragged == nil {
+            let start = CGPoint(x: value.startLocation.x / size.width, y: value.startLocation.y / size.height)
             if let hit = caption(at: value.startLocation, in: size) {
                 selected = hit.id
                 dragged = .caption(hit, frame: mode.frame(of: hit))
+            } else if let place = layout.received, mode.frame(of: place, showing: received).contains(start) {
+                dragged = .received(place, frame: mode.frame(of: place, showing: received))
             } else {
                 dragged = .photo(layout)
             }
@@ -311,6 +373,7 @@ private struct SSTVCanvas: View {
             let moved = mode.moved(caption, from: frame, by: offset)
             layout.captions[index].x = moved.x
             layout.captions[index].y = moved.y
+        case .received(let place, let frame): layout.received = mode.moved(place, from: frame, by: offset)
         case .photo(let start):
             var start = start
             start.zoom = layout.zoom  // a pinch moves the fingers too

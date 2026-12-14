@@ -77,7 +77,7 @@ extension SSTVTemplate {
     var detail: String {
         switch content {
         case .picture(let picture): picture.mode.name
-        case .series(let series): "Series, \(series.steps.count) images"
+        case .series(let series): series.steps.count == 1 ? "Series, 1 image" : "Series, \(series.steps.count) images"
         }
     }
 }
@@ -87,6 +87,11 @@ struct SSTVTemplateThumbnail: View {
     let model: RadioViewModel
     let template: SSTVTemplate
     @State private var image: CGImage?
+
+    /// A series shows its first image.
+    private var picture: SSTVTemplate.Picture? {
+        template.picture ?? template.series.flatMap { model.sstvImages(of: $0).first?.picture }
+    }
 
     private struct Content: Hashable {
         let picture: SSTVTemplate.Picture?
@@ -99,9 +104,16 @@ struct SSTVTemplateThumbnail: View {
             if let image {
                 Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit)
             }
+            if template.series != nil {
+                Image(systemName: "square.stack.fill")
+                    .padding(6)
+                    .background(.regularMaterial, in: .circle)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(4)
+            }
         }
-        .task(id: Content(picture: template.picture, callsign: model.callsign)) {
-            guard let picture = template.picture else { return }
+        .task(id: Content(picture: picture, callsign: model.callsign)) {
+            guard let picture else { return image = nil }
             let layout = model.filled(picture.layout, forEditor: true)
             image = await Task.detached(priority: .utility) {
                 SSTVPicture.image(from: picture.image).flatMap { picture.mode.preview(of: $0, layout: layout) }

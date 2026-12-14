@@ -10,8 +10,9 @@ struct SSTVPage: View {
     let model: RadioViewModel
     @State private var shown: SSTVGalleryItem?
     @State private var edited: EditedDraft?
-    /// The image shown is to be sent back, once its sheet has closed.
-    @State private var sendsBack = false
+    @State private var editedSeries: SSTVTemplate?
+    /// The answer to the image shown, to open once its sheet has closed.
+    @State private var reply: EditedDraft?
 
     /// What the editor opens with: the image for once, or a template.
     private struct EditedDraft: Identifiable {
@@ -25,27 +26,35 @@ struct SSTVPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                SSTVSeriesStatus(model: model)
                 if let outgoing = model.sstvOutgoing {
                     goingOut(outgoing)
                 } else {
                     Button("Send an Image…", systemImage: "paperplane") { sendForOnce() }
                         .accessibilityIdentifier("sstv-send")
                 }
+                listening
+                if let progress = sstv.progress { underWay(progress) }
                 if model.sstvTemplates.isAvailable {
-                    Button("New Template…", systemImage: "plus.rectangle.on.rectangle") {
-                        edited = EditedDraft(draft: SSTVDraft(), isForOnce: false)
+                    Menu("New Template", systemImage: "plus.rectangle.on.rectangle") {
+                        Button("Image…", systemImage: "photo") {
+                            edited = EditedDraft(draft: SSTVDraft(), isForOnce: false)
+                        }
+                        Button("Series…", systemImage: "square.stack") {
+                            editedSeries = SSTVTemplate(name: "", content: .series(.init()))
+                        }
                     }
+                    .fixedSize()
                     .accessibilityIdentifier("sstv-new-template")
                     SSTVTemplatesSection(model: model) { template in
-                        edited = SSTVDraft(template).map { EditedDraft(draft: $0, isForOnce: false) }
+                        if template.series != nil {
+                            editedSeries = template
+                        } else {
+                            edited = SSTVDraft(template).map { EditedDraft(draft: $0, isForOnce: false) }
+                        }
                     }
                 }
-                listening
-                if let progress = sstv.progress {
-                    underWay(progress)
-                } else if sstv.items.isEmpty {
-                    waiting
-                }
+                if sstv.progress == nil, sstv.items.isEmpty { waiting }
                 if let problem = sstv.storageProblem {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
                 }
@@ -59,12 +68,17 @@ struct SSTVPage: View {
         .sheet(item: $edited) { edited in
             SSTVEditorView(model: model, draft: edited.draft, isForOnce: edited.isForOnce)
         }
+        .sheet(item: $editedSeries) { SSTVSeriesView(model: model, template: $0) }
         .sheet(item: $shown, onDismiss: sendBackIfChosen) { item in
-            SSTVImageDetail(item: item) {
+            SSTVImageDetail(item: item, replies: model.sstvReplyTemplates) {
                 sstv.delete(item)
                 shown = nil
-            } sendBack: {
-                sendsBack = model.useForSSTV(item)
+            } sendBack: { template in
+                if let template {
+                    reply = model.sstvReply(to: item, with: template).map { EditedDraft(draft: $0, isForOnce: false) }
+                } else if model.useForSSTV(item) {
+                    reply = EditedDraft(draft: model.sstvDraft, isForOnce: true)
+                }
                 shown = nil
             }
         }
@@ -118,12 +132,17 @@ struct SSTVPage: View {
             } else {
                 ProgressView { Text("Preparing \(outgoing.image.mode)") }
             }
-            Button(isPlayed ? "Stop Playing" : "Stop Sending", systemImage: "stop.fill", role: .destructive) {
+            Button(stopTitle(isPlayed: isPlayed), systemImage: "stop.fill", role: .destructive) {
                 Task { await model.stopSSTV() }
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("sstv-stop")
         }
+    }
+
+    private func stopTitle(isPlayed: Bool) -> String {
+        if model.sstvSeries.run != nil { return "Stop Series" }
+        return isPlayed ? "Stop Playing" : "Stop Sending"
     }
 
     private func underWay(_ progress: SSTVProgress) -> some View {
@@ -189,10 +208,8 @@ struct SSTVPage: View {
     }
 
     private func sendBackIfChosen() {
-        if sendsBack {
-            sendsBack = false
-            sendForOnce()
-        }
+        edited = reply
+        reply = nil
     }
 
     private func sendForOnce() {
@@ -210,8 +227,10 @@ struct SSTVPage: View {
 /// One received image, large, with what is known of it, to share or delete.
 private struct SSTVImageDetail: View {
     let item: SSTVGalleryItem
+    let replies: [SSTVTemplate]
     let delete: () -> Void
-    let sendBack: () -> Void
+    /// With a template, or as it is.
+    let sendBack: (SSTVTemplate?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var isConfirmingDelete = false
 
@@ -244,7 +263,18 @@ private struct SSTVImageDetail: View {
                     ShareLink(item: item.url)
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Send Back…", systemImage: "arrowshape.turn.up.left", action: sendBack)
+                    if replies.isEmpty {
+                        Button("Send Back…", systemImage: "arrowshape.turn.up.left") { sendBack(nil) }
+                    } else {
+                        Menu("Send Back…", systemImage: "arrowshape.turn.up.left") {
+                            Button("This Image") { sendBack(nil) }
+                            Section("In a Template") {
+                                ForEach(replies) { template in
+                                    Button(template.name) { sendBack(template) }
+                                }
+                            }
+                        }
+                    }
                 }
                 ToolbarItem(placement: .destructiveAction) {
                     Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }

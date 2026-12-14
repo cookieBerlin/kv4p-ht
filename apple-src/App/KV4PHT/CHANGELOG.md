@@ -18,6 +18,9 @@ own, with its version, build and date.
   it.
 - **SSTV templates**: prepare images at home and only choose one at the site. With *iCloud sync* on, they reach your
   other devices.
+- **SSTV series** send several templates one after the other, with a pause, in up to 20 rounds, and wait until the
+  frequency is free.
+- **SSTV replies**: **Send Back…** can show the received image in a frame of one of your templates.
 - **SSTV without a radio**: while none is connected, **Listen with Microphone** on the SSTV page receives images by
   sound, until you stop it, and **Send an Image…** plays an image on the loudspeaker for another device to receive.
 - An SSTV image that is cut off, by another image or a signal that goes, is kept as far as it came; **Discard**
