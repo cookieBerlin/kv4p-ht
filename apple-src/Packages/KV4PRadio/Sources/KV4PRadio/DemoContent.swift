@@ -127,7 +127,7 @@ extension RadioViewModel {
         // As the receiver shows it: the rows to come are black.
         let pixels = card.pixels.prefix(150 * 320) + [UInt32](repeating: 0xff00_0000, count: 90 * 320)
         let underWay = SSTVImage(mode: card.mode, width: 320, height: 240, pixels: Array(pixels))
-        sstv.handle(.progress(SSTVProgress(image: underWay, lines: 150)))
+        sstv.showStill(SSTVProgress(image: underWay, lines: 150))
     }
 }
 

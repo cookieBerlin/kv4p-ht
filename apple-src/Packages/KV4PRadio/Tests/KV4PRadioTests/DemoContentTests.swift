@@ -40,6 +40,7 @@ struct DemoContentTests {
         #expect(Set(model.sstv.items.map(\.mode)) == ["Martin 1", "PD 120"])
         let progress = try #require(model.sstv.progress)
         #expect(progress.image.mode == "Robot 36 Color" && progress.lines > 0 && progress.lines < 240)
+        #expect(model.sstv.quietWait == nil)  // no lines follow, and it stays nevertheless
         #expect(progress.image.pixels.dropFirst(progress.lines * 320).allSatisfy { $0 == 0xff00_0000 })
         let card = DemoContent.sstvCard(mode: "Martin 1", width: 320, height: 256)
         #expect(card.pixels.count == 320 * 256)

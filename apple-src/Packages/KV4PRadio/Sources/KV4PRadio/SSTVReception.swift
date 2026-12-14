@@ -74,7 +74,7 @@ public final class SSTVReception {
     private let now: () -> Date
     private let clock: any Clock<Duration>
     /// Ends the image under way once it is quiet.
-    private var quietWait: Task<Void, Never>?
+    private(set) var quietWait: Task<Void, Never>?
     /// Where the receiver reports, in its order.
     private let events: AsyncStream<SSTVReceiver.Event>.Continuation
     private var listener: Task<Void, Never>?
@@ -123,6 +123,11 @@ public final class SSTVReception {
             progress = nil
             keep(image)
         }
+    }
+
+    /// The demo's image under way, which gets no more lines and stays all the same.
+    func showStill(_ progress: SSTVProgress) {
+        self.progress = progress
     }
 
     private func waitForQuiet() {
