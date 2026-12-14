@@ -97,4 +97,19 @@ struct SSTVReceiverTests {
         harness.receiver.receive(tone: [Int16](repeating: 1000, count: 16000))
         #expect(harness.feed([]).isEmpty)
     }
+
+    @Test("the microphone's samples are decoded in pieces of any length", arguments: [160, 4800])
+    func microphone(length: Int) throws {
+        let harness = Harness()
+        let signal = try SSTVEncoder(mode: .robot36).samples(of: SSTVEncoderTests.card(.robot36))
+        let heard = signal.map { Int16($0 * 8000) } + [Int16](repeating: 0, count: 16000)
+        for start in stride(from: 0, to: heard.count, by: length) {
+            harness.receiver.listen(Array(heard[start..<min(start + length, heard.count)]))
+        }
+        guard case .completed(let image) = harness.feed([]).last else {
+            Issue.record("no complete image")
+            return
+        }
+        #expect(image.mode == "Robot 36 Color")
+    }
 }

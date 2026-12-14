@@ -75,11 +75,24 @@ public final class SSTVReceiver: RXAudioSink, Sendable {
     }
 
     public func receive(block: [UInt8]) {
+        decode { ImaAdpcm.decodeBlock(block, maxSamples: KV4P.audioBlockSamples) }
+    }
+
+    /// What the microphone hears, at `KV4P.audioSampleRate`, in pieces of any length (ADR-0082).
+    public func listen(_ samples: [Int16]) {
+        decode { samples }
+    }
+
+    private func decode(_ samples: @escaping @Sendable () -> [Int16]) {
         guard isEnabled else { return }
         queue.async { [self] in
-            let samples = ImaAdpcm.decodeBlock(block, maxSamples: KV4P.audioBlockSamples).map { Float($0) / 32768 }
-            for event in state.withLock({ Self.process(samples, &$0) }) {
-                onEvent(event)
+            let signal = samples().map { Float($0) / 32768 }
+            // The decoder finds one sync pulse per call at most, so a long piece passes in the radio's blocks.
+            for start in stride(from: 0, to: signal.count, by: KV4P.audioBlockSamples) {
+                let block = Array(signal[start..<min(start + KV4P.audioBlockSamples, signal.count)])
+                for event in state.withLock({ Self.process(block, &$0) }) {
+                    onEvent(event)
+                }
             }
         }
     }
