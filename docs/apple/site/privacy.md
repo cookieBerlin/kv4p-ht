@@ -15,12 +15,12 @@ your own iCloud account:
 
 - **Radio:** the microphone is on while you transmit, and its audio goes only to the radio.
 - **SSTV:** without a radio, the microphone is also on while you let the app listen for images. The sound is decoded on
-  your device and not stored.
+  your device and not stored. An image you send shows your locator, about 5 km wide, only if you put it there.
 - **APRS:** packets you transmit, or send to the public APRS-IS network, contain your callsign and, if you turn
   them on, position beacons with your position, rounded as you choose. With the iGate on, the packets your radio
   receives go to APRS-IS too.
 - **Location:** read only for position beacons, the APRS-IS feed, or the distances in the APRS list.
-- **iCloud:** with *iCloud sync* on, your memories, callsign and a few settings are kept in your own iCloud
+- **iCloud:** with *iCloud sync* on, your memories, SSTV templates with their images, callsign and a few settings are kept in your own iCloud
   account, to reach your other devices. Apple's privacy policy applies to it.
 - **Logs and problem reports:** the app keeps a log on your device, without callsigns, message texts or
   positions. A report leaves your device only if you share it yourself.

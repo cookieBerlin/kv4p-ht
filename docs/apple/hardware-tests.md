@@ -54,6 +54,7 @@ open until the maintainer marks it as done for that platform.
 | [HW-45](#hw-45) | Connecting where PTT stands, and the Mac's keys | ⬜ | ⬜ |
 | [HW-46](#hw-46) | SSTV reception | ⬜ | ⬜ |
 | [HW-47](#hw-47) | SSTV by sound, without a radio | ⬜ | ⬜ |
+| [HW-48](#hw-48) | SSTV templates and their sync | ⬜ | ⬜ |
 
 ## TestFlight
 
@@ -442,3 +443,11 @@ Do it again the other way round. Also:
   not go on aloud.
 - Take a call while listening: it ends, and the page says so.
 - Connect a radio while listening and while playing: both end, and PTT works as usual.
+
+### HW-48
+
+Needs a Mac and an iPhone or iPad on the same Apple ID with *iCloud sync* on. On the Mac, make a template with a photo,
+a text and the locator, and save it: it arrives on the iPhone with its image, and the memories are still all there. Drag
+its text on the iPhone, pinch the photo, save: the Mac shows the change. Open it without a network, change the text and
+**Send** into a dummy load: the template stays as it was. Move and delete templates: the other device follows. Update
+from the last version with memories stored: all of them are still there.

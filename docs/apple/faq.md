@@ -188,7 +188,8 @@ Scottie 1, PD 120 or PD 180 ([ADR-0063](adr/0063-sstv.md)).
 ## Can the app send SSTV images?
 
 Yes: **Send an Image…** on the **SSTV** page takes a photo from your library, the camera on iPhone and iPad or a file
-on the Mac, crops it to the mode and writes your callsign on it, with a line of text if you like. Longer modes such as
+on the Mac, in the section you choose, and writes your callsign and other texts on it. Templates prepare images at
+home, to only choose one and send it later ([ADR-0083](adr/0083-sstv-templates.md)). Longer modes such as
 PD 240 and Scottie DX follow once the radio's firmware allows transmissions longer than 200 seconds.
 
 ## Can I use SSTV without a radio?
@@ -214,7 +215,7 @@ list or the map is on screen, to show how far away stations and memories are; fo
 The map loads its tiles from Apple, which sees the part of the map you look at, but not your memories. For beacons it
 is sent over RF in beacons; for the feed, it goes to the APRS-IS server as the
 centre of the 50 km filter. With the iGate on, received packets and your own APRS packets go
-to APRS-IS, which is public. With *iCloud sync* on, your memories, your callsign and a few settings are
+to APRS-IS, which is public. With *iCloud sync* on, your memories, your SSTV templates, your callsign and a few settings are
 kept in your own iCloud account, to reach your other devices; you can turn that off under
 ⚙ **Settings**, *Station*.
 

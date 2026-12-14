@@ -501,13 +501,28 @@ with the screen locked; tune to the frequency and wait.
 
 - **Choose from Photos…** takes a photo from your library, without asking for access to it; on iPhone and iPad,
   **Take Photo…** uses the camera, and on the Mac, **Choose File…** opens an image file.
+- The preview shows the image as it goes out. Drag the photo to choose its section, and pinch it or move **Zoom** to
+  come closer.
+- **Texts** stand anywhere on the image; your **callsign** is there from the start, at the top left. **Add Text** adds
+  another line, such as *CQ* or a report, of up to 60 characters. Drag a text in the preview, or choose its **Place**;
+  below the chosen text you change its size, colour and outline, or delete it. A text too wide is made smaller.
+- The button beside a text **inserts** what the app fills in when the image goes out: your callsign `{call}`, the date
+  `{date}` and time `{time}` in UTC, the radio's frequency `{freq}`, and your locator `{locator}` with six characters,
+  for which the app asks for your location. What is not known then is left out; the sheet says so.
 - **Mode** chooses Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, with how long each takes on air, from 36 s
-  for Robot 36 to about 3 minutes for PD 180. The photo is cropped to the mode's size, from its middle.
-- Your **callsign** is written at the top left. **Write my callsign** turns that off for an image that shows it
-  already; your callsign still has to be set to send. **Text** adds an optional line at the bottom, such as *CQ*
-  or a report, of up to 40 characters.
-- The preview shows the image as it goes out. **Send** closes the sheet, and the page shows the image, how long it
-  still takes and **Stop Sending**, which ends the transmission at once.
+  for Robot 36 to about 3 minutes for PD 180.
+- **Send** closes the sheet, and the page shows the image, how long it still takes and **Stop Sending**, which ends
+  the transmission at once.
+
+**Templates** prepare images at home, without a radio, so that at the site you only choose one and send it:
+
+- **New Template…** opens the same sheet. Give it a **Name** and choose **Save as New Template**. An image you are about
+  to send can be kept that way too.
+- The templates stand on the SSTV page as they would go out now. Tap one to open it: **Send** sends what you see and
+  leaves the template as it was, so you can add a report for one station; **Save Changes** keeps your changes.
+- Hold a template, or right-click it on the Mac, to duplicate, move or delete it.
+- A template holds a copy of the photo, so it needs neither the photo nor the internet. With *iCloud sync* on,
+  templates reach your other devices: prepare them on the Mac, send them with the iPhone.
 
 Sending needs your callsign and a frequency where you may transmit, not listen-only mode, and analog FM: with FreeDV
 on, the button stays off and says why. The app's own safety stop after 3 minutes does not end an image; the radio's
@@ -572,7 +587,7 @@ retries, no acknowledgements, no digipeating and no APRS-IS. Your other APRS set
 stay, and apply again when you switch APRS on. **Map**, on by default, removes the map page; the app then reads
 no position for it. Both switches stay on this device.
 
-**iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
+**iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your SSTV templates, your callsign, sticky PTT, the access
 tone, the APRS symbol, position accuracy, beacon frequency and interval, the units and the
 frequency limits to your other iPhones, iPads and Macs with the same Apple ID. A change can take a
 while to arrive. The radio, the memory group, other audio, mic gain, listen only and the
@@ -581,7 +596,7 @@ For memories, a change of the switch takes effect at the next start. If two devi
 same field at once, the later change counts. The same memory on two devices becomes one once it
 is alike in everything; memories that differ stay apart. Without iCloud the app works as before
 and says so below the switch. **Settings last synced** shows when this device last exchanged settings with
-iCloud, and **Memories last synced** when a sync of the memories last finished. The two run
+iCloud, and **Memories and SSTV templates last synced** when a sync of those last finished. The two run
 separately, so each has its own time; the system decides when they reach
 your other devices.
 

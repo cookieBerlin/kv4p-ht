@@ -21,7 +21,7 @@ Core Audio tap to silence other apps while the radio receives or transmits. It r
 no permission and records, stores and sends nothing.
 
 **iCloud:** the app keeps a few settings, such as the callsign, in the user's iCloud
-key-value store, and the memories in the user's private CloudKit database, so that they reach
+key-value store, and the memories and SSTV templates in the user's private CloudKit database, so that they reach
 the user's other devices. The background mode `remote-notification` reports their changes. It can be turned off under
 Settings, Station.
 
@@ -50,7 +50,8 @@ nothing to a device. On iPhone and iPad there is no firmware update.
   SSTV images (pictures sent as tones) after the user taps *Listen with Microphone* on the SSTV page, until they stop
   it. The sound is decoded on the device and not stored or sent.
 - Location: for APRS position beacons, which are off by default, and for the distance to stations
-  while the APRS list is on screen, which stays on the device.
+  while the APRS list is on screen, which stays on the device. An SSTV image shows the user's coarse locator if they
+  insert it in a text of the image.
 
 **Internet:** the optional APRS-IS functions are off by default. They connect to
 the public APRS-IS network to report and show packets. The app has no accounts,
