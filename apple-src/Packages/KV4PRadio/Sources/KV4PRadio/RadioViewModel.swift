@@ -365,6 +365,8 @@ public final class RadioViewModel {
     public let sstvAcoustics: SSTVAcoustics
     /// The images and series prepared to be sent (ADR-0083).
     public let sstvTemplates: SSTVTemplateLibrary
+    /// The series that is being sent.
+    public let sstvSeries = SSTVSeriesRunner()
     /// The image to send that belongs to no template, kept while the app runs.
     public var sstvDraft = SSTVDraft()
     /// The image going out, from making its signal until it has gone.
@@ -2049,7 +2051,13 @@ public final class RadioViewModel {
         saveSettings()
         askForSSTVNotifications()
         // The page that stops them goes.
-        if !sstv.isEnabled { Task { await stopSSTVAcoustics() } }
+        if !sstv.isEnabled {
+            // The page with the buttons that stop them goes too.
+            Task {
+                await stopSSTV()
+                await stopSSTVAcoustics()
+            }
+        }
     }
 
     private func askForSSTVNotifications() {
@@ -2662,7 +2670,9 @@ public final class RadioViewModel {
         return isFreeDV ? "SSTV goes out as analog FM: turn FreeDV off to send an image." : nil
     }
 
-    public var canSendSSTV: Bool { sstvSendBlockedText == nil && !isTransmitting && sstvOutgoing == nil }
+    public var canSendSSTV: Bool {
+        sstvSendBlockedText == nil && !isTransmitting && sstvOutgoing == nil && sstvSeries.run == nil
+    }
 
     /// The image goes out on air.
     public var isSendingSSTV: Bool { snapshot.sstvProgress != nil }
@@ -2717,11 +2727,26 @@ public final class RadioViewModel {
     /// A received image as the one to send back, in its mode if the app sends that one; `false` if it cannot be read.
     @discardableResult
     public func useForSSTV(_ item: SSTVGalleryItem) -> Bool {
-        let image = (try? Data(contentsOf: item.url)).flatMap { SSTVPicture.image(from: $0) }
-        guard let image else { return false }
+        guard let image = Self.image(of: item) else { return false }
         sstvDraft.use(image)
         if let mode = SSTVEncoder.Mode.allCases.first(where: { $0.name == item.mode }) { sstvDraft.mode = mode }
         return true
+    }
+
+    private static func image(of item: SSTVGalleryItem) -> CGImage? {
+        (try? Data(contentsOf: item.url)).flatMap { SSTVPicture.image(from: $0) }
+    }
+
+    /// The templates with a frame for a received image.
+    public var sstvReplyTemplates: [SSTVTemplate] {
+        sstvTemplates.items.filter { $0.picture?.layout.received != nil }
+    }
+
+    /// `template` with a received image in its frame; `nil` if one of them cannot be read.
+    public func sstvReply(to item: SSTVGalleryItem, with template: SSTVTemplate) -> SSTVDraft? {
+        guard var draft = SSTVDraft(template), let image = Self.image(of: item) else { return nil }
+        draft.received = image
+        return draft
     }
 
     /// Sends `draft` over `route`, which the user saw, and returns when it has gone out or was stopped: `true` if all
@@ -2730,7 +2755,7 @@ public final class RadioViewModel {
     @discardableResult
     public func sendSSTV(_ draft: SSTVDraft, over route: SSTVRoute) async -> Bool {
         guard route == sstvRoute, sstvOutgoing == nil, let source = draft.source else { return false }
-        let picture = draft.mode.picture(of: source, layout: filled(draft.layout))
+        let picture = draft.mode.picture(of: source, layout: filled(draft.layout), received: draft.received)
         let outgoing = SSTVOutgoing(image: picture, seconds: SSTVEncoder(mode: draft.mode).seconds, route: route)
         return switch route {
         case .radio: await transmitSSTV(outgoing, mode: draft.mode)
@@ -2772,8 +2797,49 @@ public final class RadioViewModel {
         return hasFinished
     }
 
-    /// Ends the image going out, also before it is on air.
+    /// The images of a series that are there, in the order they go out, round after round.
+    public func sstvImages(of series: SSTVTemplate.Series) -> [SSTVTemplate] {
+        let steps = series.steps.compactMap { id in sstvTemplates.items.first { $0.id == id && $0.picture != nil } }
+        return (0..<min(max(series.rounds, 0), SSTVTemplate.Series.rounds.upperBound)).flatMap { _ in steps }
+    }
+
+    /// How long a series takes if the frequency is always free, in seconds.
+    public func sstvSeconds(of series: SSTVTemplate.Series) -> Double {
+        let images = sstvImages(of: series)
+        let sending = images.compactMap(\.picture).map { SSTVEncoder(mode: $0.mode).seconds }.reduce(0, +)
+        return sending + Double(max(0, images.count - 1) * series.pause)
+    }
+
+    /// Sends a series over `route`, which the user saw, and returns at its end.
+    public func sendSSTV(_ series: SSTVTemplate.Series, named name: String, over route: SSTVRoute) async {
+        guard route == sstvRoute, canSendSSTV else { return }
+        let actions = SSTVSeriesRunner.Actions(
+            send: { [weak self] in await self?.sendSSTVTemplate($0, over: route) == true },
+            isFree: { [weak self] in self?.isFreeForSSTV == true },
+            canGoOn: { [weak self] in self?.sstvRoute == route }
+        )
+        let pause = max(series.pause, SSTVTemplate.Series.pauses.lowerBound)
+        await sstvSeries.start(name, ids: sstvImages(of: series).map(\.id), pause: pause, actions: actions)
+    }
+
+    /// As the template is now, which can have changed since the series started.
+    private func sendSSTVTemplate(_ id: String, over route: SSTVRoute) async -> Bool {
+        let template = sstvTemplates.items.first { $0.id == id }
+        guard let draft = template.flatMap(SSTVDraft.init) else { return false }
+        if draft.layout.placeholders.contains(.locator) { await locateForSSTV() }
+        return await sendSSTV(draft, over: route)
+    }
+
+    /// Nothing is sent or received. With the squelch open, reception cannot be told from noise.
+    var isFreeForSSTV: Bool {
+        guard !isTransmitting, sstvOutgoing == nil else { return false }
+        if sstvRoute == .speaker || squelch == 0 { return true }
+        return !isReceiving
+    }
+
+    /// Ends the image going out, also before it is on air, and its series.
     public func stopSSTV() async {
+        sstvSeries.stop()
         guard let route = sstvOutgoing?.route else { return }
         sstvOutgoing = nil
         if route == .speaker { return await sstvAcoustics.stopPlaying() }

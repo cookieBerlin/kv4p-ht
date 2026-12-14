@@ -140,6 +140,36 @@ struct SSTVPictureTests {
         }
     }
 
+    @Test("a received image stands in its frame with a border, and only if there is one")
+    func received() throws {
+        let source = try #require(Self.source(width: 320, height: 256, inner: 320))
+        let reply = try #require(Self.source(width: 50, height: 40, inner: 0))
+        let layout = SSTVLayout(received: SSTVReceivedFrame(x: 0.5, y: 0.5, width: 0.5))
+        let picture = Self.mode.picture(of: source, layout: layout, received: reply)
+        #expect(abs(Self.share(of: Self.blue, in: picture.pixels) - 0.25) < 0.02)
+        #expect(Self.share(of: 0xffff_ffff, in: picture.pixels) > 0.005)
+        let box = try #require(Self.box(picture))
+        #expect(abs(box.left + box.right - 319) < 3 && abs(box.top + box.bottom - 255) < 3)
+        #expect(Self.share(of: Self.red, in: Self.mode.picture(of: source, layout: layout).pixels) == 1)
+        let preview = Self.mode.preview(of: source, layout: SSTVLayout(), received: reply)
+        #expect(preview?.width == 320)
+    }
+
+    @Test("the frame stays inside the image, moves along and sticks to the edges")
+    func receivedFrame() throws {
+        let corner = SSTVReceivedFrame(x: 1, y: 0, width: 0.4)
+        let frame = Self.mode.frame(of: corner)
+        #expect(abs(frame.maxX - 1) < 0.001 && frame.minY == 0)
+        #expect(abs(frame.height - 0.4) < 0.001)
+        let moved = Self.mode.moved(corner, from: frame, by: CGSize(width: -0.3, height: 0.2))
+        #expect(abs(moved.x - 0.5) < 0.001 && abs(moved.y - 0.4) < 0.001)
+        #expect(Self.mode.moved(moved, from: Self.mode.frame(of: moved), by: CGSize(width: 1, height: -1)) == corner)
+        // A tall one is made to fit.
+        let tall = try #require(Self.source(width: 20, height: 80, inner: 20))
+        let fitted = Self.mode.frame(of: SSTVReceivedFrame(width: 0.7), showing: tall)
+        #expect(fitted.height == 1 && fitted.width < 0.25)
+    }
+
     @Test("a long text is made smaller to fit the width")
     func longText() throws {
         let picture = try Self.written(SSTVCaption(text: String(repeating: "W", count: 60)), mode: .robot36)

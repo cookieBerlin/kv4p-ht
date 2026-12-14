@@ -14,6 +14,8 @@ public struct SSTVDraft: Equatable, Sendable {
     public private(set) var image: Data?
     /// The photo, upright.
     public private(set) var source: CGImage?
+    /// The received image to show in the frame of the layout; a template does not keep it.
+    public var received: CGImage?
 
     public init() {}
 

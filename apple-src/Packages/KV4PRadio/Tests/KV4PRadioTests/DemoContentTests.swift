@@ -39,7 +39,9 @@ struct DemoContentTests {
         )
         await model.loadDemoContent()
         #expect(Set(model.sstv.items.map(\.mode)) == ["Martin 1", "PD 120"])
-        #expect(model.sstvTemplates.items.map(\.name) == ["CQ", "Report"])
+        #expect(model.sstvTemplates.items.map(\.name) == ["CQ", "Report", "Evening"])
+        let series = try #require(model.sstvTemplates.items.last?.series)
+        #expect(model.sstvImages(of: series).map(\.name) == ["CQ", "Report", "CQ", "Report"])
         let progress = try #require(model.sstv.progress)
         #expect(progress.image.mode == "Robot 36 Color" && progress.lines > 0 && progress.lines < 240)
         #expect(model.sstv.quietWait == nil)  // no lines follow, and it stays nevertheless

@@ -35,5 +35,8 @@ struct SSTVLayoutTests {
     func coding() throws {
         let layout = SSTVLayout(zoom: 2, centreX: 0.3, captions: [SSTVCaption(text: "CQ", colour: 0xff0000)])
         #expect(try JSONDecoder().decode(SSTVLayout.self, from: JSONEncoder().encode(layout)) == layout)
+        var reply = layout
+        reply.received = SSTVReceivedFrame()
+        #expect(try JSONDecoder().decode(SSTVLayout.self, from: JSONEncoder().encode(reply)) == reply)
     }
 }

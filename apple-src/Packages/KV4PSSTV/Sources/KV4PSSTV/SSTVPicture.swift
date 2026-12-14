@@ -41,19 +41,20 @@ extension SSTVEncoder.Mode {
     /// What stays free between a text and the edges.
     private var margin: Double { Double(height) / 32 }
 
-    /// `source` scaled to fill the mode's size, in the section of `layout`, with its texts as they stand.
-    public func picture(of source: CGImage, layout: SSTVLayout) -> SSTVImage {
+    /// `source` scaled to fill the mode's size, in the section of `layout`, with its texts as they stand,
+    /// and `received`, if any, in its frame.
+    public func picture(of source: CGImage, layout: SSTVLayout, received: CGImage? = nil) -> SSTVImage {
         var pixels = [UInt32](repeating: 0, count: width * height)
         pixels.withUnsafeMutableBytes { buffer in
-            _ = context(buffer.baseAddress).map { draw(source, layout: layout, in: $0) }
+            _ = context(buffer.baseAddress).map { draw(source, layout: layout, received: received, in: $0) }
         }
         return SSTVImage(mode: name, width: width, height: height, pixels: pixels.map { $0 | 0xff00_0000 })
     }
 
     /// The same for the screen, quick enough to follow a finger.
-    public func preview(of source: CGImage, layout: SSTVLayout) -> CGImage? {
+    public func preview(of source: CGImage, layout: SSTVLayout, received: CGImage? = nil) -> CGImage? {
         context(nil).flatMap { context in
-            draw(source, layout: layout, in: context)
+            draw(source, layout: layout, received: received, in: context)
             return context.makeImage()
         }
     }
@@ -72,15 +73,50 @@ extension SSTVEncoder.Mode {
         }
     }
 
-    private func draw(_ source: CGImage, layout: SSTVLayout, in context: CGContext) {
+    private func draw(_ source: CGImage, layout: SSTVLayout, received: CGImage?, in context: CGContext) {
         context.interpolationQuality = .high
         var photo = photoFrame(sourceWidth: source.width, sourceHeight: source.height, layout: layout)
         // Core Graphics counts from the bottom.
         photo.origin.y = Double(height) - photo.maxY
         context.draw(source, in: photo)
+        if let received, let place = layout.received {
+            let part = frame(of: place, showing: received)
+            let frame = CGRect(
+                x: part.minX * Double(width),
+                y: (1 - part.maxY) * Double(height),
+                width: part.width * Double(width),
+                height: part.height * Double(height)
+            )
+            context.draw(received, in: frame)
+            context.setStrokeColor(CGColor(gray: 1, alpha: 1))
+            context.stroke(frame, width: Double(height) / 120)
+        }
         for caption in layout.captions where !caption.text.isEmpty {
             draw(caption, in: context)
         }
+    }
+
+    /// Where `received` is drawn, in fractions of the image from its top left: smaller where it would be higher than
+    /// the image. Without one, a frame of the usual 5 to 4.
+    public func frame(of place: SSTVReceivedFrame, showing received: CGImage? = nil) -> CGRect {
+        let shape = received.map { Double($0.width) / Double($0.height) } ?? 1.25
+        // Width to height in fractions.
+        let ratio = shape * Double(height) / Double(width)
+        let size = CGSize(width: min(place.width, ratio), height: min(place.width / ratio, 1))
+        return CGRect(
+            x: min(max(place.x - size.width / 2, 0), 1 - size.width),
+            y: min(max(place.y - size.height / 2, 0), 1 - size.height),
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    /// `place`, drawn at `frame`, moved by `offset`, as a text is.
+    public func moved(_ place: SSTVReceivedFrame, from frame: CGRect, by offset: CGSize) -> SSTVReceivedFrame {
+        var moved = place
+        moved.x = Self.place(frame.midX + offset.width, extent: frame.width, margin: 0)
+        moved.y = Self.place(frame.midY + offset.height, extent: frame.height, margin: 0)
+        return moved
     }
 
     /// Where the whole photo lies, in pixels from the top left, so that the image is its section.

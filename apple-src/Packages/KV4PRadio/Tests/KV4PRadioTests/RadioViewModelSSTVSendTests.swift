@@ -161,7 +161,7 @@ struct RadioViewModelSSTVSendTests {
     }
 
     @Test("a received image becomes the picture to send back, in its mode if the app sends that one")
-    func sendBack() throws {
+    func sendBack() async throws {
         let model = Setup().model
         let url = FileManager.default.temporaryDirectory.appending(path: "sstv-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -179,6 +179,20 @@ struct RadioViewModelSSTVSendTests {
         #expect(model.sstvDraft.mode == .martin1)
         let gone = SSTVGalleryItem(id: "3", mode: "PD 120", date: .now, frequency: nil, url: url.appending(path: "x"))
         #expect(!model.useForSSTV(gone))
+
+        // In the frame of a template.
+        let templates = RadioViewModelSSTVAcousticsTests.Setup().model
+        var draft = Self.draft
+        draft.name = "Plain"
+        await templates.sstvTemplates.save(try #require(draft.template))
+        draft.name = "Reply"
+        draft.layout.received = SSTVReceivedFrame()
+        await templates.sstvTemplates.save(try #require(draft.template))
+        #expect(templates.sstvReplyTemplates.map(\.name) == ["Reply"])
+        let template = try #require(templates.sstvReplyTemplates.first)
+        let reply = try #require(templates.sstvReply(to: received, with: template))
+        #expect(reply.received?.width == 64 && reply.templateId == template.id)
+        #expect(templates.sstvReply(to: gone, with: template) == nil)
         #expect(model.sstvDraft.mode == .martin1)
     }
 }

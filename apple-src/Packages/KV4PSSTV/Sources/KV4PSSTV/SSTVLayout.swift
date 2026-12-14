@@ -66,6 +66,23 @@ public struct SSTVCaption: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// Where a reply shows the received image (ADR-0083), in fractions of the image as `SSTVCaption`.
+public struct SSTVReceivedFrame: Codable, Hashable, Sendable {
+    public static let widths = 0.15...0.7
+
+    /// The centre; the frame is kept inside the image.
+    public var x: Double
+    public var y: Double
+    /// The height follows from the received image.
+    public var width: Double
+
+    public init(x: Double = 1, y: Double = 0.5, width: Double = 0.35) {
+        self.x = x
+        self.y = y
+        self.width = width
+    }
+}
+
 /// The section of the photo and the texts on it (ADR-0083). A field added later must be optional: layouts are stored
 /// and synced.
 public struct SSTVLayout: Codable, Hashable, Sendable {
@@ -77,12 +94,21 @@ public struct SSTVLayout: Codable, Hashable, Sendable {
     public var centreX: Double
     public var centreY: Double
     public var captions: [SSTVCaption]
+    /// For a template to reply with.
+    public var received: SSTVReceivedFrame?
 
-    public init(zoom: Double = 1, centreX: Double = 0.5, centreY: Double = 0.5, captions: [SSTVCaption] = []) {
+    public init(
+        zoom: Double = 1,
+        centreX: Double = 0.5,
+        centreY: Double = 0.5,
+        captions: [SSTVCaption] = [],
+        received: SSTVReceivedFrame? = nil
+    ) {
         self.zoom = zoom
         self.centreX = centreX
         self.centreY = centreY
         self.captions = captions
+        self.received = received
     }
 
     /// Where every image starts: the callsign at the top left.

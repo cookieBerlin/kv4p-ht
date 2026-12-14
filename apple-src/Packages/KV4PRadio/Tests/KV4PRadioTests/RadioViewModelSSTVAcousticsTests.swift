@@ -40,6 +40,7 @@ struct RadioViewModelSSTVAcousticsTests {
                 audioSession: session,
                 listeningMicrophone: microphone,
                 sstvGallery: gallery,
+                sstvTemplates: SSTVTemplateLibraryTests.FakeStore(),
                 permissions: permissions
             )
             model.sstvDraft = RadioViewModelSSTVSendTests.draft
