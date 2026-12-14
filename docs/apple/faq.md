@@ -191,6 +191,12 @@ Yes: **Send an Image…** on the **SSTV** page takes a photo from your library, 
 on the Mac, crops it to the mode and writes your callsign on it, with a line of text if you like. Longer modes such as
 PD 240 and Scottie DX follow once the radio's firmware allows transmissions longer than 200 seconds.
 
+## Can I use SSTV without a radio?
+
+Yes, by sound. While no radio is connected, **Listen with Microphone** on the **SSTV** page receives images from
+another device or a receiver beside yours, and **Send an Image…** plays an image on the loudspeaker
+([ADR-0082](adr/0082-sstv-without-a-radio.md)).
+
 ## Does the app keep the APRS packets?
 
 Yes, on this device only, for 30 days by default, and not synced. Packets only from the internet stay only if you
@@ -201,7 +207,8 @@ this and delete them.
 
 No data is sent anywhere except what you configure: APRS packets you transmit or
 send to APRS-IS contain your callsign and, if enabled, your position. The
-microphone is only on while PTT is pressed, and its audio goes only to the radio.
+microphone is only on while PTT is pressed, when its audio goes only to the radio, and while you let the **SSTV** page
+listen for images, when the sound is decoded on the device and not stored.
 Your location is only read while position beacons or the APRS-IS feed are on, or while the APRS
 list or the map is on screen, to show how far away stations and memories are; for that it stays on your device.
 The map loads its tiles from Apple, which sees the part of the map you look at, but not your memories. For beacons it

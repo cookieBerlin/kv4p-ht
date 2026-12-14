@@ -35,7 +35,8 @@ nothing to a device. On iPhone and iPad there is no firmware update.
 
 **Background modes (iOS):**
 
-- `audio`: received radio audio keeps playing with the screen locked.
+- `audio`: received radio audio keeps playing with the screen locked, and listening for SSTV images, once the user
+  started it, goes on.
 - `bluetooth-central`: the connection to the radio stays up with the screen
   locked.
 - `location`: position beacons the user turned on keep going with the screen locked, with access
@@ -45,7 +46,9 @@ nothing to a device. On iPhone and iPad there is no firmware update.
 **Permissions, each asked for when first needed:**
 
 - Bluetooth: connects to the radio.
-- Microphone: transmits the user's voice while the PTT button is pressed.
+- Microphone: transmits the user's voice while the PTT button is pressed. Without a radio connected, it also receives
+  SSTV images (pictures sent as tones) after the user taps *Listen with Microphone* on the SSTV page, until they stop
+  it. The sound is decoded on the device and not stored or sent.
 - Location: for APRS position beacons, which are off by default, and for the distance to stations
   while the APRS list is on screen, which stays on the device.
 

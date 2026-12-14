@@ -13,7 +13,9 @@ and it sends nothing to the developer.
 What the app sends leaves your device only as you set it up, and goes to the radio, to the APRS network or to
 your own iCloud account:
 
-- **Radio:** the microphone is only on while you transmit, and its audio goes only to the radio.
+- **Radio:** the microphone is on while you transmit, and its audio goes only to the radio.
+- **SSTV:** without a radio, the microphone is also on while you let the app listen for images. The sound is decoded on
+  your device and not stored.
 - **APRS:** packets you transmit, or send to the public APRS-IS network, contain your callsign and, if you turn
   them on, position beacons with your position, rounded as you choose. With the iGate on, the packets your radio
   receives go to APRS-IS too.

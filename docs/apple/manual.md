@@ -513,6 +513,17 @@ Sending needs your callsign and a frequency where you may transmit, not listen-o
 on, the button stays off and says why. The app's own safety stop after 3 minutes does not end an image; the radio's
 own limit of 200 seconds does, which all five modes fit into.
 
+**Without a radio**, SSTV works by sound, between two devices in a room or beside any other receiver:
+
+- **Listen with Microphone** on the SSTV page receives images with the microphone, until **Stop Listening**. It never
+  starts by itself, and goes on on other pages and, on iPhone and iPad, with the screen locked. A call or connecting
+  a radio ends it. The sound is only decoded, not stored.
+- In the sheet of **Send an Image…**, **Play** takes the place of **Send** and plays the image on the loudspeaker, the
+  headphones or whatever the device plays on. It needs no callsign. **Stop Playing** ends it. Listening pauses
+  meanwhile.
+- Put the devices close together, turn the volume up and keep the room quiet; echo and voices disturb the image. An
+  image that is cut off is drawn on as noise: **Stop Listening** keeps the part received, **Discard** throws it away.
+
 You can switch SSTV off in ⚙ **Settings → Pages**: the page goes, and the app no longer decodes the audio.
 
 ## FreeDV digital voice
@@ -639,8 +650,9 @@ Settings**, which leads straight to the update.
 | *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to the firmware for this app ([Firmware updates](#firmware-updates)). |
 | *Bluetooth access is not allowed.* | 🖥 System Settings / 📱 Settings → Privacy & Security → Bluetooth. |
 | *… cannot be opened.* | Close other apps that use the USB port. |
-| *Microphone access is not allowed…* | 🖥 System Settings / 📱 Settings → Privacy & Security → Microphone, then press PTT again. |
-| *The microphone could not be started.* | Press PTT again. If it stays, another app may be using the microphone, or restart the app. |
+| *Microphone access is not allowed…* | 🖥 System Settings / 📱 Settings → Privacy & Security → Microphone, then press PTT or **Listen with Microphone** again. |
+| *The microphone could not be started.* | Press PTT or **Listen with Microphone** again. If it stays, another app may be using the microphone, or restart the app. |
+| *The audio was interrupted. Start again to go on.* | A call or another app took the audio while the app listened for SSTV images or played one. Start it again on the **SSTV** page. |
 | *Set your callsign to send APRS messages.* | Enter your callsign in ⚙ **Settings** under *Station*. |
 | *Connect the radio to send.* | Connect the radio: on the memories, or in ⚙ **Settings**. |
 | *Set your callsign to transmit.* | Enter your callsign in ⚙ **Settings** under *Station*. |

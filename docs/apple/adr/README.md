@@ -85,3 +85,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0079](0079-ci-skips-long-jobs-for-drafts.md) | CI skips the long jobs of a draft pull request | Proposed |
 | [0080](0080-page-bar-at-the-side-in-landscape.md) | The page bar of an iPhone stands at the side in landscape | Proposed |
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
+| [0082](0082-sstv-without-a-radio.md) | SSTV without a radio, by microphone and loudspeaker | Proposed |

@@ -53,6 +53,7 @@ open until the maintainer marks it as done for that platform.
 | [HW-44](#hw-44) | Layout change while in use | – | ⬜ |
 | [HW-45](#hw-45) | Connecting where PTT stands, and the Mac's keys | ⬜ | ⬜ |
 | [HW-46](#hw-46) | SSTV reception | ⬜ | ⬜ |
+| [HW-47](#hw-47) | SSTV by sound, without a radio | ⬜ | ⬜ |
 
 ## TestFlight
 
@@ -428,3 +429,16 @@ the image builds up line by line and names its mode; once complete, it is in the
 frequency. Receive one more with another page shown and, on iPhone, with the screen locked: it arrives as well, with a
 notification. Open an image, share it and save it to Photos; delete it. Switch SSTV off in **Settings → Pages**: the
 page goes, and a new image is not received.
+
+### HW-47
+
+Needs two devices with the app, such as a Mac and an iPhone, and no radio connected. Open **SSTV** on both. On one,
+**Listen with Microphone**; on the other, **Send an Image…** and **Play**, in Robot 36 and then in Martin 1 or PD 120,
+side by side and from a few metres. The image builds up, is recognisable and is in the gallery without a frequency.
+Do it again the other way round. Also:
+
+- Listen on iPhone with the screen locked: the image arrives, with a notification.
+- Connect or remove a headset while listening: it goes on. Remove headphones while playing: the image stops and does
+  not go on aloud.
+- Take a call while listening: it ends, and the page says so.
+- Connect a radio while listening and while playing: both end, and PTT works as usual.
