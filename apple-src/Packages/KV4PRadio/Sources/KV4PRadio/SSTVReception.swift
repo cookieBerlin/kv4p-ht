@@ -130,16 +130,16 @@ public final class SSTVReception {
         let clock = clock
         quietWait = Task { [weak self] in
             guard (try? await clock.sleep(for: Self.quietTimeout)) != nil else { return }  // cancelled
-            self?.endQuietImage()
+            self?.endUnderWay()
         }
     }
 
-    /// The receiver starts afresh, so that lines of the same signal later start no image without a VIS code.
-    private func endQuietImage() {
-        guard let part = progress else { return }
-        progress = nil
-        receiver.reset()
-        keepPart(part)
+    /// The audio has ended: the image under way is kept as far as it came. The receiver starts afresh, so that lines of
+    /// the same signal later start no image without a VIS code.
+    func endUnderWay() {
+        let part = progress
+        discardUnderWay()
+        if let part { keepPart(part) }
     }
 
     /// Part of an image is kept if at least a tenth of its lines arrived.
@@ -191,17 +191,24 @@ public final class SSTVReception {
     }
 }
 
+/// Where an SSTV image goes: on air, or as sound out of this device (ADR-0082).
+public enum SSTVRoute: Equatable, Sendable {
+    case radio, speaker
+}
+
 /// An SSTV image going out (ADR-0063, roadmap 6.2b).
 public struct SSTVOutgoing: Equatable, Sendable {
     /// Tells two sendings of the same picture apart.
     let id: UUID
     public let image: SSTVImage
-    /// How long it takes on air.
+    /// How long it takes.
     public let seconds: Double
+    public let route: SSTVRoute
 
-    init(image: SSTVImage, seconds: Double) {
+    init(image: SSTVImage, seconds: Double, route: SSTVRoute) {
         id = UUID()
         self.image = image
         self.seconds = seconds
+        self.route = route
     }
 }

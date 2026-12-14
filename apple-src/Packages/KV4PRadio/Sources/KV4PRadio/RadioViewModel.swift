@@ -361,6 +361,8 @@ public final class RadioViewModel {
     let rxAudio = RXAudioPlayer()
     /// SSTV from the received audio, with its gallery (ADR-0063).
     public let sstv: SSTVReception
+    /// SSTV by microphone and speaker, without a connection (ADR-0082).
+    public let sstvAcoustics: SSTVAcoustics
     /// The photo to send as SSTV, read upright (`SSTVPicture.image(from:)`).
     public var sstvSource: CGImage?
     /// The callsign is written into the picture; off for a picture that carries it already.
@@ -682,6 +684,8 @@ public final class RadioViewModel {
     private var isRestoring = false
     private var controller: (any RadioControlling)?
     private var connection: Connection?
+    /// `connect()` is getting the audio for the radio, which `connection` does not say yet.
+    private var isStartingConnection = false
     private var observer: Task<Void, Never>?
     /// The frequency shown when the field is reset.
     private var frequency: Float?
@@ -697,6 +701,7 @@ public final class RadioViewModel {
         serialDevices: @escaping () -> [String],
         audioOutput: (any AudioOutput)? = nil,
         audioSession: (any AudioSession)? = nil,
+        listeningMicrophone: (any AudioInput)? = nil,
         otherAppsMute: (any OtherAudioSwitching)? = nil,
         memories: (any MemoryRepository)? = nil,
         location: (any LocationProvider)? = nil,
@@ -742,6 +747,12 @@ public final class RadioViewModel {
             notifier: sstvNotifier,
             now: { Date(timeIntervalSince1970: Double(now()) / 1000) }
         )
+        sstvAcoustics = SSTVAcoustics(
+            microphone: listeningMicrophone,
+            output: audioOutput,
+            session: audioSession,
+            reception: sstv
+        )
         self.diagnostics = diagnostics
         liveLog = diagnostics.map { LiveLog(diagnostics: $0) }
         self.crashReports = crashReports
@@ -783,7 +794,8 @@ public final class RadioViewModel {
                 diagnostics: diagnostics
             )
         }
-        sstv.frequency = { [weak self] in self?.frequency }
+        // What the microphone heard has none.
+        sstv.frequency = { [weak self] in self?.sstvAcoustics.isListening == true ? nil : self?.frequency }
         sstv.isAppActive = { [weak self] in self?.isAppActive != false }
         sstv.onSettingsChange = { [weak self] in self?.sstvSettingsChanged() }
         let stored = settings?.load()
@@ -1439,6 +1451,7 @@ public final class RadioViewModel {
         }
         bluetoothScan?.cancel()
         bluetoothScan = nil
+        isStartingConnection = true
         await tearDown()
         diagnostics?.log(.info, .connection, "Connecting over \(Self.kind(of: selectedConnection))")
         askForPermissions()
@@ -1446,6 +1459,7 @@ public final class RadioViewModel {
         self.controller = controller
         await controller.setTXLimits(txLimits)
         connection = selectedConnection
+        isStartingConnection = false
         message = nil
         frequency = nil
         waitingStep = nil
@@ -1480,6 +1494,7 @@ public final class RadioViewModel {
     }
 
     private func tearDown() async {
+        await stopSSTVAcoustics()
         observer?.cancel()
         observer = nil
         packetObserver?.cancel()
@@ -1634,7 +1649,7 @@ public final class RadioViewModel {
     /// A call or another app ends the transmission and the audio until the system allows it again; a lost device
     /// ends the transmission, so it does not go on with another microphone.
     func handle(_ event: AudioSessionEvent) async {
-        guard let controller else { return }
+        guard let controller else { return await sstvAcoustics.handle(event) }
         switch event {
         case .interruptionBegan:
             await otherAudio?.interrupted()
@@ -2039,6 +2054,12 @@ public final class RadioViewModel {
     /// Saved; notifications switched on ask for the permission, as for messages.
     private func sstvSettingsChanged() {
         saveSettings()
+        askForSSTVNotifications()
+        // The page that stops them goes.
+        if !sstv.isEnabled { Task { await stopSSTVAcoustics() } }
+    }
+
+    private func askForSSTVNotifications() {
         if !isRestoring, sstv.wantsNotifications {
             permissions?.request(.notifications)
         }
@@ -2635,8 +2656,16 @@ public final class RadioViewModel {
     public static let sstvTextLimit = 40
     private static let sstvNotSent = "The radio did not start transmitting, so the image did not go out."
 
-    /// Why an SSTV image cannot go out now: listen-only, no callsign, no radio, the frequency or FreeDV.
+    /// Where an image goes now: without a connection, or with a failed one, it is played as sound (ADR-0082).
+    public var sstvRoute: SSTVRoute { sstvAcoustics.canPlay && isWithoutRadio ? .speaker : .radio }
+
+    /// No radio uses the audio, nor is one about to.
+    private var isWithoutRadio: Bool { !isStartingConnection && (connection == nil || hasFailed) }
+
+    /// Why an SSTV image cannot go out on air now: listen-only, no callsign, no radio, the frequency or FreeDV. Played
+    /// as sound, it needs none of them.
     public var sstvSendBlockedText: String? {
+        if sstvRoute == .speaker { return nil }
         if let text = aprsSendBlockedText ?? transmitBlockedText { return text }
         return isFreeDV ? "SSTV goes out as analog FM: turn FreeDV off to send an image." : nil
     }
@@ -2648,7 +2677,8 @@ public final class RadioViewModel {
 
     /// How long the image going out still takes, in seconds.
     public var sstvSecondsLeft: Double? {
-        guard let outgoing = sstvOutgoing, let progress = snapshot.sstvProgress else { return nil }
+        guard let outgoing = sstvOutgoing else { return nil }
+        guard let progress = snapshot.sstvProgress ?? sstvAcoustics.playProgress else { return nil }
         return outgoing.seconds * (1 - progress)
     }
 
@@ -2668,17 +2698,38 @@ public final class RadioViewModel {
         return true
     }
 
-    /// Sends the picture, and returns when it has gone out or was stopped.
-    public func sendSSTV() async {
-        guard let controller, canSendOnAir, sstvOutgoing == nil, let picture = sstvPicture else { return }
+    /// Sends the picture over `route`, which the user saw, and returns when it has gone out or was stopped. If the
+    /// connection has changed the route since, nothing goes out: neither aloud nor on air by surprise.
+    public func sendSSTV(over route: SSTVRoute) async {
+        guard route == sstvRoute, sstvOutgoing == nil, let picture = sstvPicture else { return }
         let mode = sstvMode
-        let outgoing = SSTVOutgoing(image: picture, seconds: SSTVEncoder(mode: mode).seconds)
+        let outgoing = SSTVOutgoing(image: picture, seconds: SSTVEncoder(mode: mode).seconds, route: route)
+        switch route {
+        case .radio: await transmitSSTV(outgoing, mode: mode)
+        case .speaker: await playSSTV(outgoing, mode: mode)
+        }
+    }
+
+    private func playSSTV(_ outgoing: SSTVOutgoing, mode: SSTVEncoder.Mode) async {
+        await endFailedConnection()
+        guard sstvRoute == .speaker, sstvOutgoing == nil else { return }
+        sstvOutgoing = outgoing
+        defer {
+            if sstvOutgoing == outgoing { sstvOutgoing = nil }
+        }
+        let signal = await makeSSTVSignal(mode, outgoing.image)
+        guard sstvOutgoing == outgoing, let signal else { return }
+        await sstvAcoustics.play(signal)
+    }
+
+    private func transmitSSTV(_ outgoing: SSTVOutgoing, mode: SSTVEncoder.Mode) async {
+        guard let controller, canSendOnAir else { return }
         sstvOutgoing = outgoing
         if message == Self.sstvNotSent { message = nil }
         defer {
             if sstvOutgoing == outgoing { sstvOutgoing = nil }
         }
-        let signal = await makeSSTVSignal(mode, picture)
+        let signal = await makeSSTVSignal(mode, outgoing.image)
         // Stopped while the signal was being made.
         guard sstvOutgoing == outgoing, let signal else { return }
         do {
@@ -2691,10 +2742,41 @@ public final class RadioViewModel {
 
     /// Ends the image going out, also before it is on air.
     public func stopSSTV() async {
-        guard sstvOutgoing != nil, let controller else { return }
+        guard let route = sstvOutgoing?.route else { return }
         sstvOutgoing = nil
+        if route == .speaker { return await sstvAcoustics.stopPlaying() }
+        guard let controller else { return }
         await controller.stopTransmitting()
         show(await controller.snapshot)
+    }
+
+    // MARK: SSTV by microphone
+
+    /// Only without a connection, as the radio and the microphone would share one decoder.
+    public var canListenForSSTV: Bool { sstvAcoustics.canListen && isWithoutRadio && sstv.isEnabled }
+
+    /// Receives images with the microphone until `stopListeningForSSTV()`, a call or a connection.
+    public func startListeningForSSTV() async {
+        guard canListenForSSTV else { return }
+        await endFailedConnection()
+        guard canListenForSSTV else { return }
+        askForSSTVNotifications()
+        await sstvAcoustics.startListening()
+        refreshPermissions()
+    }
+
+    public func stopListeningForSSTV() async {
+        await sstvAcoustics.stopListening()
+    }
+
+    /// A failed connection still has the audio.
+    private func endFailedConnection() async {
+        if connection != nil { await disconnect() }
+    }
+
+    private func stopSSTVAcoustics() async {
+        if sstvOutgoing?.route == .speaker { sstvOutgoing = nil }
+        await sstvAcoustics.stop()
     }
 
     // MARK: Memories

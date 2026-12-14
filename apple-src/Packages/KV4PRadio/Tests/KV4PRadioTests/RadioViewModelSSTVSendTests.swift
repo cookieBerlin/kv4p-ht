@@ -25,8 +25,8 @@ struct RadioViewModelSSTVSendTests {
     func blocked() async {
         let setup = Setup()
         let model = setup.model
-        #expect(model.sstvSendBlockedText == "Connect the radio to send.")
-        #expect(!model.canSendSSTV)
+        let silent = RadioViewModelTests.model()  // which cannot play it as sound either
+        #expect(silent.sstvSendBlockedText != nil && !silent.canSendSSTV)
         await setup.connected()
         #expect(model.sstvSendBlockedText == nil)
         #expect(model.canSendSSTV)
@@ -91,7 +91,7 @@ struct RadioViewModelSSTVSendTests {
         let model = setup.model
         model.sstvSource = Self.photo
         model.sstvMode = .robot36
-        let send = Task { await model.sendSSTV() }
+        let send = Task { await model.sendSSTV(over: .radio) }
         #expect(await RadioViewModelTests.eventually(model) { $0.sstvOutgoing != nil })
         #expect(model.sstvOutgoing?.image.mode == "Robot 36 Color")
         #expect(await RadioViewModelTests.eventually(model) { $0.isSendingSSTV })
@@ -112,7 +112,7 @@ struct RadioViewModelSSTVSendTests {
         await setup.connected()
         let model = setup.model
         model.sstvSource = Self.photo
-        let send = Task { await model.sendSSTV() }
+        let send = Task { await model.sendSSTV(over: .radio) }
         #expect(await RadioViewModelTests.eventually(model) { $0.isSendingSSTV })
         await model.stopSSTV()
         await setup.run(until: send)
@@ -132,7 +132,7 @@ struct RadioViewModelSSTVSendTests {
             for await _ in gate { break }
             return [Int16](repeating: 8000, count: 16000)
         }
-        let send = Task { await model.sendSSTV() }
+        let send = Task { await model.sendSSTV(over: .radio) }
         #expect(await RadioViewModelTests.eventually(model) { $0.sstvOutgoing != nil })
         await model.stopSSTV()
         #expect(model.sstvOutgoing == nil)
@@ -150,7 +150,7 @@ struct RadioViewModelSSTVSendTests {
         await setup.model.applyFrequency()
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.canSendSSTV })
         setup.model.sstvSource = Self.photo
-        let send = Task { await setup.model.sendSSTV() }
+        let send = Task { await setup.model.sendSSTV(over: .radio) }
         await setup.run(until: send)
         #expect(setup.model.message == "The radio did not start transmitting, so the image did not go out.")
     }
@@ -160,20 +160,20 @@ struct RadioViewModelSSTVSendTests {
         let setup = Setup()
         let model = setup.model
         model.sstvSource = Self.photo
-        await model.sendSSTV()  // no radio
+        await model.sendSSTV(over: .radio)  // no radio
         #expect(model.message == nil)
         await setup.connected()
         model.isListenOnly = true
-        await model.sendSSTV()
+        await model.sendSSTV(over: .radio)
         #expect(model.message == nil && !model.isTransmitting)
         model.isListenOnly = false
         model.sstvSource = nil
-        await model.sendSSTV()
+        await model.sendSSTV(over: .radio)
         #expect(model.message == nil && !model.isTransmitting)
 
         model.sstvSource = Self.photo
         await model.pressPTT()
-        await model.sendSSTV()
+        await model.sendSSTV(over: .radio)
         #expect(model.message == "The radio is busy transmitting or scanning.")
         await model.releasePTT()
     }
