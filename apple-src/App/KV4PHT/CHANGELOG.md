@@ -12,9 +12,12 @@ own, with its version, build and date.
   image in the background brings a notification. **Settings → Pages** switches it off, **Settings → SSTV** chooses
   how long images stay.
 - **Sending SSTV images**: **Send an Image…** on the SSTV page sends a photo from your library, the camera on iPhone
-  and iPad or a file on the Mac, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, cropped to the mode, with your
-  callsign, unless the image shows it already, and an optional line of text. A received image can be sent back from
-  the gallery. The page shows how long it still takes, and **Stop Sending** ends it.
+  and iPad or a file on the Mac, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180. You choose its section and place
+  texts on it, with size, colour and outline; callsign, date, time, frequency and locator are filled in by the app. A
+  received image can be sent back from the gallery. The page shows how long it still takes, and **Stop Sending** ends
+  it.
+- **SSTV templates**: prepare images at home and only choose one at the site. With *iCloud sync* on, they reach your
+  other devices.
 - **SSTV without a radio**: while none is connected, **Listen with Microphone** on the SSTV page receives images by
   sound, until you stop it, and **Send an Image…** plays an image on the loudspeaker for another device to receive.
 - An SSTV image that is cut off, by another image or a signal that goes, is kept as far as it came; **Discard**

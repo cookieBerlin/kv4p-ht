@@ -49,16 +49,31 @@ final class SSTVPageTests: XCTestCase {
         app.showPage("SSTV")
         let send = app.buttons["sstv-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 10), "No button to send an image")
-        XCTAssertTrue(send.isEnabled, "Sending is blocked in the demo")
         send.tapOrClick()
         XCTAssertTrue(app.buttons["Choose from Photos…"].waitForExistence(timeout: 5), "The sheet did not open")
         XCTAssertFalse(app.buttons["Send"].isEnabled, "Send without a photo")
-        let text = app.textFields["sstv-text"]
-        text.tapOrClick()
-        text.typeText("CQ")
-        XCTAssertEqual(text.value as? String, "CQ")
         app.buttons["Cancel"].tapOrClick()
         XCTAssertTrue(send.waitForExistence(timeout: 5), "The sheet did not close")
+    }
+
+    func testATemplateOpensReadyToSendAndAsksBeforeChangesAreLost() {
+        app.showPage("SSTV")
+        let template = app.buttons["Template CQ, Robot 36 Color"]
+        XCTAssertTrue(template.waitForExistence(timeout: 10), "No template")
+        template.tapOrClick()
+        let canvas = app.descendants(matching: .any)["sstv-canvas"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The template did not open")
+        XCTAssertEqual(canvas.value as? String, "N0CALL and CQ SSTV")
+        XCTAssertTrue(app.buttons["Send"].isEnabled, "The template cannot be sent")
+        let text = app.textFields.matching(identifier: "sstv-text").firstMatch
+        for _ in 0..<5 where !text.isHittable { app.swipeUp() }
+        text.tapOrClick()
+        text.typeText("X")
+        app.buttons["Cancel"].tapOrClick()
+        let discard = app.buttons["Discard Changes"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5), "The changes went without a question")
+        discard.tapOrClick()
+        XCTAssertTrue(template.waitForExistence(timeout: 5), "The sheet did not close")
     }
 
     func testSwitchingSSTVOffHidesItsPage() {

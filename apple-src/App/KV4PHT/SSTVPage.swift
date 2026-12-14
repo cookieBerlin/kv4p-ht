@@ -9,9 +9,16 @@ import SwiftUI
 struct SSTVPage: View {
     let model: RadioViewModel
     @State private var shown: SSTVGalleryItem?
-    @State private var isSending = false
+    @State private var edited: EditedDraft?
     /// The image shown is to be sent back, once its sheet has closed.
     @State private var sendsBack = false
+
+    /// What the editor opens with: the image for once, or a template.
+    private struct EditedDraft: Identifiable {
+        let id = UUID()
+        let draft: SSTVDraft
+        let isForOnce: Bool
+    }
 
     private var sstv: SSTVReception { model.sstv }
 
@@ -21,11 +28,16 @@ struct SSTVPage: View {
                 if let outgoing = model.sstvOutgoing {
                     goingOut(outgoing)
                 } else {
-                    Button("Send an Image…", systemImage: "paperplane") { isSending = true }
-                        .disabled(model.sstvSendBlockedText != nil)
+                    Button("Send an Image…", systemImage: "paperplane") { sendForOnce() }
                         .accessibilityIdentifier("sstv-send")
-                    if let blocked = model.sstvSendBlockedText {
-                        Text(blocked).font(.footnote).foregroundStyle(Color.strongSecondary)
+                }
+                if model.sstvTemplates.isAvailable {
+                    Button("New Template…", systemImage: "plus.rectangle.on.rectangle") {
+                        edited = EditedDraft(draft: SSTVDraft(), isForOnce: false)
+                    }
+                    .accessibilityIdentifier("sstv-new-template")
+                    SSTVTemplatesSection(model: model) { template in
+                        edited = SSTVDraft(template).map { EditedDraft(draft: $0, isForOnce: false) }
                     }
                 }
                 listening
@@ -38,12 +50,15 @@ struct SSTVPage: View {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
                 }
                 if !sstv.items.isEmpty {
+                    Text("Received").font(.headline).accessibilityAddTraits(.isHeader)
                     gallery
                 }
             }
             .padding()
         }
-        .sheet(isPresented: $isSending) { SSTVSendView(model: model) }
+        .sheet(item: $edited) { edited in
+            SSTVEditorView(model: model, draft: edited.draft, isForOnce: edited.isForOnce)
+        }
         .sheet(item: $shown, onDismiss: sendBackIfChosen) { item in
             SSTVImageDetail(item: item) {
                 sstv.delete(item)
@@ -176,8 +191,12 @@ struct SSTVPage: View {
     private func sendBackIfChosen() {
         if sendsBack {
             sendsBack = false
-            isSending = true
+            sendForOnce()
         }
+    }
+
+    private func sendForOnce() {
+        edited = EditedDraft(draft: model.sstvDraft, isForOnce: true)
     }
 
     /// For VoiceOver: the mode, when and where.

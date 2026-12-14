@@ -3,90 +3,80 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Sending an SSTV image (ADR-0063, roadmap 6.2b): a photo from the library, on iPhone and iPad also from the camera
-/// and on the Mac also from a file, in a mode, with the callsign and a line of text. Without a radio, the image is
+/// An image to send, for once or as a template (ADR-0083): the photo from the library, on iPhone and iPad also from
+/// the camera and on the Mac also from a file, its section, the texts on it and the mode. Without a radio, the image is
 /// played as sound (ADR-0082). Sending closes the sheet; the SSTV page shows the progress and stops it.
-struct SSTVSendView: View {
-    @Bindable var model: RadioViewModel
-    @Environment(\.dismiss) private var dismiss
+struct SSTVEditorView: View {
+    let model: RadioViewModel
+    /// The image belongs to no template and is kept when the sheet closes.
+    let isForOnce: Bool
+    private let original: SSTVDraft
+    @State private var draft: SSTVDraft
+    @State private var selected: SSTVCaption.ID?
     @State private var photo: PhotosPickerItem?
     @State private var isChoosingFile = false
     @State private var isTakingPhoto = false
     @State private var cannotRead = false
+    @State private var isConfirmingDiscard = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: RadioViewModel, draft: SSTVDraft, isForOnce: Bool) {
+        self.model = model
+        self.isForOnce = isForOnce
+        original = draft
+        _draft = State(initialValue: draft)
+    }
+
+    private var hasChanges: Bool { !isForOnce && draft != original }
 
     var body: some View {
         // The button sends where it says, or not at all if the connection changes as it is pressed.
         let route = model.sstvRoute
         NavigationStack {
             Form {
-                Section {
-                    preview
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        Label("Choose from Photos…", systemImage: "photo.on.rectangle")
-                    }
-                    #if os(iOS)
-                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                            Button("Take Photo…", systemImage: "camera") { isTakingPhoto = true }
-                        }
-                    #else
-                        Button("Choose File…", systemImage: "folder") { isChoosingFile = true }
-                    #endif
-                    if cannotRead {
-                        Label("This file is not an image that can be read.", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(Color.strongSecondary)
-                    }
-                } header: {
-                    Text("Image").foregroundStyle(Color.strongSecondary)
-                } footer: {
-                    Text("The image is cropped to the mode.")
-                        .foregroundStyle(Color.strongSecondary)
-                }
-                Section {
-                    if !model.callsign.isEmpty {
-                        Toggle("Write my callsign", isOn: $model.sstvWritesCallsign)
-                    }
-                    Picker("Mode", selection: $model.sstvMode) {
-                        ForEach(SSTVEncoder.Mode.allCases, id: \.self) { Text($0.label) }
-                    }
-                    TextField("Text", text: $model.sstvText, prompt: Text("Optional, such as CQ or a report"))
-                        .accessibilityIdentifier("sstv-text")
-                } footer: {
-                    if route == .speaker {
-                        Text(
-                            "No radio is connected, so the image is played as sound, for a device nearby to receive. "
-                                + "Turn the volume up."
-                        )
-                        .foregroundStyle(Color.strongSecondary)
-                    } else if let blocked = model.sstvSendBlockedText {
-                        Text(blocked).foregroundStyle(Color.strongSecondary)
-                    } else if !model.sstvWritesCallsign {
-                        Text("Send your callsign with every image: turn this off only if the image shows it already.")
-                            .foregroundStyle(Color.strongSecondary)
-                    }
-                }
+                photoSection
+                textSection(route: route)
+                modeSection(route: route)
+                if model.sstvTemplates.isAvailable { templateSection }
             }
             .formStyle(.grouped)
-            .navigationTitle("Send SSTV Image")
+            .navigationTitle(isForOnce ? "Send SSTV Image" : "SSTV Template")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if hasChanges { isConfirmingDiscard = true } else { close() }
+                    }
+                    .confirmationDialog("Discard the changes?", isPresented: $isConfirmingDiscard) {
+                        Button("Discard Changes", role: .destructive) { close() }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(route == .speaker ? "Play" : "Send") {
-                        Task { await model.sendSSTV(over: route) }
-                        dismiss()
+                        let draft = draft
+                        Task { await model.sendSSTV(draft, over: route) }
+                        close()
                     }
-                    .disabled(!model.canSendSSTV || model.sstvSource == nil)
+                    .disabled(!model.canSendSSTV || draft.source == nil)
                 }
             }
         }
+        .interactiveDismissDisabled(hasChanges)
         #if os(macOS)
-            .frame(minWidth: 460, minHeight: 560)
+            .frame(minWidth: 480, minHeight: 680)
         #endif
         .task(id: photo) {
             guard let photo, let data = try? await photo.loadTransferable(type: Data.self) else { return }
             read(data)
+        }
+        .task(id: draft.layout.placeholders.contains(.locator)) {
+            if draft.layout.placeholders.contains(.locator) { await model.locateForSSTV() }
+        }
+        .onDisappear {
+            // Also when the sheet is swiped away.
+            if isForOnce, draft.templateId == nil { model.sstvDraft = draft }
         }
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
@@ -101,26 +91,347 @@ struct SSTVSendView: View {
         #endif
     }
 
-    @ViewBuilder private var preview: some View {
-        if let image = model.sstvPicture?.cgImage {
-            Image(decorative: image, scale: 1)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("The image to send")
-        } else {
-            ContentUnavailableView(
-                "No image chosen",
-                systemImage: "photo",
-                description: Text("Choose a photo to send as an SSTV image.").foregroundStyle(Color.strongSecondary)
-            )
+    // MARK: The photo
+
+    private var photoSection: some View {
+        Section {
+            if let source = draft.source {
+                SSTVCanvas(model: model, source: source, mode: draft.mode, layout: $draft.layout, selected: $selected)
+                LabeledContent("Zoom") {
+                    Slider(value: $draft.layout.zoom, in: SSTVLayout.zooms) { Text("Zoom") }.labelsHidden()
+                }
+            } else {
+                ContentUnavailableView(
+                    "No image chosen",
+                    systemImage: "photo",
+                    description: Text("Choose a photo to send as an SSTV image.")
+                        .foregroundStyle(Color.strongSecondary)
+                )
+            }
+            PhotosPicker(selection: $photo, matching: .images) {
+                Label("Choose from Photos…", systemImage: "photo.on.rectangle")
+            }
+            #if os(iOS)
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("Take Photo…", systemImage: "camera") { isTakingPhoto = true }
+                }
+            #else
+                Button("Choose File…", systemImage: "folder") { isChoosingFile = true }
+            #endif
+            if cannotRead {
+                Label("This file is not an image that can be read.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Color.strongSecondary)
+            }
+        } header: {
+            Text("Image").foregroundStyle(Color.strongSecondary)
+        } footer: {
+            if draft.source != nil {
+                Text("Drag a text or the image to move it.").foregroundStyle(Color.strongSecondary)
+            }
         }
     }
 
     private func read(_ data: Data?) {
         let image = data.flatMap { SSTVPicture.image(from: $0) }
         cannotRead = image == nil
-        if let image { model.sstvSource = image }
+        if let image { draft.use(image) }
+    }
+
+    // MARK: The texts
+
+    private func textSection(route: SSTVRoute) -> some View {
+        Section {
+            ForEach($draft.layout.captions) { $caption in
+                SSTVCaptionRow(caption: $caption, selected: $selected) {
+                    draft.layout.captions.removeAll { $0.id == caption.id }
+                }
+            }
+            Button("Add Text", systemImage: "plus") {
+                let caption = SSTVCaption(text: "", y: 1)
+                draft.layout.captions.append(caption)
+                selected = caption.id
+            }
+            .accessibilityIdentifier("sstv-add-text")
+        } header: {
+            Text("Texts").foregroundStyle(Color.strongSecondary)
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                let missing = model.missingPlaceholders(in: draft.layout)
+                if !missing.isEmpty {
+                    Text("Not known now and left out when sent: \(missing.map(\.label).formatted()).")
+                }
+                if model.lacksCallsign(draft.layout) {
+                    Text("Your callsign is not among the texts: send it with every image, unless the photo shows it.")
+                }
+            }
+            .foregroundStyle(Color.strongSecondary)
+        }
+    }
+
+    // MARK: The mode and the template
+
+    private func modeSection(route: SSTVRoute) -> some View {
+        Section {
+            Picker("Mode", selection: $draft.mode) {
+                ForEach(SSTVEncoder.Mode.allCases, id: \.self) { Text($0.label) }
+            }
+        } footer: {
+            if route == .speaker {
+                Text(
+                    "No radio is connected, so the image is played as sound, for a device nearby to receive. "
+                        + "Turn the volume up."
+                )
+                .foregroundStyle(Color.strongSecondary)
+            } else if let blocked = model.sstvSendBlockedText {
+                Text(blocked).foregroundStyle(Color.strongSecondary)
+            }
+        }
+    }
+
+    private var templateSection: some View {
+        Section {
+            TextField("Name", text: $draft.name, prompt: Text("Such as CQ or Report"))
+                .accessibilityIdentifier("sstv-template-name")
+            if draft.templateId != nil {
+                Button("Save Changes", systemImage: "square.and.arrow.down") { save() }
+                    .disabled(draft.template == nil || draft == original)
+            }
+            Button("Save as New Template", systemImage: "plus.square.on.square") { save(asNew: true) }
+                .disabled(draft.template == nil)
+            if let problem = model.sstvTemplates.problem {
+                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
+            }
+        } header: {
+            Text("Template").foregroundStyle(Color.strongSecondary)
+        } footer: {
+            Text("A template is kept to be sent later. Sending does not change it.")
+                .foregroundStyle(Color.strongSecondary)
+        }
+    }
+
+    /// The sheet stays open if the template could not be kept, so that nothing is lost.
+    private func save(asNew isNew: Bool = false) {
+        var saved = draft
+        if isNew { saved.templateId = nil }
+        guard let template = saved.template else { return }
+        Task {
+            guard await model.sstvTemplates.save(template) else { return }
+            // It is a template now; the next image for once starts anew.
+            if isForOnce { draft = SSTVDraft() }
+            close()
+        }
+    }
+
+    private func close() { dismiss() }
+}
+
+/// The image as it goes out. A text or the photo follows a drag, and a pinch zooms the photo.
+private struct SSTVCanvas: View {
+    let model: RadioViewModel
+    let source: CGImage
+    let mode: SSTVEncoder.Mode
+    @Binding var layout: SSTVLayout
+    @Binding var selected: SSTVCaption.ID?
+    /// What is dragged, as it was at the start.
+    @State private var dragged: Dragged?
+    @State private var zoomAtStart: Double?
+
+    private enum Dragged {
+        case caption(SSTVCaption, frame: CGRect)
+        case photo(SSTVLayout)
+    }
+
+    var body: some View {
+        let filled = model.filled(layout, forEditor: true)
+        GeometryReader { geometry in
+            let size = geometry.size
+            ZStack(alignment: .topLeading) {
+                if let image = mode.preview(of: source, layout: filled) {
+                    Image(decorative: image, scale: 1).resizable()
+                }
+                if let caption = filled.captions.first(where: { $0.id == selected }), !caption.text.isEmpty {
+                    let frame = mode.frame(of: caption)
+                    Rectangle()
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: frame.width * size.width + 8, height: frame.height * size.height + 4)
+                        .offset(x: frame.minX * size.width - 4, y: frame.minY * size.height - 2)
+                }
+            }
+            .contentShape(.rect)
+            .gesture(SpatialTapGesture().onEnded { selected = caption(at: $0.location, in: size)?.id })
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { drag($0, in: size) }
+                    .onEnded { _ in dragged = nil }
+            )
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        let start = zoomAtStart ?? layout.zoom
+                        zoomAtStart = start
+                        let zoom = start * value.magnification
+                        layout.zoom = min(max(zoom, SSTVLayout.zooms.lowerBound), SSTVLayout.zooms.upperBound)
+                    }
+                    .onEnded { _ in zoomAtStart = nil }
+            )
+        }
+        .aspectRatio(Double(mode.width) / Double(mode.height), contentMode: .fit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isImage)
+        .accessibilityLabel("The image to send")
+        .accessibilityValue(filled.captions.map(\.text).filter { !$0.isEmpty }.formatted())
+        .accessibilityIdentifier("sstv-canvas")
+    }
+
+    /// The text at a point, the one on top first, with some room around it for a finger.
+    private func caption(at point: CGPoint, in size: CGSize) -> SSTVCaption? {
+        let place = CGPoint(x: point.x / size.width, y: point.y / size.height)
+        return model.filled(layout, forEditor: true).captions.last { caption in
+            !caption.text.isEmpty
+                && mode.frame(of: caption).insetBy(dx: -10 / size.width, dy: -10 / size.height).contains(place)
+        }
+    }
+
+    private func drag(_ value: DragGesture.Value, in size: CGSize) {
+        let offset = CGSize(
+            width: value.translation.width / size.width,
+            height: value.translation.height / size.height
+        )
+        if dragged == nil {
+            if let hit = caption(at: value.startLocation, in: size) {
+                selected = hit.id
+                dragged = .caption(hit, frame: mode.frame(of: hit))
+            } else {
+                dragged = .photo(layout)
+            }
+        }
+        switch dragged {
+        case .caption(let caption, let frame):
+            guard let index = layout.captions.firstIndex(where: { $0.id == caption.id }) else { return }
+            let moved = mode.moved(caption, from: frame, by: offset)
+            layout.captions[index].x = moved.x
+            layout.captions[index].y = moved.y
+        case .photo(let start):
+            var start = start
+            start.zoom = layout.zoom  // a pinch moves the fingers too
+            let moved = mode.panned(start, of: source, by: offset)
+            layout.centreX = moved.centreX
+            layout.centreY = moved.centreY
+        case nil: break
+        }
+    }
+}
+
+/// One text; the chosen one shows how it looks and where it stands.
+private struct SSTVCaptionRow: View {
+    @Binding var caption: SSTVCaption
+    @Binding var selected: SSTVCaption.ID?
+    let delete: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack {
+            TextField("Text", text: text, prompt: Text("Such as CQ or a report"))
+                .labelsHidden()
+                .focused($isFocused)
+                .accessibilityIdentifier("sstv-text")
+            Menu("Insert", systemImage: "curlybraces") {
+                ForEach(SSTVPlaceholder.allCases, id: \.self) { placeholder in
+                    Button(placeholder.label) { insert(placeholder) }
+                }
+            }
+            .labelStyle(.iconOnly)
+            .fixedSize()
+        }
+        .onChange(of: isFocused) { if isFocused { selected = caption.id } }
+        if selected == caption.id {
+            LabeledContent("Size") {
+                Slider(value: $caption.size, in: SSTVCaption.sizes) { Text("Size") }.labelsHidden()
+            }
+            ColorPicker("Colour", selection: colour, supportsOpacity: false)
+            Toggle("Outline", isOn: $caption.isOutlined)
+            Menu("Place") {
+                ForEach(SSTVPlace.allCases, id: \.self) { place in
+                    Button(place.label) {
+                        caption.x = place.x
+                        caption.y = place.y
+                    }
+                }
+            }
+            Button("Delete Text", systemImage: "trash", role: .destructive, action: delete)
+        }
+    }
+
+    private var text: Binding<String> {
+        Binding {
+            caption.text
+        } set: {
+            caption.text = SSTVCaption.line($0)
+        }
+    }
+
+    private func insert(_ placeholder: SSTVPlaceholder) {
+        let gap = caption.text.isEmpty || caption.text.hasSuffix(" ") ? "" : " "
+        caption.text = SSTVCaption.line(caption.text + gap + placeholder.token)
+        selected = caption.id
+    }
+
+    private var colour: Binding<Color> {
+        Binding {
+            let channel = { (shift: UInt32) in Double(caption.colour >> shift & 0xff) / 255 }
+            return Color(.sRGB, red: channel(16), green: channel(8), blue: channel(0))
+        } set: { colour in
+            let resolved = colour.resolve(in: EnvironmentValues())
+            let channel = { (value: Float) in UInt32((min(max(value, 0), 1) * 255).rounded()) }
+            caption.colour = channel(resolved.red) << 16 | channel(resolved.green) << 8 | channel(resolved.blue)
+        }
+    }
+}
+
+/// The places a text can be put without dragging it.
+private enum SSTVPlace: CaseIterable {
+    case topLeft, top, topRight, left, middle, right, bottomLeft, bottom, bottomRight
+
+    var label: String {
+        switch self {
+        case .topLeft: "Top Left"
+        case .top: "Top"
+        case .topRight: "Top Right"
+        case .left: "Left"
+        case .middle: "Middle"
+        case .right: "Right"
+        case .bottomLeft: "Bottom Left"
+        case .bottom: "Bottom"
+        case .bottomRight: "Bottom Right"
+        }
+    }
+
+    var x: Double {
+        switch self {
+        case .topLeft, .left, .bottomLeft: 0
+        case .top, .middle, .bottom: 0.5
+        case .topRight, .right, .bottomRight: 1
+        }
+    }
+
+    var y: Double {
+        switch self {
+        case .topLeft, .top, .topRight: 0
+        case .left, .middle, .right: 0.5
+        case .bottomLeft, .bottom, .bottomRight: 1
+        }
+    }
+}
+
+extension SSTVPlaceholder {
+    var label: String {
+        switch self {
+        case .call: "My Callsign"
+        case .date: "Date"
+        case .time: "Time"
+        case .freq: "Frequency"
+        case .locator: "Locator"
+        }
     }
 }
 

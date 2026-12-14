@@ -98,7 +98,7 @@ struct StationSettings: View {
                 }
                 if model.isSettingsSyncEnabled {
                     lastSync("Settings last synced", model.lastSettingsSync)
-                    lastSync("Memories last synced", model.lastMemorySync)
+                    lastSync("Memories and SSTV templates last synced", model.lastMemorySync)
                 }
             } header: {
                 Text("iCloud").foregroundStyle(Color.strongSecondary)
