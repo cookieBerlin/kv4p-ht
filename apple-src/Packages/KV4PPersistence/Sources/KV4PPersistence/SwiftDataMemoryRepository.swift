@@ -1,4 +1,3 @@
-import CoreData
 import Foundation
 import SwiftData
 
@@ -101,19 +100,15 @@ public actor SwiftDataMemoryRepository: MemoryRepository {
     }
 
     private init(configuration: ModelConfiguration) throws {
-        self.init(modelContainer: try ModelContainer(for: StoredMemory.self, configurations: configuration))
+        self.init(modelContainer: try SyncedStore.container(configuration))
     }
 
     /// iCloud has delivered changes.
-    public nonisolated var changes: AsyncStream<Void> {
-        AsyncStream { continuation in
-            let task = Task {
-                for await _ in NotificationCenter.default.notifications(named: .NSPersistentStoreRemoteChange) {
-                    continuation.yield()
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+    public nonisolated var changes: AsyncStream<Void> { SyncedStore.changes }
+
+    /// The SSTV templates, which are in the same store and sync with the memories (ADR-0083).
+    public nonisolated var sstvTemplates: SwiftDataSSTVTemplates {
+        SwiftDataSSTVTemplates(modelContainer: modelContainer)
     }
 
     public nonisolated var finishedSyncs: AsyncStream<MemorySync> { CloudKitSyncEvents.finishedSyncs }

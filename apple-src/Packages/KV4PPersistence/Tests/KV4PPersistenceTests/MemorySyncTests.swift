@@ -20,10 +20,7 @@ struct MemorySyncTests {
         _ rows: [(ChannelMemory, position: Int, globalId: String)],
         changing change: (StoredMemory) -> Void = { _ in }
     ) throws {
-        let container = try ModelContainer(
-            for: StoredMemory.self,
-            configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
-        )
+        let container = try SyncedStore.container(ModelConfiguration(url: url, cloudKitDatabase: .none))
         let context = ModelContext(container)
         for row in rows {
             let stored = StoredMemory(row.0, position: row.position, globalId: row.globalId)
@@ -34,20 +31,20 @@ struct MemorySyncTests {
     }
 
     private static func globalIds(_ url: URL) throws -> [String] {
-        let container = try ModelContainer(
-            for: StoredMemory.self,
-            configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
-        )
+        let container = try SyncedStore.container(ModelConfiguration(url: url, cloudKitDatabase: .none))
         return try ModelContext(container).fetch(FetchDescriptor<StoredMemory>()).map(\.globalId)
     }
 
     @Test("the model is one CloudKit can hold: nothing unique, every field with a default or optional")
     func schema() throws {
-        let entity = try #require(Schema([StoredMemory.self]).entities.first)
-        #expect(entity.uniquenessConstraints.isEmpty)
-        for attribute in entity.attributes {
-            #expect(!attribute.isUnique, "\(attribute.name)")
-            #expect(attribute.isOptional || attribute.defaultValue != nil, "\(attribute.name)")
+        let entities = Schema([StoredMemory.self, StoredSSTVTemplate.self]).entities
+        #expect(entities.count == 2)
+        for entity in entities {
+            #expect(entity.uniquenessConstraints.isEmpty)
+            for attribute in entity.attributes {
+                #expect(!attribute.isUnique, "\(attribute.name)")
+                #expect(attribute.isOptional || attribute.defaultValue != nil, "\(attribute.name)")
+            }
         }
     }
 
