@@ -516,13 +516,25 @@ with the screen locked; tune to the frequency and wait.
 
 **Templates** prepare images at home, without a radio, so that at the site you only choose one and send it:
 
-- **New Template…** opens the same sheet. Give it a **Name** and choose **Save as New Template**. An image you are about
+- **New Template → Image…** opens the same sheet. Give it a **Name** and choose **Save as New Template**. An image you are about
   to send can be kept that way too.
 - The templates stand on the SSTV page as they would go out now. Tap one to open it: **Send** sends what you see and
   leaves the template as it was, so you can add a report for one station; **Save Changes** keeps your changes.
 - Hold a template, or right-click it on the Mac, to duplicate, move or delete it.
 - A template holds a copy of the photo, so it needs neither the photo nor the internet. With *iCloud sync* on,
   templates reach your other devices: prepare them on the Mac, send them with the iPhone.
+- **Show a received image** adds a frame for a **reply**: at **Send Back…** of a received image, choose the template, and
+  the image stands in its frame. Drag the frame to move it. Without a received image, the frame is left out.
+
+**Series** send several templates one after the other, such as a CQ card and two photos:
+
+- **New Template → Series…** makes one: **Add Image** takes templates in order, one also more than once. Choose the
+  **Pause** between two images, at least 30 s for the radio to cool down, and the number of **Rounds**, up to 20. The
+  sheet shows how long it takes.
+- **Send Series** starts it. The page shows which image it is at. After each pause, the next image waits until the
+  squelch has been closed for a moment; with the squelch open at 0, it cannot tell and goes on. If the frequency is
+  not free within 5 minutes, or the connection changes, the series ends and the page says so.
+- **Stop Series** ends it at once. Stay with the radio while it runs. Played as sound, a series needs the app open.
 
 Sending needs your callsign and a frequency where you may transmit, not listen-only mode, and analog FM: with FreeDV
 on, the button stays off and says why. The app's own safety stop after 3 minutes does not end an image; the radio's

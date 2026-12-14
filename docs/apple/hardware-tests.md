@@ -55,6 +55,7 @@ open until the maintainer marks it as done for that platform.
 | [HW-46](#hw-46) | SSTV reception | ⬜ | ⬜ |
 | [HW-47](#hw-47) | SSTV by sound, without a radio | ⬜ | ⬜ |
 | [HW-48](#hw-48) | SSTV templates and their sync | ⬜ | ⬜ |
+| [HW-49](#hw-49) | SSTV series | ⬜ | ⬜ |
 
 ## TestFlight
 
@@ -451,3 +452,11 @@ a text and the locator, and save it: it arrives on the iPhone with its image, an
 its text on the iPhone, pinch the photo, save: the Mac shows the change. Open it without a network, change the text and
 **Send** into a dummy load: the template stays as it was. Move and delete templates: the other device follows. Update
 from the last version with memories stored: all of them are still there.
+
+### HW-49
+
+Into a dummy load, with a second radio to transmit on the frequency. Send a series of two templates in Robot 36 with a
+pause of 30 s and 2 rounds: four images go out with their pauses. On iPhone, lock the screen meanwhile: it goes on.
+Transmit with the second radio at the end of a pause: the page says it waits, and the next image goes out a few seconds
+after the frequency is free. Press PTT in a pause: you can speak, and the series waits for you. **Stop Series**
+in the pause and during an image: it ends at once. Switch the radio off during a pause: the series ends and says why.
