@@ -4,7 +4,8 @@ import KV4PRadio
 import SwiftUI
 
 /// SSTV (ADR-0063): sending an image, the image under way as it builds up, and below it the images received. The
-/// receiver decodes while the page is on in the settings, whichever page is shown.
+/// receiver decodes while the page is on in the settings, whichever page is shown; without a radio, the microphone
+/// listens on request (ADR-0082).
 struct SSTVPage: View {
     let model: RadioViewModel
     @State private var shown: SSTVGalleryItem?
@@ -27,6 +28,7 @@ struct SSTVPage: View {
                         Text(blocked).font(.footnote).foregroundStyle(Color.strongSecondary)
                     }
                 }
+                listening
                 if let progress = sstv.progress {
                     underWay(progress)
                 } else if sstv.items.isEmpty {
@@ -53,9 +55,38 @@ struct SSTVPage: View {
         }
     }
 
+    /// Receiving with the microphone, offered without a connection.
+    @ViewBuilder private var listening: some View {
+        let acoustics = model.sstvAcoustics
+        if acoustics.isListening {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(
+                    acoustics.playProgress == nil
+                        ? "Listening with the microphone" : "Listening goes on once the image has been played",
+                    systemImage: acoustics.playProgress == nil ? "mic.fill" : "mic.slash"
+                )
+                Button("Stop Listening", systemImage: "stop.fill") {
+                    Task { await model.stopListeningForSSTV() }
+                }
+                .accessibilityIdentifier("sstv-stop-listening")
+            }
+        } else if model.canListenForSSTV {
+            Button("Listen with Microphone", systemImage: "mic") {
+                Task { await model.startListeningForSSTV() }
+            }
+            .disabled(model.isDenied(.microphone))
+            .accessibilityIdentifier("sstv-listen")
+            if model.isDenied(.microphone) { PermissionNotice(permission: .microphone) }
+        }
+        if let problem = acoustics.problem {
+            Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
+        }
+    }
+
     /// The image going out, how far it got, and the button that ends it.
     private func goingOut(_ outgoing: SSTVOutgoing) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let isPlayed = outgoing.route == .speaker
+        return VStack(alignment: .leading, spacing: 6) {
             if let image = outgoing.image.cgImage {
                 Image(decorative: image, scale: 1)
                     .resizable()
@@ -65,14 +96,14 @@ struct SSTVPage: View {
             }
             if let left = model.sstvSecondsLeft {
                 ProgressView(value: 1 - left / outgoing.seconds) {
-                    Text("Sending \(outgoing.image.mode)")
+                    Text(isPlayed ? "Playing \(outgoing.image.mode)" : "Sending \(outgoing.image.mode)")
                 } currentValueLabel: {
                     Text("\(Int(left.rounded(.up))) s left").foregroundStyle(Color.strongSecondary)
                 }
             } else {
-                ProgressView { Text("Starting to send \(outgoing.image.mode)") }
+                ProgressView { Text("Preparing \(outgoing.image.mode)") }
             }
-            Button("Stop Sending", systemImage: "stop.fill", role: .destructive) {
+            Button(isPlayed ? "Stop Playing" : "Stop Sending", systemImage: "stop.fill", role: .destructive) {
                 Task { await model.stopSSTV() }
             }
             .buttonStyle(.borderedProminent)
@@ -106,6 +137,7 @@ struct SSTVPage: View {
             systemImage: PageSymbol.sstv,
             description: Text(
                 "While the radio is connected, images in the received audio are decoded, also on other pages. "
+                    + "Without a radio, the microphone can listen. "
                     + "The ISS sends SSTV on 145.800 MHz from time to time."
             )
             .foregroundStyle(Color.strongSecondary)

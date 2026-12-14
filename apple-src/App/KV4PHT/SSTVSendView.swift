@@ -4,8 +4,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Sending an SSTV image (ADR-0063, roadmap 6.2b): a photo from the library, on iPhone and iPad also from the camera
-/// and on the Mac also from a file, in a mode, with the callsign and a line of text. Sending closes the sheet; the
-/// SSTV page shows the progress and stops it.
+/// and on the Mac also from a file, in a mode, with the callsign and a line of text. Without a radio, the image is
+/// played as sound (ADR-0082). Sending closes the sheet; the SSTV page shows the progress and stops it.
 struct SSTVSendView: View {
     @Bindable var model: RadioViewModel
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +15,8 @@ struct SSTVSendView: View {
     @State private var cannotRead = false
 
     var body: some View {
+        // The button sends where it says, or not at all if the connection changes as it is pressed.
+        let route = model.sstvRoute
         NavigationStack {
             Form {
                 Section {
@@ -40,14 +42,22 @@ struct SSTVSendView: View {
                         .foregroundStyle(Color.strongSecondary)
                 }
                 Section {
-                    Toggle("Write my callsign", isOn: $model.sstvWritesCallsign)
+                    if !model.callsign.isEmpty {
+                        Toggle("Write my callsign", isOn: $model.sstvWritesCallsign)
+                    }
                     Picker("Mode", selection: $model.sstvMode) {
                         ForEach(SSTVEncoder.Mode.allCases, id: \.self) { Text($0.label) }
                     }
                     TextField("Text", text: $model.sstvText, prompt: Text("Optional, such as CQ or a report"))
                         .accessibilityIdentifier("sstv-text")
                 } footer: {
-                    if let blocked = model.sstvSendBlockedText {
+                    if route == .speaker {
+                        Text(
+                            "No radio is connected, so the image is played as sound, for a device nearby to receive. "
+                                + "Turn the volume up."
+                        )
+                        .foregroundStyle(Color.strongSecondary)
+                    } else if let blocked = model.sstvSendBlockedText {
                         Text(blocked).foregroundStyle(Color.strongSecondary)
                     } else if !model.sstvWritesCallsign {
                         Text("Send your callsign with every image: turn this off only if the image shows it already.")
@@ -63,8 +73,8 @@ struct SSTVSendView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
-                        Task { await model.sendSSTV() }
+                    Button(route == .speaker ? "Play" : "Send") {
+                        Task { await model.sendSSTV(over: route) }
                         dismiss()
                     }
                     .disabled(!model.canSendSSTV || model.sstvSource == nil)
@@ -115,7 +125,7 @@ struct SSTVSendView: View {
 }
 
 extension SSTVEncoder.Mode {
-    /// The name and how long it takes on air, such as "Martin 1, 114 s".
+    /// The name and how long it takes, such as "Martin 1, 114 s".
     var label: String { "\(name), \(Self.seconds[self, default: 0]) s" }
 
     private static let seconds = Dictionary(

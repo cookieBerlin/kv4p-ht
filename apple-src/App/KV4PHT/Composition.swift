@@ -106,6 +106,7 @@ enum Composition {
                 serialDevices: serialDevices,
                 audioOutput: audioOutput,
                 audioSession: audioSession,
+                listeningMicrophone: AVAudioEngineInput(diagnostics: diagnostics, isForListening: true),
                 otherAppsMute: otherAppsMute,
                 memories: memories,
                 location: location,
