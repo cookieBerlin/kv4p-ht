@@ -363,19 +363,10 @@ public final class RadioViewModel {
     public let sstv: SSTVReception
     /// SSTV by microphone and speaker, without a connection (ADR-0082).
     public let sstvAcoustics: SSTVAcoustics
-    /// The photo to send as SSTV, read upright (`SSTVPicture.image(from:)`).
-    public var sstvSource: CGImage?
-    /// The callsign is written into the picture; off for a picture that carries it already.
-    public var sstvWritesCallsign = true
-    /// The mode to send in; Robot 36, the shortest, until another is chosen.
-    public var sstvMode = SSTVEncoder.Mode.robot36
-    /// The line of text below the callsign: one line, at most `sstvTextLimit` characters.
-    public var sstvText = "" {
-        didSet {
-            let line = String(sstvText.map { $0.isNewline ? " " : $0 }.prefix(Self.sstvTextLimit))
-            if line != sstvText { sstvText = line }
-        }
-    }
+    /// The images and series prepared to be sent (ADR-0083).
+    public let sstvTemplates: SSTVTemplateLibrary
+    /// The image to send that belongs to no template, kept while the app runs.
+    public var sstvDraft = SSTVDraft()
     /// The image going out, from making its signal until it has gone.
     public private(set) var sstvOutgoing: SSTVOutgoing?
     /// Makes the signal of a picture, off the main thread; replaced by tests.
@@ -717,6 +708,7 @@ public final class RadioViewModel {
         messageNotifier: (any APRSMessageNotifying)? = nil,
         sstvGallery: (any SSTVGalleryStoring)? = nil,
         sstvNotifier: (any SSTVImageNotifying)? = nil,
+        sstvTemplates: (any SSTVTemplateStoring)? = nil,
         permissions: (any PermissionChecking)? = nil,
         diagnostics: DiagnosticLog? = nil,
         crashReports: CrashReportStore? = nil,
@@ -753,6 +745,7 @@ public final class RadioViewModel {
             session: audioSession,
             reception: sstv
         )
+        self.sstvTemplates = SSTVTemplateLibrary(store: sstvTemplates, diagnostics: diagnostics)
         self.diagnostics = diagnostics
         liveLog = diagnostics.map { LiveLog(diagnostics: $0) }
         self.crashReports = crashReports
@@ -2653,7 +2646,6 @@ public final class RadioViewModel {
 
     // MARK: Sending SSTV
 
-    public static let sstvTextLimit = 40
     private static let sstvNotSent = "The radio did not start transmitting, so the image did not go out."
 
     /// Where an image goes now: without a connection, or with a failed one, it is played as sound (ADR-0082).
@@ -2682,48 +2674,84 @@ public final class RadioViewModel {
         return outgoing.seconds * (1 - progress)
     }
 
-    /// The photo in the chosen mode, with the callsign and the text, as it would go out.
-    public var sstvPicture: SSTVImage? {
-        sstvSource.map { sstvMode.picture(of: $0, callsign: sstvWritesCallsign ? callsign : "", text: sstvText) }
+    /// What the placeholders stand for now; without those that are not known (ADR-0083).
+    public var sstvValues: [SSTVPlaceholder: String] {
+        var values: [SSTVPlaceholder: String] = [:]
+        if !callsign.isEmpty { values[.call] = callsign }
+        let posix = Locale(identifier: "en_US_POSIX")
+        let date = Date(timeIntervalSince1970: Double(now()) / 1000)
+        let utc = Date.ISO8601FormatStyle(timeZone: .gmt)
+        values[.date] = date.formatted(utc.year().month().day())
+        let time = date.formatted(utc.time(includingFractionalSeconds: false))
+        values[.time] = "\(time.prefix(5)) UTC"
+        if isReady, let frequency { values[.freq] = String(format: "%.3f MHz", locale: posix, frequency) }
+        values[.locator] = ownPosition?.locator
+        return values
     }
 
-    /// A received image as the picture to send back, in its mode if the app sends that one; `false` if it cannot be
-    /// read.
+    /// `layout` with the placeholders filled in. For the editor, those that are not known stay as their tokens, so that
+    /// they can be seen and moved; sent, they are left out.
+    public func filled(_ layout: SSTVLayout, forEditor: Bool = false) -> SSTVLayout {
+        guard forEditor else { return layout.filled(with: sstvValues) }
+        let tokens = Dictionary(uniqueKeysWithValues: SSTVPlaceholder.allCases.map { ($0, $0.token) })
+        return layout.filled(with: tokens.merging(sstvValues) { $1 })
+    }
+
+    /// The placeholders of `layout` that would be left out now, in the order of `SSTVPlaceholder`.
+    public func missingPlaceholders(in layout: SSTVLayout) -> [SSTVPlaceholder] {
+        SSTVPlaceholder.allCases.filter { layout.placeholders.contains($0) && sstvValues[$0] == nil }
+    }
+
+    /// Whether an image with `layout` would go out on air without our callsign written on it.
+    public func lacksCallsign(_ layout: SSTVLayout) -> Bool {
+        guard sstvRoute == .radio, !callsign.isEmpty else { return false }
+        return !filled(layout).captions.contains { $0.text.localizedCaseInsensitiveContains(callsign) }
+    }
+
+    /// Reads our position for the locator; asks for the permission if needed.
+    public func locateForSSTV() async {
+        if let point = await location?.currentLocation() { ownPosition = point }
+        refreshPermissions()
+    }
+
+    /// A received image as the one to send back, in its mode if the app sends that one; `false` if it cannot be read.
     @discardableResult
     public func useForSSTV(_ item: SSTVGalleryItem) -> Bool {
         let image = (try? Data(contentsOf: item.url)).flatMap { SSTVPicture.image(from: $0) }
         guard let image else { return false }
-        sstvSource = image
-        if let mode = SSTVEncoder.Mode.allCases.first(where: { $0.name == item.mode }) { sstvMode = mode }
+        sstvDraft.use(image)
+        if let mode = SSTVEncoder.Mode.allCases.first(where: { $0.name == item.mode }) { sstvDraft.mode = mode }
         return true
     }
 
-    /// Sends the picture over `route`, which the user saw, and returns when it has gone out or was stopped. If the
-    /// connection has changed the route since, nothing goes out: neither aloud nor on air by surprise.
-    public func sendSSTV(over route: SSTVRoute) async {
-        guard route == sstvRoute, sstvOutgoing == nil, let picture = sstvPicture else { return }
-        let mode = sstvMode
-        let outgoing = SSTVOutgoing(image: picture, seconds: SSTVEncoder(mode: mode).seconds, route: route)
-        switch route {
-        case .radio: await transmitSSTV(outgoing, mode: mode)
-        case .speaker: await playSSTV(outgoing, mode: mode)
+    /// Sends `draft` over `route`, which the user saw, and returns when it has gone out or was stopped: `true` if all
+    /// of it went out. If the connection has changed the route since, nothing goes out: neither aloud nor on air by
+    /// surprise.
+    @discardableResult
+    public func sendSSTV(_ draft: SSTVDraft, over route: SSTVRoute) async -> Bool {
+        guard route == sstvRoute, sstvOutgoing == nil, let source = draft.source else { return false }
+        let picture = draft.mode.picture(of: source, layout: filled(draft.layout))
+        let outgoing = SSTVOutgoing(image: picture, seconds: SSTVEncoder(mode: draft.mode).seconds, route: route)
+        return switch route {
+        case .radio: await transmitSSTV(outgoing, mode: draft.mode)
+        case .speaker: await playSSTV(outgoing, mode: draft.mode)
         }
     }
 
-    private func playSSTV(_ outgoing: SSTVOutgoing, mode: SSTVEncoder.Mode) async {
+    private func playSSTV(_ outgoing: SSTVOutgoing, mode: SSTVEncoder.Mode) async -> Bool {
         await endFailedConnection()
-        guard sstvRoute == .speaker, sstvOutgoing == nil else { return }
+        guard sstvRoute == .speaker, sstvOutgoing == nil else { return false }
         sstvOutgoing = outgoing
         defer {
             if sstvOutgoing == outgoing { sstvOutgoing = nil }
         }
         let signal = await makeSSTVSignal(mode, outgoing.image)
-        guard sstvOutgoing == outgoing, let signal else { return }
-        await sstvAcoustics.play(signal)
+        guard sstvOutgoing == outgoing, let signal else { return false }
+        return await sstvAcoustics.play(signal)
     }
 
-    private func transmitSSTV(_ outgoing: SSTVOutgoing, mode: SSTVEncoder.Mode) async {
-        guard let controller, canSendOnAir else { return }
+    private func transmitSSTV(_ outgoing: SSTVOutgoing, mode: SSTVEncoder.Mode) async -> Bool {
+        guard let controller, canSendOnAir else { return false }
         sstvOutgoing = outgoing
         if message == Self.sstvNotSent { message = nil }
         defer {
@@ -2731,13 +2759,17 @@ public final class RadioViewModel {
         }
         let signal = await makeSSTVSignal(mode, outgoing.image)
         // Stopped while the signal was being made.
-        guard sstvOutgoing == outgoing, let signal else { return }
+        guard sstvOutgoing == outgoing, let signal else { return false }
+        var hasFinished = false
         do {
-            if try await controller.sendSSTV(signal) == .radioNotTransmitting { message = Self.sstvNotSent }
+            let result = try await controller.sendSSTV(signal)
+            hasFinished = result == .finished
+            if result == .radioNotTransmitting { message = Self.sstvNotSent }
         } catch {
             message = Self.message(for: error)
         }
         show(await controller.snapshot)
+        return hasFinished
     }
 
     /// Ends the image going out, also before it is on air.

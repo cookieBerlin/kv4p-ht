@@ -69,14 +69,15 @@ public final class SSTVAcoustics {
         await settle()
     }
 
-    /// Plays `signal`, and returns when it is over or was stopped.
-    func play(_ signal: [Int16]) async {
-        guard canPlay, !signal.isEmpty else { return }
+    /// Plays `signal`, and returns when it is over or was stopped: `true` if all of it was played.
+    @discardableResult
+    func play(_ signal: [Int16]) async -> Bool {
+        guard canPlay, !signal.isEmpty else { return false }
         problem = nil
         playCount += 1
         let current = playCount
         let player = await Task.detached(priority: .userInitiated) { Self.player(with: signal) }.value
-        guard current == playCount else { return }
+        guard current == playCount else { return false }
         if isListening { reception.endUnderWay() }
         self.player = player
         playProgress = 0
@@ -87,7 +88,9 @@ public final class SSTVAcoustics {
             try? await clock.sleep(for: left > 0 ? Self.progressInterval : Self.playTail)
             if left == 0 { break }
         }
-        if current == playCount { await stopPlaying() }
+        guard current == playCount else { return false }
+        await stopPlaying()
+        return true
     }
 
     func stopPlaying() async {

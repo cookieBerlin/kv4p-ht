@@ -127,7 +127,7 @@ struct SSTVAcousticsTests {
         #expect(setup.output.isPlaying)  // the device still has the end to play
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: SSTVAcoustics.playTail)
-        await play.value
+        _ = await play.value
         #expect(setup.acoustics.playProgress == nil && setup.microphone.starts == 0)
         #expect(setup.log.calls == ["activate", "play", "quiet", "deactivate"])
     }
@@ -144,7 +144,7 @@ struct SSTVAcousticsTests {
         await setup.clock.waitForSleepers(1)
         await setup.acoustics.stopPlaying()
         setup.clock.advance(by: .seconds(1))
-        await play.value
+        _ = await play.value
         #expect(setup.acoustics.playProgress == nil && setup.microphone.starts == 2)
         // One session for all of it.
         #expect(setup.log.calls == ["activate", "play", "quiet"])
@@ -206,7 +206,7 @@ struct SSTVAcousticsTests {
         await setup.clock.waitForSleepers(1)
         await setup.acoustics.handle(.deviceUnavailable)
         setup.clock.advance(by: .seconds(1))
-        await play.value
+        _ = await play.value
         #expect(!setup.output.isPlaying && setup.acoustics.isListening)
         await setup.acoustics.handle(.interruptionEnded(shouldResume: true))
         #expect(setup.acoustics.isListening)

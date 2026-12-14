@@ -34,10 +34,12 @@ struct DemoContentTests {
             makeController: { _, _ in RadioController(transport: ScriptedTransport()) },
             serialDevices: { [] },
             memories: try SwiftDataMemoryRepository.inMemory(),
-            sstvGallery: SSTVReceptionTests.FakeGallery()
+            sstvGallery: SSTVReceptionTests.FakeGallery(),
+            sstvTemplates: SSTVTemplateLibraryTests.FakeStore()
         )
         await model.loadDemoContent()
         #expect(Set(model.sstv.items.map(\.mode)) == ["Martin 1", "PD 120"])
+        #expect(model.sstvTemplates.items.map(\.name) == ["CQ", "Report"])
         let progress = try #require(model.sstv.progress)
         #expect(progress.image.mode == "Robot 36 Color" && progress.lines > 0 && progress.lines < 240)
         #expect(model.sstv.quietWait == nil)  // no lines follow, and it stays nevertheless

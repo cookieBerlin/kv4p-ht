@@ -21,6 +21,13 @@ struct RadioViewModelSSTVSendTests {
         SSTVImage(mode: "", width: 64, height: 48, pixels: Array(repeating: 0xff20_8040, count: 64 * 48)).cgImage
     }
 
+    /// The photo to send, in Robot 36 with the callsign.
+    static var draft: SSTVDraft {
+        var draft = SSTVDraft()
+        if let photo { draft.use(photo) }
+        return draft
+    }
+
     @Test("it needs a radio, a callsign, the allowed range, analog voice, and not listen-only")
     func blocked() async {
         let setup = Setup()
@@ -58,40 +65,13 @@ struct RadioViewModelSSTVSendTests {
         await model.releasePTT()
     }
 
-    @Test("the picture is the photo in the chosen mode, with the callsign and the text")
-    func picture() throws {
-        let model = Setup().model
-        #expect(model.sstvPicture == nil)
-        model.sstvSource = Self.photo
-        model.sstvMode = .pd120
-        let picture = try #require(model.sstvPicture)
-        #expect(picture.mode == "PD 120" && picture.width == 640 && picture.height == 496)
-        let plain = picture.pixels
-        model.sstvText = "CQ"
-        #expect(model.sstvPicture?.pixels != plain)
-        model.sstvText = ""
-        model.sstvWritesCallsign = false
-        let bare = try #require(model.sstvPicture)
-        #expect(bare.pixels != plain && Set(bare.pixels).count == 1)
-    }
-
-    @Test("the text is one line of at most 40 characters")
-    func text() {
-        let model = Setup().model
-        model.sstvText = "CQ\nfrom the\rpark"
-        #expect(model.sstvText == "CQ from the park")
-        model.sstvText = String(repeating: "A", count: 50)
-        #expect(model.sstvText.count == 40)
-    }
-
     @Test("sending shows the image and its progress, without the microphone and without a message")
     func sends() async throws {
         let setup = Setup()
         await setup.connected()
         let model = setup.model
-        model.sstvSource = Self.photo
-        model.sstvMode = .robot36
-        let send = Task { await model.sendSSTV(over: .radio) }
+        model.sstvDraft = Self.draft
+        let send = Task { await model.sendSSTV(model.sstvDraft, over: .radio) }
         #expect(await RadioViewModelTests.eventually(model) { $0.sstvOutgoing != nil })
         #expect(model.sstvOutgoing?.image.mode == "Robot 36 Color")
         #expect(await RadioViewModelTests.eventually(model) { $0.isSendingSSTV })
@@ -99,6 +79,7 @@ struct RadioViewModelSSTVSendTests {
         let full = try #require(model.sstvSecondsLeft)
         #expect(abs(full - SSTVEncoder(mode: .robot36).seconds) < 1)
         await setup.run(until: send)
+        #expect(await send.value)
         #expect(!model.isSendingSSTV && !model.isTransmitting)
         #expect(model.sstvOutgoing == nil && model.sstvSecondsLeft == nil)
         #expect(model.message == nil)
@@ -111,11 +92,12 @@ struct RadioViewModelSSTVSendTests {
         let setup = Setup()
         await setup.connected()
         let model = setup.model
-        model.sstvSource = Self.photo
-        let send = Task { await model.sendSSTV(over: .radio) }
+        model.sstvDraft = Self.draft
+        let send = Task { await model.sendSSTV(model.sstvDraft, over: .radio) }
         #expect(await RadioViewModelTests.eventually(model) { $0.isSendingSSTV })
         await model.stopSSTV()
         await setup.run(until: send)
+        #expect(await !send.value)
         #expect(!model.isTransmitting && model.sstvOutgoing == nil)
         #expect(model.message == nil)
     }
@@ -125,19 +107,19 @@ struct RadioViewModelSSTVSendTests {
         let setup = Setup()
         await setup.connected()
         let model = setup.model
-        model.sstvSource = Self.photo
+        model.sstvDraft = Self.draft
         // Made only when the test lets it.
         let (gate, open) = AsyncStream.makeStream(of: Void.self)
         model.makeSSTVSignal = { _, _ in
             for await _ in gate { break }
             return [Int16](repeating: 8000, count: 16000)
         }
-        let send = Task { await model.sendSSTV(over: .radio) }
+        let send = Task { await model.sendSSTV(model.sstvDraft, over: .radio) }
         #expect(await RadioViewModelTests.eventually(model) { $0.sstvOutgoing != nil })
         await model.stopSSTV()
         #expect(model.sstvOutgoing == nil)
         open.yield()
-        await send.value
+        _ = await send.value
         #expect(!model.isTransmitting && model.sstvOutgoing == nil && model.message == nil)
     }
 
@@ -149,8 +131,8 @@ struct RadioViewModelSSTVSendTests {
         setup.model.frequencyText = "146.52"
         await setup.model.applyFrequency()
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.canSendSSTV })
-        setup.model.sstvSource = Self.photo
-        let send = Task { await setup.model.sendSSTV(over: .radio) }
+        setup.model.sstvDraft = Self.draft
+        let send = Task { await setup.model.sendSSTV(setup.model.sstvDraft, over: .radio) }
         await setup.run(until: send)
         #expect(setup.model.message == "The radio did not start transmitting, so the image did not go out.")
     }
@@ -159,21 +141,21 @@ struct RadioViewModelSSTVSendTests {
     func refused() async {
         let setup = Setup()
         let model = setup.model
-        model.sstvSource = Self.photo
-        await model.sendSSTV(over: .radio)  // no radio
+        model.sstvDraft = Self.draft
+        await model.sendSSTV(model.sstvDraft, over: .radio)  // no radio
         #expect(model.message == nil)
         await setup.connected()
         model.isListenOnly = true
-        await model.sendSSTV(over: .radio)
+        await model.sendSSTV(model.sstvDraft, over: .radio)
         #expect(model.message == nil && !model.isTransmitting)
         model.isListenOnly = false
-        model.sstvSource = nil
-        await model.sendSSTV(over: .radio)
+        model.sstvDraft = SSTVDraft()
+        await model.sendSSTV(model.sstvDraft, over: .radio)
         #expect(model.message == nil && !model.isTransmitting)
 
-        model.sstvSource = Self.photo
+        model.sstvDraft = Self.draft
         await model.pressPTT()
-        await model.sendSSTV(over: .radio)
+        await model.sendSSTV(model.sstvDraft, over: .radio)
         #expect(model.message == "The radio is busy transmitting or scanning.")
         await model.releasePTT()
     }
@@ -191,12 +173,12 @@ struct RadioViewModelSSTVSendTests {
 
         let received = SSTVGalleryItem(id: "1", mode: "Martin 1", date: .now, frequency: nil, url: url)
         #expect(model.useForSSTV(received))
-        #expect(model.sstvSource?.width == 64 && model.sstvMode == .martin1)
+        #expect(model.sstvDraft.source?.width == 64 && model.sstvDraft.mode == .martin1)
         let other = SSTVGalleryItem(id: "2", mode: "Wraase SC2-180", date: .now, frequency: nil, url: url)
         #expect(model.useForSSTV(other))
-        #expect(model.sstvMode == .martin1)
+        #expect(model.sstvDraft.mode == .martin1)
         let gone = SSTVGalleryItem(id: "3", mode: "PD 120", date: .now, frequency: nil, url: url.appending(path: "x"))
         #expect(!model.useForSSTV(gone))
-        #expect(model.sstvMode == .martin1)
+        #expect(model.sstvDraft.mode == .martin1)
     }
 }

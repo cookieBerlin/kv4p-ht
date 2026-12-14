@@ -42,7 +42,7 @@ struct RadioViewModelSSTVAcousticsTests {
                 sstvGallery: gallery,
                 permissions: permissions
             )
-            model.sstvSource = RadioViewModelSSTVSendTests.photo
+            model.sstvDraft = RadioViewModelSSTVSendTests.draft
             model.makeSSTVSignal = { _, _ in [Int16](repeating: 16000, count: 8000) }
         }
 
@@ -63,13 +63,13 @@ struct RadioViewModelSSTVAcousticsTests {
         let model = setup.model
         model.isListenOnly = true
         #expect(model.sstvRoute == .speaker && model.canSendSSTV && model.sstvSendBlockedText == nil)
-        let send = Task { await model.sendSSTV(over: .speaker) }
+        let send = Task { await model.sendSSTV(model.sstvDraft, over: .speaker) }
         #expect(await eventually { setup.output.isPlaying })
         #expect(model.sstvOutgoing?.route == .speaker && !model.canSendSSTV)
         #expect(!model.isTransmitting && !model.isSendingSSTV)
         #expect(try #require(model.sstvSecondsLeft) > 30)
         _ = setup.output.pull(8000)
-        await send.value
+        #expect(await send.value)
         #expect(model.sstvOutgoing == nil && !setup.output.isPlaying && model.sstvSecondsLeft == nil)
     }
 
@@ -77,11 +77,11 @@ struct RadioViewModelSSTVAcousticsTests {
     func stops() async {
         let setup = Setup()
         let model = setup.model
-        let send = Task { await model.sendSSTV(over: .speaker) }
+        let send = Task { await model.sendSSTV(model.sstvDraft, over: .speaker) }
         #expect(await eventually { setup.output.isPlaying })
         await model.stopSSTV()
         #expect(!setup.output.isPlaying && model.sstvOutgoing == nil)
-        await send.value
+        #expect(await !send.value)
         await model.stopSSTV()
 
         let (gate, open) = AsyncStream.makeStream(of: Void.self)
@@ -89,22 +89,22 @@ struct RadioViewModelSSTVAcousticsTests {
             for await _ in gate { break }
             return [16000]
         }
-        let next = Task { await model.sendSSTV(over: .speaker) }
+        let next = Task { await model.sendSSTV(model.sstvDraft, over: .speaker) }
         #expect(await eventually { model.sstvOutgoing != nil })
         await model.stopSSTV()
         open.yield()
-        await next.value
+        _ = await next.value
         #expect(setup.log.calls.count { $0 == "play" } == 1)
     }
 
     @Test("an image goes only where the button said: neither on air nor aloud once the connection has changed")
     func routeChanged() async {
         let setup = Setup()
-        await setup.model.sendSSTV(over: .radio)
+        await setup.model.sendSSTV(setup.model.sstvDraft, over: .radio)
         #expect(setup.model.sstvOutgoing == nil)
         await setup.connect()
         #expect(setup.model.sstvRoute == .radio && !setup.model.canListenForSSTV)
-        await setup.model.sendSSTV(over: .speaker)
+        await setup.model.sendSSTV(setup.model.sstvDraft, over: .speaker)
         await setup.model.startListeningForSSTV()
         #expect(!setup.model.isTransmitting && setup.model.sstvOutgoing == nil)
         #expect(setup.microphone.starts == 0)
@@ -130,10 +130,10 @@ struct RadioViewModelSSTVAcousticsTests {
         let setup = Setup()
         let model = setup.model
         await model.startListeningForSSTV()
-        let send = Task { await model.sendSSTV(over: .speaker) }
+        let send = Task { await model.sendSSTV(model.sstvDraft, over: .speaker) }
         #expect(await eventually { setup.output.isPlaying })
         await setup.connect()
-        await send.value
+        _ = await send.value
         #expect(!model.sstvAcoustics.isListening && model.sstvOutgoing == nil)
         #expect(setup.microphone.starts == setup.microphone.stops)
         // The output and the session went back before the radio got them.
@@ -150,11 +150,11 @@ struct RadioViewModelSSTVAcousticsTests {
         #expect(setup.model.sstvAcoustics.isListening && !setup.model.hasFailed)
         await setup.fail()
         #expect(!setup.model.sstvAcoustics.isListening)
-        let send = Task { await setup.model.sendSSTV(over: .speaker) }
+        let send = Task { await setup.model.sendSSTV(setup.model.sstvDraft, over: .speaker) }
         #expect(await eventually { setup.model.sstvAcoustics.playProgress != nil })
         #expect(!setup.model.hasFailed)
         await setup.model.stopSSTV()
-        await send.value
+        _ = await send.value
     }
 
     @Test("switching the page off ends listening; a call does too, and says so")
