@@ -27,25 +27,15 @@ struct SSTVPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SSTVSeriesStatus(model: model)
-                if let outgoing = model.sstvOutgoing {
-                    goingOut(outgoing)
-                } else {
-                    Button("Send an Image…", systemImage: "paperplane") { sendForOnce() }
-                        .accessibilityIdentifier("sstv-send")
-                }
+                if let outgoing = model.sstvOutgoing { goingOut(outgoing) }
                 listening
+                // Side by side where they fit, such as on the Mac; one below the other otherwise.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { actions }
+                    VStack(alignment: .leading, spacing: 16) { actions }
+                }
                 if let progress = sstv.progress { underWay(progress) }
                 if model.sstvTemplates.isAvailable {
-                    Menu("New Template", systemImage: "plus.rectangle.on.rectangle") {
-                        Button("Image…", systemImage: "photo") {
-                            edited = EditedDraft(draft: SSTVDraft(), isForOnce: false)
-                        }
-                        Button("Series…", systemImage: "square.stack") {
-                            editedSeries = SSTVTemplate(name: "", content: .series(.init()))
-                        }
-                    }
-                    .fixedSize()
-                    .accessibilityIdentifier("sstv-new-template")
                     SSTVTemplatesSection(model: model) { template in
                         if template.series != nil {
                             editedSeries = template
@@ -84,6 +74,35 @@ struct SSTVPage: View {
         }
     }
 
+    /// To send an image, to listen with the microphone and to make a template, as far as each is offered now.
+    @ViewBuilder private var actions: some View {
+        if model.sstvOutgoing == nil {
+            Button("Send an Image…", systemImage: "paperplane") { sendForOnce() }
+                .fixedSize()
+                .accessibilityIdentifier("sstv-send")
+        }
+        if model.canListenForSSTV, !model.sstvAcoustics.isListening {
+            Button("Listen with Microphone", systemImage: "mic") {
+                Task { await model.startListeningForSSTV() }
+            }
+            .fixedSize()
+            .disabled(model.isDenied(.microphone))
+            .accessibilityIdentifier("sstv-listen")
+        }
+        if model.sstvTemplates.isAvailable {
+            Menu("New Template", systemImage: "plus.rectangle.on.rectangle") {
+                Button("Image…", systemImage: "photo") {
+                    edited = EditedDraft(draft: SSTVDraft(), isForOnce: false)
+                }
+                Button("Series…", systemImage: "square.stack") {
+                    editedSeries = SSTVTemplate(name: "", content: .series(.init()))
+                }
+            }
+            .fixedSize()
+            .accessibilityIdentifier("sstv-new-template")
+        }
+    }
+
     /// Receiving with the microphone, offered without a connection.
     @ViewBuilder private var listening: some View {
         let acoustics = model.sstvAcoustics
@@ -99,13 +118,8 @@ struct SSTVPage: View {
                 }
                 .accessibilityIdentifier("sstv-stop-listening")
             }
-        } else if model.canListenForSSTV {
-            Button("Listen with Microphone", systemImage: "mic") {
-                Task { await model.startListeningForSSTV() }
-            }
-            .disabled(model.isDenied(.microphone))
-            .accessibilityIdentifier("sstv-listen")
-            if model.isDenied(.microphone) { PermissionNotice(permission: .microphone) }
+        } else if model.canListenForSSTV, model.isDenied(.microphone) {
+            PermissionNotice(permission: .microphone)
         }
         if let problem = acoustics.problem {
             Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
