@@ -154,43 +154,62 @@ struct SSTVEditorView: View {
 
     // MARK: The texts
 
-    private func textSection(route: SSTVRoute) -> some View {
-        Section {
-            ForEach($draft.layout.captions) { $caption in
+    /// Each text is a group of its own, with its settings below it.
+    @ViewBuilder private func textSection(route: SSTVRoute) -> some View {
+        let captions = draft.layout.captions
+        if captions.isEmpty {
+            Section {
+                Text("No texts on the image.").foregroundStyle(Color.strongSecondary)
+            } header: {
+                textsHeader
+            } footer: {
+                textsFooter
+            }
+        }
+        ForEach($draft.layout.captions) { $caption in
+            Section {
                 SSTVCaptionRow(caption: $caption, selected: $selected) {
                     draft.layout.captions.removeAll { $0.id == caption.id }
                 }
+            } header: {
+                if caption.id == captions.first?.id { textsHeader }
+            } footer: {
+                if caption.id == captions.last?.id { textsFooter }
             }
-        } header: {
-            HStack {
-                Text("Texts").foregroundStyle(Color.strongSecondary)
-                Spacer()
-                Button("Add Text", systemImage: "plus.circle.fill") { selected = draft.layout.addCaption() }
-                    .labelStyle(.iconOnly)
-                    .font(.title3)
-                    .buttonStyle(.borderless)
-                    .disabled(!draft.layout.canAddCaption)
-                    .help(
-                        draft.layout.canAddCaption
-                            ? "Add a text" : "An image holds up to \(SSTVLayout.captionLimit) texts."
-                    )
-                    .accessibilityIdentifier("sstv-add-text")
-            }
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                let missing = model.missingPlaceholders(in: draft.layout)
-                if !missing.isEmpty {
-                    Text("Not known now and left out when sent: \(missing.map(\.label).formatted()).")
-                }
-                if !draft.layout.canAddCaption {
-                    Text("An image holds up to \(SSTVLayout.captionLimit) texts.")
-                }
-                if model.lacksCallsign(draft.layout) {
-                    Text("Your callsign is not among the texts: send it with every image, unless the photo shows it.")
-                }
-            }
-            .foregroundStyle(Color.strongSecondary)
         }
+    }
+
+    private var textsHeader: some View {
+        HStack {
+            Text("Texts").foregroundStyle(Color.strongSecondary)
+            Spacer()
+            Button("Add Text", systemImage: "plus.circle.fill") { selected = draft.layout.addCaption() }
+                .labelStyle(.iconOnly)
+                .font(.title3)
+                .buttonStyle(.borderless)
+                .disabled(!draft.layout.canAddCaption)
+                .help(
+                    draft.layout.canAddCaption
+                        ? "Add a text" : "An image holds up to \(SSTVLayout.captionLimit) texts."
+                )
+                .accessibilityIdentifier("sstv-add-text")
+        }
+    }
+
+    private var textsFooter: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let missing = model.missingPlaceholders(in: draft.layout)
+            if !missing.isEmpty {
+                Text("Not known now and left out when sent: \(missing.map(\.label).formatted()).")
+            }
+            if !draft.layout.canAddCaption {
+                Text("An image holds up to \(SSTVLayout.captionLimit) texts.")
+            }
+            if model.lacksCallsign(draft.layout) {
+                Text("Your callsign is not among the texts: send it with every image, unless the photo shows it.")
+            }
+        }
+        .foregroundStyle(Color.strongSecondary)
     }
 
     // MARK: The received image
@@ -437,12 +456,20 @@ private struct SSTVCaptionRow: View {
             }
             .labelStyle(.iconOnly)
             .fixedSize()
-            Button("Text Settings", systemImage: "slider.horizontal.3") {
-                selected = isSelected ? nil : caption.id
+            // As a disclosure arrow: to the right while the settings are hidden, down while they are shown.
+            Button {
+                withAnimation { selected = isSelected ? nil : caption.id }
+            } label: {
+                Image(systemName: "chevron.right")
+                    .fontWeight(.semibold)
+                    .rotationEffect(.degrees(isSelected ? 90 : 0))
+                    .frame(width: 24, height: 24)
+                    .contentShape(.rect)
             }
-            .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .foregroundStyle(isSelected ? Color.accentColor : Color.strongSecondary)
+            .help(isSelected ? "Hide the size, colour, outline and place" : "Show the size, colour, outline and place")
+            .accessibilityLabel("Text Settings")
             .accessibilityValue(isSelected ? "Shown" : "Hidden")
         }
         if isSelected {
