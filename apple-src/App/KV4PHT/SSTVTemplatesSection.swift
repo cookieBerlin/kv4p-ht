@@ -82,29 +82,32 @@ extension SSTVTemplate {
     }
 }
 
-/// A template as it would go out now, drawn off the main thread.
+/// A template as it would go out now; a series shows the images in it, each template once, up to four.
 struct SSTVTemplateThumbnail: View {
     let model: RadioViewModel
     let template: SSTVTemplate
-    @State private var image: CGImage?
 
-    /// A series shows its first image.
-    private var picture: SSTVTemplate.Picture? {
-        template.picture ?? template.series.flatMap { model.sstvImages(of: $0).first?.picture }
-    }
+    private static let shown = 4
 
-    private struct Content: Hashable {
-        let picture: SSTVTemplate.Picture?
-        let callsign: String
+    /// The templates of a series, in order, each once.
+    private var pictures: [SSTVTemplate] {
+        guard let series = template.series else { return [] }
+        var seen = Set<String>()
+        return model.sstvImages(of: series).filter { seen.insert($0.id).inserted }
     }
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.quaternary)
-            if let image {
-                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit)
-            }
-            if template.series != nil {
+        if let picture = template.picture {
+            SSTVPictureThumbnail(model: model, picture: picture)
+        } else {
+            let pictures = pictures
+            ZStack {
+                Rectangle().fill(.quaternary)
+                if pictures.count == 1, let picture = pictures[0].picture {
+                    SSTVPictureThumbnail(model: model, picture: picture)
+                } else if !pictures.isEmpty {
+                    grid(pictures)
+                }
                 Image(systemName: "square.stack.fill")
                     .padding(6)
                     .background(.regularMaterial, in: .circle)
@@ -112,8 +115,56 @@ struct SSTVTemplateThumbnail: View {
                     .padding(4)
             }
         }
+    }
+
+    /// Two in a row, at most two rows; the last place says how many more there are.
+    private func grid(_ pictures: [SSTVTemplate]) -> some View {
+        let more = pictures.count - Self.shown
+        let cells = Array(pictures.prefix(Self.shown).enumerated())
+        let rows = stride(from: 0, to: cells.count, by: 2).map { Array(cells[$0..<min($0 + 2, cells.count)]) }
+        return VStack(spacing: 2) {
+            ForEach(rows.indices, id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(rows[row], id: \.offset) { index, template in
+                        ZStack {
+                            if let picture = template.picture {
+                                SSTVPictureThumbnail(model: model, picture: picture, isFilled: false)
+                            }
+                            if more > 0, index == Self.shown - 1 {
+                                Rectangle().fill(.black.opacity(0.55))
+                                Text("+\(more + 1)").font(.headline).foregroundStyle(.white)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(4)
+    }
+}
+
+/// One image template as it would go out now, drawn off the main thread.
+struct SSTVPictureThumbnail: View {
+    let model: RadioViewModel
+    let picture: SSTVTemplate.Picture
+    /// Grey where the image leaves room, and before it is drawn.
+    var isFilled = true
+    @State private var image: CGImage?
+
+    private struct Content: Hashable {
+        let picture: SSTVTemplate.Picture
+        let callsign: String
+    }
+
+    var body: some View {
+        ZStack {
+            if isFilled { Rectangle().fill(.quaternary) }
+            if let image {
+                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit)
+            }
+        }
         .task(id: Content(picture: picture, callsign: model.callsign)) {
-            guard let picture else { return image = nil }
+            let picture = picture
             let layout = model.filled(picture.layout, forEditor: true)
             image = await Task.detached(priority: .utility) {
                 SSTVPicture.image(from: picture.image).flatMap { picture.mode.preview(of: $0, layout: layout) }

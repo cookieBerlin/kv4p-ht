@@ -505,8 +505,8 @@ with the screen locked; tune to the frequency and wait.
   come closer.
 - **Texts** stand anywhere on the image; your **callsign** is there from the start, at the top left. **+** beside
   *Texts* adds another line, such as *CQ* or a report, of up to 60 characters, up to ten texts; **−** in front of a
-  text deletes it. Drag a text in the preview, or choose its **Place**; the settings button behind a text, or tapping
-  it in the preview, shows its size, colour and outline. A text too wide is made smaller.
+  text deletes it. Drag a text in the preview, or choose its **Place**; the arrow behind a text, or tapping it in the
+  preview, shows its size, colour and outline below it. A text too wide is made smaller.
 - The button beside a text **inserts** what the app fills in when the image goes out: your callsign `{call}`, the date
   `{date}` and time `{time}` in UTC, the radio's frequency `{freq}`, and your locator `{locator}` with six characters,
   for which the app asks for your location. What is not known then is left out; the sheet says so.
@@ -519,8 +519,9 @@ with the screen locked; tune to the frequency and wait.
 
 - **New Template → Image…** opens the same sheet. Give it a **Name** and choose **Save as New Template**. An image you are about
   to send can be kept that way too. Without an image or a name, the sheet says what is missing.
-- The templates stand on the SSTV page as they would go out now. Tap one to open it: **Send** sends what you see and
-  leaves the template as it was, so you can add a report for one station; **Save Changes** keeps your changes.
+- The templates stand on the SSTV page as they would go out now; a series shows the images in it. Tap one to open it:
+  **Send** sends what you see and leaves the template as it was, so you can add a report for one station; **Save
+  Changes** keeps your changes.
 - Hold a template, or right-click it on the Mac, to duplicate, move or delete it.
 - A template holds a copy of the photo, so it needs neither the photo nor the internet. With *iCloud sync* on,
   templates reach your other devices: prepare them on the Mac, send them with the iPhone.
