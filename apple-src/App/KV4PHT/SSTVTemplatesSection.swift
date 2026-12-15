@@ -42,17 +42,7 @@ struct SSTVTemplatesSection: View {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
             }
         }
-        .fileExporter(
-            isPresented: isExporting,
-            item: exported,
-            contentTypes: [.jpeg],
-            defaultFilename: exported?.name
-        ) { result in
-            if case .failure(let error) = result {
-                exportProblem = "The photo could not be exported: \(error.localizedDescription)"
-            }
-            exported = nil
-        }
+        .photoExporter(exported: $exported) { exportProblem = $0 }
         .alert("Delete “\(deleted?.name ?? "")”?", isPresented: isDeleting, presenting: deleted) { template in
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { Task { await library.delete(template) } }
@@ -69,30 +59,11 @@ struct SSTVTemplatesSection: View {
         }
     }
 
-    private var isExporting: Binding<Bool> {
-        Binding {
-            exported != nil
-        } set: {
-            if !$0 { exported = nil }
-        }
-    }
-
     @ViewBuilder private func menu(for template: SSTVTemplate) -> some View {
+        Button("Edit", systemImage: "pencil") { open(template) }
         Button("Duplicate", systemImage: "plus.square.on.square") { Task { await library.duplicate(template) } }
-        // The photo as the template keeps it, without the texts: for one whose file is lost.
         if let photo = SSTVPhotoFile(template) {
-            #if os(macOS)
-                Button("Export Photo…", systemImage: "square.and.arrow.up") {
-                    exportProblem = nil
-                    exported = photo
-                }
-            #else
-                ShareLink(
-                    "Share Photo…",
-                    item: photo,
-                    preview: SharePreview(photo.name, image: Image(systemName: "photo"))
-                )
-            #endif
+            SSTVPhotoExportButton(photo: photo, exported: $exported) { exportProblem = nil }
         }
         if let index = library.items.firstIndex(of: template) {
             if index > 0 {
@@ -110,21 +81,75 @@ struct SSTVTemplatesSection: View {
     }
 }
 
-/// The photo of an image template as the app keeps it (ADR-0083): a JPEG, at most `SSTVPicture.largestSide` pixels
-/// on its longest side.
+/// The photo of an image template as the app keeps it (ADR-0083, ADR-0084): a JPEG, at most `SSTVPicture.largestSide`
+/// pixels on its longest side, without the texts. For one whose file is lost.
 struct SSTVPhotoFile: Transferable {
     let data: Data
     let name: String
 
+    /// `nil` for a series.
     init?(_ template: SSTVTemplate) {
         guard let picture = template.picture else { return nil }
         data = picture.image
         name = "\(template.name).jpg"
     }
 
+    /// `nil` before a photo is chosen.
+    init?(_ draft: SSTVDraft) {
+        guard let image = draft.image else { return nil }
+        data = image
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.name = "\(name.isEmpty ? "SSTV Photo" : name).jpg"
+    }
+
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .jpeg) { $0.data }
             .suggestedFileName { $0.name }
+    }
+}
+
+/// The menu item that gives the photo back: a save dialog on the Mac (see `photoExporter`), the share sheet on
+/// iPhone and iPad.
+struct SSTVPhotoExportButton: View {
+    let photo: SSTVPhotoFile
+    @Binding var exported: SSTVPhotoFile?
+    /// Before the save dialog opens.
+    var willExport: () -> Void = {}
+
+    var body: some View {
+        #if os(macOS)
+            Button("Export Photo…", systemImage: "square.and.arrow.up") {
+                willExport()
+                exported = photo
+            }
+        #else
+            ShareLink(
+                "Share Photo…",
+                item: photo,
+                preview: SharePreview(photo.name, image: Image(systemName: "photo"))
+            )
+        #endif
+    }
+}
+
+extension View {
+    /// The save dialog for a photo of `SSTVPhotoExportButton` on the Mac; `failed` gets what went wrong.
+    func photoExporter(exported: Binding<SSTVPhotoFile?>, failed: @escaping (String) -> Void) -> some View {
+        fileExporter(
+            isPresented: Binding {
+                exported.wrappedValue != nil
+            } set: {
+                if !$0 { exported.wrappedValue = nil }
+            },
+            item: exported.wrappedValue,
+            contentTypes: [.jpeg],
+            defaultFilename: exported.wrappedValue?.name
+        ) { result in
+            if case .failure(let error) = result {
+                failed("The photo could not be exported: \(error.localizedDescription)")
+            }
+            exported.wrappedValue = nil
+        }
     }
 }
 

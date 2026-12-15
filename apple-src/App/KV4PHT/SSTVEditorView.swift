@@ -18,6 +18,9 @@ struct SSTVEditorView: View {
     @State private var isTakingPhoto = false
     @State private var cannotRead = false
     @State private var isConfirmingDiscard = false
+    /// The photo being exported on the Mac, and why the last export failed.
+    @State private var exported: SSTVPhotoFile?
+    @State private var exportProblem: String?
     @Environment(\.dismiss) private var dismiss
 
     init(model: RadioViewModel, draft: SSTVDraft, isForOnce: Bool) {
@@ -79,6 +82,7 @@ struct SSTVEditorView: View {
             // Also when the sheet is swiped away.
             if isForOnce, draft.templateId == nil { model.sstvDraft = draft }
         }
+        .photoExporter(exported: $exported) { exportProblem = $0 }
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -105,6 +109,12 @@ struct SSTVEditorView: View {
                     layout: $draft.layout,
                     selected: $selected
                 )
+                // The photo as the template keeps it, without the texts: for one whose file is lost (ADR-0084).
+                .contextMenu {
+                    if let photo = SSTVPhotoFile(draft) {
+                        SSTVPhotoExportButton(photo: photo, exported: $exported) { exportProblem = nil }
+                    }
+                }
                 LabeledContent("Zoom") {
                     Slider(value: $draft.layout.zoom, in: SSTVLayout.zooms) { Text("Zoom") }.labelsHidden()
                 }
@@ -131,11 +141,20 @@ struct SSTVEditorView: View {
                 Label("This file is not an image that can be read.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Color.strongSecondary)
             }
+            if let exportProblem {
+                Label(exportProblem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
+            }
         } header: {
             Text("Image").foregroundStyle(Color.strongSecondary)
         } footer: {
             if draft.source != nil {
-                Text("Drag a text, a frame or the image to move it.").foregroundStyle(Color.strongSecondary)
+                #if os(macOS)
+                    Text("Drag a text, a frame or the image to move it. Right-click the image to export its photo.")
+                        .foregroundStyle(Color.strongSecondary)
+                #else
+                    Text("Drag a text, a frame or the image to move it. Touch and hold the image to share its photo.")
+                        .foregroundStyle(Color.strongSecondary)
+                #endif
             }
         }
     }

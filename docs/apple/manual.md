@@ -522,9 +522,10 @@ with the screen locked; tune to the frequency and wait.
 - The templates stand on the SSTV page as they would go out now; a series shows the images in it. Tap one to open it:
   **Send** sends what you see and leaves the template as it was, so you can add a report for one station; **Save
   Changes** keeps your changes.
-- Hold a template, or right-click it on the Mac, to duplicate, move or delete it. If the file of its photo is lost,
-  **Export Photo…** on the Mac, or **Share Photo…** on iPhone and iPad, gives it back as the template keeps it:
-  without the texts, at most 1280 pixels on its longest side.
+- Hold a template, or right-click it on the Mac, to edit, duplicate, move or delete it. If the file of its photo is
+  lost, hold the image in the open template, or right-click it on the Mac: **Export Photo…** on the Mac, or **Share
+  Photo…** on iPhone and iPad, gives it back as the template keeps it: without the texts, at most 1280 pixels on its
+  longest side. The menu of the template has it too.
 - A template holds a copy of the photo, so it needs neither the photo nor the internet. With *iCloud sync* on,
   templates reach your other devices: prepare them on the Mac, send them with the iPhone.
 - **Show a received image** adds a frame for a **reply**: at **Send Back…** of a received image, choose the template, and

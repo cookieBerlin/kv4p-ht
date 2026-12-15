@@ -76,9 +76,17 @@ final class SSTVPageTests: XCTestCase {
         text.tapOrClick()
         text.typeText("X")
         let texts = app.textFields.matching(identifier: "sstv-text")
-        app.buttons["sstv-add-text"].tapOrClick()
-        XCTAssertTrue(texts.element(boundBy: 2).waitForExistence(timeout: 5), "No text was added")
-        app.buttons.matching(identifier: "sstv-delete-text").firstMatch.tapOrClick()
+        let add = app.buttons["sstv-add-text"]
+        for _ in 0..<3 where !add.isHittable { app.swipeDown() }
+        add.tapOrClick()
+        // The new text stands below the others, perhaps out of sight.
+        let added = texts.element(boundBy: 2)
+        for _ in 0..<3 where !added.waitForExistence(timeout: 2) { app.swipeUp() }
+        XCTAssertTrue(added.exists, "No text was added")
+        let delete = app.buttons.matching(identifier: "sstv-delete-text").firstMatch
+        for _ in 0..<3 where !texts.firstMatch.waitForExistence(timeout: 1) || !delete.isHittable { app.swipeDown() }
+        XCTAssertEqual(texts.firstMatch.value as? String, "{call}X", "Not the first text")
+        delete.tapOrClick()
         XCTAssertTrue(texts.element(boundBy: 2).waitForNonExistence(timeout: 5), "The text was not deleted")
         XCTAssertEqual(canvas.value as? String, "CQ SSTV", "The wrong text was deleted")
         app.buttons["Cancel"].tapOrClick()
@@ -88,15 +96,26 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(template.waitForExistence(timeout: 5), "The sheet did not close")
     }
 
-    func testTheMenuOfATemplateGivesItsPhotoBack() {
+    func testATemplateOpensFromItsMenuAndGivesItsPhotoBack() {
         app.showPage("SSTV")
         let template = app.buttons["Template CQ, Robot 36 Color"]
         XCTAssertTrue(scrolledTo(template), "No template")
         #if os(macOS)
             template.rightClick()
-            let export = app.menuItems["Export Photo…"]
+            let edit = app.menuItems["Edit"]
         #else
             template.press(forDuration: 1)
+            let edit = app.buttons["Edit"]
+        #endif
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), "No way to edit the template")
+        edit.tapOrClick()
+        let canvas = app.descendants(matching: .any)["sstv-canvas"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5), "The template did not open")
+        #if os(macOS)
+            canvas.rightClick()
+            let export = app.menuItems["Export Photo…"]
+        #else
+            canvas.press(forDuration: 1)
             let export = app.buttons["Share Photo…"]
         #endif
         XCTAssertTrue(export.waitForExistence(timeout: 5), "No way to get the photo back")
