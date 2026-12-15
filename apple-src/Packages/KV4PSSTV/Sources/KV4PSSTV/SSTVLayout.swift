@@ -87,6 +87,10 @@ public struct SSTVReceivedFrame: Codable, Hashable, Sendable {
 /// and synced.
 public struct SSTVLayout: Codable, Hashable, Sendable {
     public static let zooms = 1.0...5.0
+    /// More texts would hardly be readable on an image of 320 pixels.
+    public static let captionLimit = 10
+    /// Where new texts go, from the bottom up.
+    private static let lines = stride(from: 1.0, through: 0, by: -0.125)
 
     /// 1 fills the image with as much of the photo as fits.
     public var zoom: Double
@@ -114,6 +118,19 @@ public struct SSTVLayout: Codable, Hashable, Sendable {
     /// Where every image starts: the callsign at the top left.
     public static var standard: SSTVLayout {
         SSTVLayout(captions: [SSTVCaption(text: SSTVPlaceholder.call.token, x: 0, y: 0, size: 0.14)])
+    }
+
+    public var canAddCaption: Bool { captions.count < Self.captionLimit }
+
+    /// Adds an empty text in the middle of the first line from the bottom that no text stands on, or at the bottom if
+    /// there is none; returns its id, or nil at the limit.
+    @discardableResult
+    public mutating func addCaption() -> SSTVCaption.ID? {
+        guard canAddCaption else { return nil }
+        let free = Self.lines.first { line in !captions.contains { abs($0.y - line) < 0.06 } }
+        let caption = SSTVCaption(text: "", y: free ?? 1)
+        captions.append(caption)
+        return caption.id
     }
 
     /// The placeholders in the texts.

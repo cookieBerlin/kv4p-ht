@@ -62,7 +62,7 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 5), "The sheet did not close")
     }
 
-    func testATemplateOpensReadyToSendAndAsksBeforeChangesAreLost() {
+    func testATemplateOpensReadyToSendTakesMoreTextsAndAsksBeforeChangesAreLost() {
         app.showPage("SSTV")
         let template = app.buttons["Template CQ, Robot 36 Color"]
         XCTAssertTrue(scrolledTo(template), "No template")
@@ -75,6 +75,12 @@ final class SSTVPageTests: XCTestCase {
         for _ in 0..<5 where !text.isHittable { app.swipeUp() }
         text.tapOrClick()
         text.typeText("X")
+        let texts = app.textFields.matching(identifier: "sstv-text")
+        app.buttons["sstv-add-text"].tapOrClick()
+        XCTAssertTrue(texts.element(boundBy: 2).waitForExistence(timeout: 5), "No text was added")
+        app.buttons.matching(identifier: "sstv-delete-text").firstMatch.tapOrClick()
+        XCTAssertTrue(texts.element(boundBy: 2).waitForNonExistence(timeout: 5), "The text was not deleted")
+        XCTAssertEqual(canvas.value as? String, "CQ SSTV", "The wrong text was deleted")
         app.buttons["Cancel"].tapOrClick()
         let discard = app.buttons["Discard Changes"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "The changes went without a question")

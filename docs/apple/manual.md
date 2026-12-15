@@ -503,9 +503,10 @@ with the screen locked; tune to the frequency and wait.
   **Take Photo…** uses the camera, and on the Mac, **Choose File…** opens an image file.
 - The preview shows the image as it goes out. Drag the photo to choose its section, and pinch it or move **Zoom** to
   come closer.
-- **Texts** stand anywhere on the image; your **callsign** is there from the start, at the top left. **Add Text** adds
-  another line, such as *CQ* or a report, of up to 60 characters. Drag a text in the preview, or choose its **Place**;
-  below the chosen text you change its size, colour and outline, or delete it. A text too wide is made smaller.
+- **Texts** stand anywhere on the image; your **callsign** is there from the start, at the top left. **+** beside
+  *Texts* adds another line, such as *CQ* or a report, of up to 60 characters, up to ten texts; **−** in front of a
+  text deletes it. Drag a text in the preview, or choose its **Place**; the settings button behind a text, or tapping
+  it in the preview, shows its size, colour and outline. A text too wide is made smaller.
 - The button beside a text **inserts** what the app fills in when the image goes out: your callsign `{call}`, the date
   `{date}` and time `{time}` in UTC, the radio's frequency `{freq}`, and your locator `{locator}` with six characters,
   for which the app asks for your location. What is not known then is left out; the sheet says so.

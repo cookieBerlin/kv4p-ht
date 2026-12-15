@@ -154,19 +154,25 @@ struct SSTVEditorView: View {
                     draft.layout.captions.removeAll { $0.id == caption.id }
                 }
             }
-            Button("Add Text", systemImage: "plus") {
-                let caption = SSTVCaption(text: "", y: 1)
-                draft.layout.captions.append(caption)
-                selected = caption.id
-            }
-            .accessibilityIdentifier("sstv-add-text")
         } header: {
-            Text("Texts").foregroundStyle(Color.strongSecondary)
+            HStack {
+                Text("Texts").foregroundStyle(Color.strongSecondary)
+                Spacer()
+                Button("Add Text", systemImage: "plus.circle.fill") { selected = draft.layout.addCaption() }
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .buttonStyle(.borderless)
+                    .disabled(!draft.layout.canAddCaption)
+                    .accessibilityIdentifier("sstv-add-text")
+            }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 let missing = model.missingPlaceholders(in: draft.layout)
                 if !missing.isEmpty {
                     Text("Not known now and left out when sent: \(missing.map(\.label).formatted()).")
+                }
+                if !draft.layout.canAddCaption {
+                    Text("An image holds up to \(SSTVLayout.captionLimit) texts.")
                 }
                 if model.lacksCallsign(draft.layout) {
                     Text("Your callsign is not among the texts: send it with every image, unless the photo shows it.")
@@ -390,13 +396,17 @@ private struct SSTVCaptionRow: View {
     @Binding var caption: SSTVCaption
     @Binding var selected: SSTVCaption.ID?
     let delete: () -> Void
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack {
+            Button("Delete Text", systemImage: "minus.circle.fill", role: .destructive, action: delete)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(.red)
+                .font(.title3)
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("sstv-delete-text")
             TextField("Text", text: text, prompt: Text("Such as CQ or a report"))
                 .labelsHidden()
-                .focused($isFocused)
                 .accessibilityIdentifier("sstv-text")
             Menu("Insert", systemImage: "curlybraces") {
                 ForEach(SSTVPlaceholder.allCases, id: \.self) { placeholder in
@@ -405,23 +415,37 @@ private struct SSTVCaptionRow: View {
             }
             .labelStyle(.iconOnly)
             .fixedSize()
+            Button("Text Settings", systemImage: "slider.horizontal.3") {
+                selected = isSelected ? nil : caption.id
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .foregroundStyle(isSelected ? Color.accentColor : Color.strongSecondary)
+            .accessibilityValue(isSelected ? "Shown" : "Hidden")
         }
-        .onChange(of: isFocused) { if isFocused { selected = caption.id } }
-        if selected == caption.id {
+        if isSelected {
             LabeledContent("Size") {
                 Slider(value: $caption.size, in: SSTVCaption.sizes) { Text("Size") }.labelsHidden()
             }
             ColorPicker("Colour", selection: colour, supportsOpacity: false)
             Toggle("Outline", isOn: $caption.isOutlined)
-            Menu("Place") {
-                ForEach(SSTVPlace.allCases, id: \.self) { place in
-                    Button(place.label) {
-                        caption.x = place.x
-                        caption.y = place.y
-                    }
-                }
+            Picker("Place", selection: place) {
+                Text("Where Dragged").tag(SSTVPlace?.none)
+                ForEach(SSTVPlace.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
             }
-            Button("Delete Text", systemImage: "trash", role: .destructive, action: delete)
+        }
+    }
+
+    private var isSelected: Bool { selected == caption.id }
+
+    /// One of the nine places, or none for a text dragged elsewhere.
+    private var place: Binding<SSTVPlace?> {
+        Binding {
+            SSTVPlace.allCases.first { $0.x == caption.x && $0.y == caption.y }
+        } set: {
+            guard let place = $0 else { return }
+            caption.x = place.x
+            caption.y = place.y
         }
     }
 
@@ -436,7 +460,6 @@ private struct SSTVCaptionRow: View {
     private func insert(_ placeholder: SSTVPlaceholder) {
         let gap = caption.text.isEmpty || caption.text.hasSuffix(" ") ? "" : " "
         caption.text = SSTVCaption.line(caption.text + gap + placeholder.token)
-        selected = caption.id
     }
 
     private var colour: Binding<Color> {

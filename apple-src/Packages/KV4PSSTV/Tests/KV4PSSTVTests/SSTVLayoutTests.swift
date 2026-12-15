@@ -25,6 +25,31 @@ struct SSTVLayoutTests {
         #expect(filled.captions.map(\.id) == layout.captions.map(\.id))
     }
 
+    @Test("a new text goes to the first free line from the bottom, up to ten texts")
+    func adding() throws {
+        var layout = SSTVLayout.standard
+        let added = layout.addCaption()
+        let first = try #require(added)
+        #expect(layout.captions.last?.id == first && layout.captions.last?.text == "")
+        #expect(layout.captions.last?.x == 0.5 && layout.captions.last?.y == 1)
+        layout.addCaption()
+        #expect(layout.captions.last?.y == 0.875)
+        layout.captions.removeAll { $0.id == first }
+        layout.addCaption()
+        #expect(layout.captions.last?.y == 1)
+        while layout.canAddCaption { layout.addCaption() }
+        #expect(layout.captions.count == SSTVLayout.captionLimit)
+        let refused = layout.addCaption()
+        #expect(refused == nil && layout.captions.count == 10)
+    }
+
+    @Test("with every line taken, a new text goes to the bottom")
+    func addingWithoutRoom() {
+        var layout = SSTVLayout(captions: stride(from: 0.0, through: 1, by: 0.125).map { SSTVCaption(text: "", y: $0) })
+        layout.addCaption()
+        #expect(layout.captions.last?.y == 1)
+    }
+
     @Test("a text is one line of at most 60 characters")
     func line() {
         #expect(SSTVCaption.line("CQ\nfrom the\rpark") == "CQ from the park")
