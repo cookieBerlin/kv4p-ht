@@ -67,20 +67,29 @@ struct SSTVSeriesView: View {
             ForEach(Array(series.steps.enumerated()), id: \.offset) { index, id in
                 step(index, pictures.first { $0.id == id })
             }
-            Menu("Add Image", systemImage: "plus") {
-                ForEach(pictures) { template in
-                    Button(template.name) { series.steps.append(template.id) }
-                }
-            }
-            .disabled(pictures.isEmpty)
-            .accessibilityIdentifier("sstv-series-add")
+            .onMove { series.steps.move(fromOffsets: $0, toOffset: $1) }
         } header: {
-            Text("Images").foregroundStyle(Color.strongSecondary)
+            HStack {
+                Text("Images").foregroundStyle(Color.strongSecondary)
+                Spacer()
+                Menu("Add Image", systemImage: "plus.circle.fill") {
+                    ForEach(pictures) { template in
+                        Button(template.name) { series.steps.append(template.id) }
+                    }
+                }
+                .labelStyle(.iconOnly)
+                .font(.title3)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(pictures.isEmpty)
+                .help(pictures.isEmpty ? "A series sends templates: make one first." : "Add an image")
+                .accessibilityIdentifier("sstv-series-add")
+            }
         } footer: {
             Text(
                 pictures.isEmpty
                     ? "A series sends templates: make one first."
-                    : "A change of a template also applies here."
+                    : "Drag an image or use the arrows to change the order. A change of a template also applies here."
             )
             .foregroundStyle(Color.strongSecondary)
         }
@@ -88,28 +97,33 @@ struct SSTVSeriesView: View {
 
     private func step(_ index: Int, _ template: SSTVTemplate?) -> some View {
         HStack {
+            Button("Remove Image \(index + 1)", systemImage: "minus.circle.fill", role: .destructive) {
+                series.steps.remove(at: index)
+            }
+            .labelStyle(.iconOnly)
+            .foregroundStyle(.red)
+            .font(.title3)
+            .buttonStyle(.borderless)
+            .help("Remove this image from the series")
             if let template {
                 SSTVTemplateThumbnail(model: model, template: template).frame(width: 60, height: 48)
                 VStack(alignment: .leading) {
-                    Text(template.name)
+                    Text(template.name).accessibilityIdentifier("sstv-series-step-\(index + 1)")
                     Text(template.detail).font(.caption).foregroundStyle(Color.strongSecondary)
                 }
             } else {
                 Text("Deleted template, left out").foregroundStyle(Color.strongSecondary)
             }
             Spacer()
-            Menu("Change Image \(index + 1)", systemImage: "ellipsis.circle") {
-                if index > 0 {
-                    Button("Move Up", systemImage: "arrow.up") { series.steps.swapAt(index, index - 1) }
-                }
-                if index < series.steps.count - 1 {
-                    Button("Move Down", systemImage: "arrow.down") { series.steps.swapAt(index, index + 1) }
-                }
-                Button("Remove", systemImage: "minus.circle", role: .destructive) { series.steps.remove(at: index) }
-            }
-            .labelStyle(.iconOnly)
-            .fixedSize()
+            Button("Move Image \(index + 1) Up", systemImage: "arrow.up") { series.steps.swapAt(index, index - 1) }
+                .disabled(index == 0)
+                .help("Send earlier")
+            Button("Move Image \(index + 1) Down", systemImage: "arrow.down") { series.steps.swapAt(index, index + 1) }
+                .disabled(index == series.steps.count - 1)
+                .help("Send later")
         }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
     }
 
     private func timingSection(route: SSTVRoute) -> some View {
@@ -134,23 +148,47 @@ struct SSTVSeriesView: View {
         }
     }
 
+    private var isStored: Bool { model.sstvTemplates.items.contains { $0.id == original.id } }
+
+    /// What is still needed to keep the series, if anything.
+    private var missing: String? {
+        if series.steps.isEmpty {
+            "Add an image to keep the series as a template."
+        } else if trimmedName.isEmpty {
+            "Give the series a name to keep it as a template."
+        } else {
+            nil
+        }
+    }
+
     private var nameSection: some View {
         Section {
             TextField("Name", text: $name, prompt: Text("Such as Evening"))
                 .accessibilityIdentifier("sstv-series-name")
-            Button("Save", systemImage: "square.and.arrow.down") { save() }
-                .disabled(trimmedName.isEmpty || series.steps.isEmpty || !hasChanges)
+            if isStored {
+                Button("Save Changes", systemImage: "square.and.arrow.down") { save() }
+                    .disabled(missing != nil || !hasChanges)
+            }
+            Button("Save as New Template", systemImage: "plus.square.on.square") { save(asNew: true) }
+                .disabled(missing != nil)
             if let problem = model.sstvTemplates.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
             }
         } header: {
             Text("Template").foregroundStyle(Color.strongSecondary)
+        } footer: {
+            Text(missing ?? "A template is kept to be sent later. Sending does not change it.")
+                .foregroundStyle(Color.strongSecondary)
         }
     }
 
     /// The sheet stays open if the series could not be kept, so that nothing is lost.
-    private func save() {
-        let template = SSTVTemplate(id: original.id, name: trimmedName, content: .series(series))
+    private func save(asNew isNew: Bool = false) {
+        let template = SSTVTemplate(
+            id: isNew ? UUID().uuidString : original.id,
+            name: trimmedName,
+            content: .series(series)
+        )
         Task {
             if await model.sstvTemplates.save(template) { dismiss() }
         }

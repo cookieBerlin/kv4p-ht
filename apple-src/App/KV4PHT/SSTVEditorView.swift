@@ -116,15 +116,16 @@ struct SSTVEditorView: View {
                         .foregroundStyle(Color.strongSecondary)
                 )
             }
-            PhotosPicker(selection: $photo, matching: .images) {
-                Label("Choose from Photos…", systemImage: "photo.on.rectangle")
-            }
             #if os(iOS)
+                photoPicker
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button("Take Photo…", systemImage: "camera") { isTakingPhoto = true }
                 }
             #else
-                Button("Choose File…", systemImage: "folder") { isChoosingFile = true }
+                HStack {
+                    photoPicker
+                    Button("Choose File…", systemImage: "folder") { isChoosingFile = true }
+                }
             #endif
             if cannotRead {
                 Label("This file is not an image that can be read.", systemImage: "exclamationmark.triangle")
@@ -136,6 +137,12 @@ struct SSTVEditorView: View {
             if draft.source != nil {
                 Text("Drag a text, a frame or the image to move it.").foregroundStyle(Color.strongSecondary)
             }
+        }
+    }
+
+    private var photoPicker: some View {
+        PhotosPicker(selection: $photo, matching: .images) {
+            Label("Choose from Photos…", systemImage: "photo.on.rectangle")
         }
     }
 
@@ -163,6 +170,10 @@ struct SSTVEditorView: View {
                     .font(.title3)
                     .buttonStyle(.borderless)
                     .disabled(!draft.layout.canAddCaption)
+                    .help(
+                        draft.layout.canAddCaption
+                            ? "Add a text" : "An image holds up to \(SSTVLayout.captionLimit) texts."
+                    )
                     .accessibilityIdentifier("sstv-add-text")
             }
         } footer: {
@@ -257,8 +268,19 @@ struct SSTVEditorView: View {
         } header: {
             Text("Template").foregroundStyle(Color.strongSecondary)
         } footer: {
-            Text("A template is kept to be sent later. Sending does not change it.")
+            Text(missing ?? "A template is kept to be sent later. Sending does not change it.")
                 .foregroundStyle(Color.strongSecondary)
+        }
+    }
+
+    /// What is still needed to keep the image as a template, if anything.
+    private var missing: String? {
+        if draft.source == nil {
+            "Choose an image to keep it as a template."
+        } else if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            "Give the template a name to keep it."
+        } else {
+            nil
         }
     }
 

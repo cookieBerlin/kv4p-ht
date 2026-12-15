@@ -88,13 +88,17 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(template.waitForExistence(timeout: 5), "The sheet did not close")
     }
 
-    func testASeriesRunsAndCanBeStopped() {
+    func testASeriesCanBeReorderedRunsAndCanBeStopped() {
         app.showPage("SSTV")
         let series = app.buttons["Template Evening, Series, 2 images"]
         XCTAssertTrue(scrolledTo(series), "No series")
         series.tapOrClick()
         let send = app.buttons["Send Series"]
         XCTAssertTrue(send.waitForExistence(timeout: 5), "The series did not open")
+        let first = app.staticTexts["sstv-series-step-1"]
+        XCTAssertEqual(first.label, "CQ", "The series does not start with CQ")
+        app.buttons["Move Image 1 Down"].tapOrClick()
+        XCTAssertEqual(first.label, "Report", "The order did not change")
         send.tapOrClick()
         let stop = app.buttons["sstv-stop"]
         for _ in 0..<5 where !stop.waitForExistence(timeout: 2) { app.swipeDown() }

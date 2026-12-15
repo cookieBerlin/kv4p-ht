@@ -518,7 +518,7 @@ with the screen locked; tune to the frequency and wait.
 **Templates** prepare images at home, without a radio, so that at the site you only choose one and send it:
 
 - **New Template → Image…** opens the same sheet. Give it a **Name** and choose **Save as New Template**. An image you are about
-  to send can be kept that way too.
+  to send can be kept that way too. Without an image or a name, the sheet says what is missing.
 - The templates stand on the SSTV page as they would go out now. Tap one to open it: **Send** sends what you see and
   leaves the template as it was, so you can add a report for one station; **Save Changes** keeps your changes.
 - Hold a template, or right-click it on the Mac, to duplicate, move or delete it.
@@ -529,9 +529,11 @@ with the screen locked; tune to the frequency and wait.
 
 **Series** send several templates one after the other, such as a CQ card and two photos:
 
-- **New Template → Series…** makes one: **Add Image** takes templates in order, one also more than once. Choose the
-  **Pause** between two images, at least 30 s for the radio to cool down, and the number of **Rounds**, up to 20. The
-  sheet shows how long it takes.
+- **New Template → Series…** makes one: **+** beside *Images* adds templates in order, one also more than once; the
+  arrows behind an image, or dragging it, change the order, and **−** in front of it removes it. Choose the **Pause**
+  between two images, at least 30 s for the radio to cool down, and the number of **Rounds**, up to 20. The sheet shows
+  how long it takes. **Save as New Template** keeps a series under its name, and **Save Changes** keeps the changes of
+  one you opened.
 - **Send Series** starts it. The page shows which image it is at. After each pause, the next image waits until the
   squelch has been closed for a moment; with the squelch open at 0, it cannot tell and goes on. If the frequency is
   not free within 5 minutes, or the connection changes, the series ends and the page says so.
