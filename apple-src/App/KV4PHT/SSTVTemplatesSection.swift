@@ -1,12 +1,16 @@
 import KV4PPersistence
 import KV4PRadio
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The SSTV templates on their page (ADR-0083): a tap opens one to send or change it.
 struct SSTVTemplatesSection: View {
     let model: RadioViewModel
     let open: (SSTVTemplate) -> Void
     @State private var deleted: SSTVTemplate?
+    /// The photo being exported on the Mac, and why the last export failed.
+    @State private var exported: SSTVPhotoFile?
+    @State private var exportProblem: String?
 
     private var library: SSTVTemplateLibrary { model.sstvTemplates }
 
@@ -34,9 +38,20 @@ struct SSTVTemplatesSection: View {
                     }
                 }
             }
-            if let problem = library.problem {
+            if let problem = library.problem ?? exportProblem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
             }
+        }
+        .fileExporter(
+            isPresented: isExporting,
+            item: exported,
+            contentTypes: [.jpeg],
+            defaultFilename: exported?.name
+        ) { result in
+            if case .failure(let error) = result {
+                exportProblem = "The photo could not be exported: \(error.localizedDescription)"
+            }
+            exported = nil
         }
         .alert("Delete “\(deleted?.name ?? "")”?", isPresented: isDeleting, presenting: deleted) { template in
             Button("Cancel", role: .cancel) {}
@@ -54,8 +69,31 @@ struct SSTVTemplatesSection: View {
         }
     }
 
+    private var isExporting: Binding<Bool> {
+        Binding {
+            exported != nil
+        } set: {
+            if !$0 { exported = nil }
+        }
+    }
+
     @ViewBuilder private func menu(for template: SSTVTemplate) -> some View {
         Button("Duplicate", systemImage: "plus.square.on.square") { Task { await library.duplicate(template) } }
+        // The photo as the template keeps it, without the texts: for one whose file is lost.
+        if let photo = SSTVPhotoFile(template) {
+            #if os(macOS)
+                Button("Export Photo…", systemImage: "square.and.arrow.up") {
+                    exportProblem = nil
+                    exported = photo
+                }
+            #else
+                ShareLink(
+                    "Share Photo…",
+                    item: photo,
+                    preview: SharePreview(photo.name, image: Image(systemName: "photo"))
+                )
+            #endif
+        }
         if let index = library.items.firstIndex(of: template) {
             if index > 0 {
                 Button("Move Forward", systemImage: "arrow.left") {
@@ -69,6 +107,24 @@ struct SSTVTemplatesSection: View {
             }
         }
         Button("Delete…", systemImage: "trash", role: .destructive) { deleted = template }
+    }
+}
+
+/// The photo of an image template as the app keeps it (ADR-0083): a JPEG, at most `SSTVPicture.largestSide` pixels
+/// on its longest side.
+struct SSTVPhotoFile: Transferable {
+    let data: Data
+    let name: String
+
+    init?(_ template: SSTVTemplate) {
+        guard let picture = template.picture else { return nil }
+        data = picture.image
+        name = "\(template.name).jpg"
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .jpeg) { $0.data }
+            .suggestedFileName { $0.name }
     }
 }
 

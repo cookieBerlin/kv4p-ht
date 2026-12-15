@@ -88,6 +88,20 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(template.waitForExistence(timeout: 5), "The sheet did not close")
     }
 
+    func testTheMenuOfATemplateGivesItsPhotoBack() {
+        app.showPage("SSTV")
+        let template = app.buttons["Template CQ, Robot 36 Color"]
+        XCTAssertTrue(scrolledTo(template), "No template")
+        #if os(macOS)
+            template.rightClick()
+            let export = app.menuItems["Export Photo…"]
+        #else
+            template.press(forDuration: 1)
+            let export = app.buttons["Share Photo…"]
+        #endif
+        XCTAssertTrue(export.waitForExistence(timeout: 5), "No way to get the photo back")
+    }
+
     func testASeriesCanBeReorderedRunsAndCanBeStopped() {
         app.showPage("SSTV")
         let series = app.buttons["Template Evening, Series, 2 images"]

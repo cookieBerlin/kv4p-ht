@@ -23,7 +23,7 @@ INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = Pocket Ham sends your positi
 INFOPLIST_KEY_NSLocationUsageDescription = Pocket Ham sends your position in APRS beacons when you turn them on, also with the screen locked if you choose so, shows how far away other stations are, and writes your locator into SSTV images if you want that.
 INFOPLIST_KEY_NSMicrophoneUsageDescription = Pocket Ham transmits your voice while you press the PTT button, and receives SSTV images from sound when you start that.
 INFOPLIST_KEY_NSCameraUsageDescription = Pocket Ham takes a photo to send as an SSTV image when you choose to.
-INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = Pocket Ham saves a received SSTV image to your photos when you choose to.
+INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = Pocket Ham saves an SSTV image or the photo of a template to your photos when you choose to.
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 // Buttons and links in a darker blue than the system's, which is too faint on a light background (ADR-0062).
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = StrongAccent

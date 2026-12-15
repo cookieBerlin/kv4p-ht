@@ -451,7 +451,9 @@ Needs a Mac and an iPhone or iPad on the same Apple ID with *iCloud sync* on. On
 a text and the locator, and save it: it arrives on the iPhone with its image, and the memories are still all there. Drag
 its text on the iPhone, pinch the photo, save: the Mac shows the change. Open it without a network, change the text and
 **Send** into a dummy load: the template stays as it was. Move and delete templates: the other device follows. Update
-from the last version with memories stored: all of them are still there.
+from the last version with memories stored: all of them are still there. Right-click a template on the Mac and choose
+**Export Photo…**: the saved file opens as the photo, without the texts. On the iPhone, hold it, **Share Photo…** and
+**Save Image**: it is in Photos, after the question for adding photos.
 
 ### HW-49
 

@@ -17,7 +17,7 @@ own, with its version, build and date.
   A received image can be sent back from the gallery. The page shows how long it still takes, and **Stop Sending** ends
   it.
 - **SSTV templates**: prepare images at home and only choose one at the site. With *iCloud sync* on, they reach your
-  other devices.
+  other devices. The photo of a template can be exported again, for one whose file is lost.
 - **SSTV series** send several templates one after the other, with a pause, in up to 20 rounds, and wait until the
   frequency is free.
 - **SSTV replies**: **Send Back…** can show the received image in a frame of one of your templates.

@@ -87,3 +87,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
 | [0082](0082-sstv-without-a-radio.md) | SSTV without a radio, by microphone and loudspeaker | Proposed |
 | [0083](0083-sstv-templates.md) | SSTV templates and series | Proposed |
+| [0084](0084-export-template-photo.md) | Export the photo of an SSTV template | Proposed |
