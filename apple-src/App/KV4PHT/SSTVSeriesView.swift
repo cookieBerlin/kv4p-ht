@@ -28,37 +28,36 @@ struct SSTVSeriesView: View {
         let route = model.sstvRoute
         NavigationStack {
             Form {
+                nameSection
                 imageSection
                 timingSection(route: route)
-                nameSection
             }
             .formStyle(.grouped)
             .navigationTitle("SSTV Series")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        if hasChanges { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .confirmationDialog("Discard the changes?", isPresented: $isConfirmingDiscard) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                    }
+            .sstvSheetButtons(
+                saving: SSTVSaving(isStored: isStored, hasChanges: hasChanges, missing: missing) { save(asNew: $0) }
+            ) {
+                Button("Cancel") {
+                    if hasChanges { isConfirmingDiscard = true } else { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(route == .speaker ? "Play Series" : "Send Series") {
-                        let (series, name) = (series, trimmedName.isEmpty ? "SSTV" : trimmedName)
-                        Task { await model.sendSSTV(series, named: name, over: route) }
-                        dismiss()
-                    }
-                    .disabled(!model.canSendSSTV || model.sstvImages(of: series).isEmpty)
+                .confirmationDialog("Discard the changes?", isPresented: $isConfirmingDiscard) {
+                    Button("Discard Changes", role: .destructive) { dismiss() }
                 }
+            } send: {
+                Button(route == .speaker ? "Play Series" : "Send Series") {
+                    let (series, name) = (series, trimmedName.isEmpty ? "SSTV" : trimmedName)
+                    Task { await model.sendSSTV(series, named: name, over: route) }
+                    dismiss()
+                }
+                .disabled(!model.canSendSSTV || model.sstvImages(of: series).isEmpty)
             }
         }
         .interactiveDismissDisabled(hasChanges)
         #if os(macOS)
-            .frame(minWidth: 460, minHeight: 520)
+            .frame(minWidth: 540, minHeight: 520)
         #endif
     }
 
@@ -161,16 +160,11 @@ struct SSTVSeriesView: View {
         }
     }
 
+    /// The buttons to keep it are at the bottom (`SSTVSaveToolbar`).
     private var nameSection: some View {
         Section {
             TextField("Name", text: $name, prompt: Text("Such as Evening"))
                 .accessibilityIdentifier("sstv-series-name")
-            if isStored {
-                Button("Save Changes", systemImage: "square.and.arrow.down") { save() }
-                    .disabled(missing != nil || !hasChanges)
-            }
-            Button("Save as New Template", systemImage: "plus.square.on.square") { save(asNew: true) }
-                .disabled(missing != nil)
             if let problem = model.sstvTemplates.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
             }

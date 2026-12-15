@@ -31,40 +31,47 @@ struct SSTVEditorView: View {
     }
 
     private var hasChanges: Bool { !isForOnce && draft != original }
+    private var keepsTemplates: Bool { model.sstvTemplates.isAvailable }
+
+    private var saving: SSTVSaving? {
+        guard keepsTemplates else { return nil }
+        return SSTVSaving(isStored: draft.templateId != nil, hasChanges: draft != original, missing: missing) {
+            save(asNew: $0)
+        }
+    }
 
     var body: some View {
         // The button sends where it says, or not at all if the connection changes as it is pressed.
         let route = model.sstvRoute
         NavigationStack {
             Form {
+                // A template starts with its name; an image for once with the photo, its name only to keep it.
+                if keepsTemplates, !isForOnce { nameSection }
                 photoSection
                 textSection(route: route)
                 receivedSection
                 modeSection(route: route)
-                if model.sstvTemplates.isAvailable { templateSection }
+                if keepsTemplates, isForOnce { nameSection }
             }
             .formStyle(.grouped)
             .navigationTitle(isForOnce ? "Send SSTV Image" : "SSTV Template")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        if hasChanges { isConfirmingDiscard = true } else { close() }
-                    }
-                    .confirmationDialog("Discard the changes?", isPresented: $isConfirmingDiscard) {
-                        Button("Discard Changes", role: .destructive) { close() }
-                    }
+            .sstvSheetButtons(saving: saving) {
+                Button("Cancel") {
+                    if hasChanges { isConfirmingDiscard = true } else { close() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(route == .speaker ? "Play" : "Send") {
-                        let draft = draft
-                        Task { await model.sendSSTV(draft, over: route) }
-                        close()
-                    }
-                    .disabled(!model.canSendSSTV || draft.source == nil)
+                .confirmationDialog("Discard the changes?", isPresented: $isConfirmingDiscard) {
+                    Button("Discard Changes", role: .destructive) { close() }
                 }
+            } send: {
+                Button(route == .speaker ? "Play" : "Send") {
+                    let draft = draft
+                    Task { await model.sendSSTV(draft, over: route) }
+                    close()
+                }
+                .disabled(!model.canSendSSTV || draft.source == nil)
             }
         }
         .interactiveDismissDisabled(hasChanges)
@@ -290,16 +297,11 @@ struct SSTVEditorView: View {
         }
     }
 
-    private var templateSection: some View {
+    /// The buttons to keep it are at the bottom (`SSTVSaveToolbar`).
+    private var nameSection: some View {
         Section {
             TextField("Name", text: $draft.name, prompt: Text("Such as CQ or Report"))
                 .accessibilityIdentifier("sstv-template-name")
-            if draft.templateId != nil {
-                Button("Save Changes", systemImage: "square.and.arrow.down") { save() }
-                    .disabled(draft.template == nil || draft == original)
-            }
-            Button("Save as New Template", systemImage: "plus.square.on.square") { save(asNew: true) }
-                .disabled(draft.template == nil)
             if let problem = model.sstvTemplates.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
             }

@@ -517,8 +517,10 @@ with the screen locked; tune to the frequency and wait.
 
 **Templates** prepare images at home, without a radio, so that at the site you only choose one and send it:
 
-- **New Template → Image…** opens the same sheet. Give it a **Name** and choose **Save as New Template**. An image you are about
-  to send can be kept that way too. Without an image or a name, the sheet says what is missing.
+- **New Template → Image…** opens the same sheet, with the **Name** at the top. Give it a name and choose **Save as New
+  Template**: on the Mac in the row of buttons at the bottom, on iPhone and iPad in the bar at the bottom. An image you
+  are about to send can be kept that way too; its name is further down. Without an image or a name, the sheet says what
+  is missing. Saving sends nothing.
 - The templates stand on the SSTV page as they would go out now; a series shows the images in it. Tap one to open it:
   **Send** sends what you see and leaves the template as it was, so you can add a report for one station; **Save
   Changes** keeps your changes.
