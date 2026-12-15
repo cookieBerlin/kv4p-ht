@@ -35,6 +35,17 @@ struct MemorySyncTests {
         return try ModelContext(container).fetch(FetchDescriptor<StoredMemory>()).map(\.globalId)
     }
 
+    @Test("a store in memory, as for the demo and the UI tests, stays out of iCloud")
+    func inMemoryStaysLocal() throws {
+        let memories = try SwiftDataMemoryRepository.inMemory()
+        let history = try SwiftDataAPRSHistory.inMemory()
+        let configurations = memories.modelContainer.configurations.union(history.modelContainer.configurations)
+        #expect(!configurations.isEmpty)
+        // CloudKitDatabase is not Equatable; its description tells the cases apart.
+        let none = String(reflecting: ModelConfiguration.CloudKitDatabase.none)
+        #expect(configurations.allSatisfy { String(reflecting: $0.cloudKitDatabase) == none })
+    }
+
     @Test("the model is one CloudKit can hold: nothing unique, every field with a default or optional")
     func schema() throws {
         let entities = Schema([StoredMemory.self, StoredSSTVTemplate.self]).entities

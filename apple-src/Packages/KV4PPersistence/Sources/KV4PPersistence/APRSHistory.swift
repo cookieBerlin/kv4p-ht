@@ -138,7 +138,7 @@ public actor SwiftDataAPRSHistory: APRSHistoryStoring {
 
     /// Keeps the entries only while the history exists (tests).
     public static func inMemory() throws -> SwiftDataAPRSHistory {
-        try SwiftDataAPRSHistory(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        try SwiftDataAPRSHistory(configuration: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
     }
 
     private init(configuration: ModelConfiguration) throws {
