@@ -484,6 +484,8 @@ struct APRSSettings: View {
 /// The simulated radio: its properties take effect at the next connection; the rest acts on the running one.
 struct SimulatorSettings: View {
     @Bindable var model: RadioViewModel
+    /// The mode of the next simulated SSTV image.
+    @State private var sstvMode = SSTVEncoder.Mode.robot36
 
     var body: some View {
         Form {
@@ -533,14 +535,12 @@ struct SimulatorSettings: View {
                 ForEach(SimulatedPacket.allCases, id: \.self) { packet in
                     Button("Receive APRS \(packet.label.lowercased())") { model.simulatePacket(packet) }
                 }
-                Menu("Receive SSTV image") {
-                    ForEach(SSTVEncoder.Mode.allCases, id: \.self) { mode in
-                        Button(mode.label) {
-                            model.simulateSSTV(mode)
-                        }
-                    }
+                // A picker and a button: a menu in a form on the Mac shows a pop-up without a name.
+                Picker("SSTV mode", selection: $sstvMode) {
+                    ForEach(SSTVEncoder.Mode.allCases, id: \.self) { Text($0.label) }
                 }
-                .explained(ControlHelp.simulatedSSTV)
+                Button("Receive SSTV image") { model.simulateSSTV(sstvMode) }
+                    .explained(ControlHelp.simulatedSSTV)
                 Button("Stop SSTV image") { model.stopSimulatedSSTV() }
                     .explained(ControlHelp.stopSimulatedSSTV)
             } header: {
@@ -553,8 +553,6 @@ struct SimulatorSettings: View {
             .disabled(!model.canSimulateSignal)
         }
     }
-
-    /// How long each mode lasts, worked out once: it takes every tone of the mode.
 }
 
 /// The received SSTV images (ADR-0063).

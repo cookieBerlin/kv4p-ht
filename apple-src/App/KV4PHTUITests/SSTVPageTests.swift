@@ -72,19 +72,21 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertEqual(canvas.value as? String, "N0CALL and CQ SSTV")
         XCTAssertTrue(app.buttons["Send"].isEnabled, "The template cannot be sent")
         let text = app.textFields.matching(identifier: "sstv-text").firstMatch
-        for _ in 0..<5 where !text.isHittable { app.swipeUp() }
+        for _ in 0..<5 where !(text.exists && text.isHittable) { scrollSheet(down: true) }
         text.tapOrClick()
         text.typeText("X")
         let texts = app.textFields.matching(identifier: "sstv-text")
         let add = app.buttons["sstv-add-text"]
-        for _ in 0..<3 where !add.isHittable { app.swipeDown() }
+        for _ in 0..<3 where !add.isHittable { scrollSheet(down: false) }
         add.tapOrClick()
         // The new text stands below the others, perhaps out of sight.
         let added = texts.element(boundBy: 2)
-        for _ in 0..<3 where !added.waitForExistence(timeout: 2) { app.swipeUp() }
+        for _ in 0..<3 where !added.waitForExistence(timeout: 2) { scrollSheet(down: true) }
         XCTAssertTrue(added.exists, "No text was added")
         let delete = app.buttons.matching(identifier: "sstv-delete-text").firstMatch
-        for _ in 0..<3 where !texts.firstMatch.waitForExistence(timeout: 1) || !delete.isHittable { app.swipeDown() }
+        for _ in 0..<3 where !texts.firstMatch.waitForExistence(timeout: 1) || !delete.isHittable {
+            scrollSheet(down: false)
+        }
         XCTAssertEqual(texts.firstMatch.value as? String, "{call}X", "Not the first text")
         delete.tapOrClick()
         XCTAssertTrue(texts.element(boundBy: 2).waitForNonExistence(timeout: 5), "The text was not deleted")
@@ -149,6 +151,18 @@ final class SSTVPageTests: XCTestCase {
         app.goBack()
         app.goBack()
         XCTAssertTrue(sstvPage.waitForNonExistence(timeout: 5), "The SSTV page is still there")
+    }
+
+    /// Scrolls the sheet of an image by a drag beside the image: on a small screen, a swipe in the middle would land on
+    /// the image and move the photo.
+    private func scrollSheet(down: Bool) {
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        if down {
+            low.press(forDuration: 0.1, thenDragTo: high)
+        } else {
+            high.press(forDuration: 0.1, thenDragTo: low)
+        }
     }
 
     /// A received image in the gallery, by its mode.

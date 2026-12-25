@@ -131,6 +131,10 @@ final class AccessibilityAuditTests: XCTestCase {
         app.showPage("SSTV")
         try audit("\(size) SSTV")
         let image = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'SSTV image, '")).firstMatch
+        // The images received stand below the buttons and the templates.
+        #if os(iOS)
+            for _ in 0..<4 where !(image.exists && image.isHittable) { app.swipeUp() }
+        #endif
         if image.waitForExistence(timeout: 5) {
             image.tapOrClick()
             try audit("\(size) SSTV image")

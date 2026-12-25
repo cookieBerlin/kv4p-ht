@@ -26,7 +26,7 @@ struct SSTVTemplatesSection: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 SSTVTemplateThumbnail(model: model, template: template)
                                     .aspectRatio(5 / 4, contentMode: .fit)
-                                Text(template.name).font(.subheadline).lineLimit(1)
+                                Text(template.name).font(.subheadline)
                                 Text(template.detail).font(.caption).foregroundStyle(Color.strongSecondary)
                             }
                             .contentShape(.rect)

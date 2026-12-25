@@ -78,14 +78,12 @@ struct SSTVPage: View {
     @ViewBuilder private var actions: some View {
         if model.sstvOutgoing == nil {
             Button("Send an Image…", systemImage: "paperplane") { sendForOnce() }
-                .fixedSize()
                 .accessibilityIdentifier("sstv-send")
         }
         if model.canListenForSSTV, !model.sstvAcoustics.isListening {
             Button("Listen with Microphone", systemImage: "mic") {
                 Task { await model.startListeningForSSTV() }
             }
-            .fixedSize()
             .disabled(model.isDenied(.microphone))
             .accessibilityIdentifier("sstv-listen")
         }
@@ -98,7 +96,6 @@ struct SSTVPage: View {
                     editedSeries = SSTVTemplate(name: "", content: .series(.init()))
                 }
             }
-            .fixedSize()
             .accessibilityIdentifier("sstv-new-template")
         }
     }
