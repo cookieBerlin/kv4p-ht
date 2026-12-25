@@ -43,8 +43,13 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(share.exists, "No way to share the image")
         let deletes = app.buttons.matching(NSPredicate(format: "label == 'Delete'"))
         deletes.firstMatch.tapOrClick()
-        // The question is an alert on a phone, and a sheet on the sheet on the Mac: its button is the second one.
-        let confirm = deletes.element(boundBy: 1)
+        #if os(macOS)
+            // The question is a sheet on the sheet: its button is the second one.
+            let confirm = deletes.element(boundBy: 1)
+        #else
+            // An alert; its button, as it may still come in when found among the others.
+            let confirm = app.alerts.buttons["Delete"]
+        #endif
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "No question before deleting")
         confirm.tapOrClick()
         XCTAssertTrue(martin.waitForNonExistence(timeout: 5), "The image is still there")
@@ -90,6 +95,7 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertEqual(texts.firstMatch.value as? String, "{call}X", "Not the first text")
         delete.tapOrClick()
         XCTAssertTrue(texts.element(boundBy: 2).waitForNonExistence(timeout: 5), "The text was not deleted")
+        for _ in 0..<3 where !(canvas.exists && canvas.isHittable) { scrollSheet(down: false) }
         XCTAssertEqual(canvas.value as? String, "CQ SSTV", "The wrong text was deleted")
         app.buttons["Cancel"].tapOrClick()
         let discard = app.buttons["Discard Changes"]

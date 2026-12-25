@@ -13,12 +13,19 @@ struct SSTVTemplatesSection: View {
     @State private var exportProblem: String?
 
     private var library: SSTVTemplateLibrary { model.sstvTemplates }
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// As many as fit, one at the accessibility text sizes, whose names need the room.
+    private var columns: [GridItem] {
+        textSize.isAccessibilitySize
+            ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !library.items.isEmpty {
                 Text("Templates").font(.headline).accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(library.items) { template in
                         Button {
                             open(template)

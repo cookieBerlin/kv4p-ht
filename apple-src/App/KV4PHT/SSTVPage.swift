@@ -29,11 +29,8 @@ struct SSTVPage: View {
                 SSTVSeriesStatus(model: model)
                 if let outgoing = model.sstvOutgoing { goingOut(outgoing) }
                 listening
-                // Side by side where they fit, such as on the Mac; one below the other otherwise.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { actions }
-                    VStack(alignment: .leading, spacing: 16) { actions }
-                }
+                // Side by side, one below the other at the accessibility text sizes.
+                AdaptiveStack(spacing: 12) { actions }
                 if let progress = sstv.progress { underWay(progress) }
                 if model.sstvTemplates.isAvailable {
                     SSTVTemplatesSection(model: model) { template in
@@ -245,6 +242,15 @@ private struct SSTVImageDetail: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isConfirmingDelete = false
 
+    /// At the top on the Mac. At the bottom on iPhone and iPad, where the title needs the room at the top.
+    #if os(macOS)
+        private static let actionPlacement = ToolbarItemPlacement.primaryAction
+        private static let deletePlacement = ToolbarItemPlacement.destructiveAction
+    #else
+        private static let actionPlacement = ToolbarItemPlacement.bottomBar
+        private static let deletePlacement = ToolbarItemPlacement.bottomBar
+    #endif
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -268,12 +274,17 @@ private struct SSTVImageDetail: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    #if os(macOS)
+                        Button("Done") { dismiss() }
+                    #else
+                        // The system's ✕, which keeps its size as the bar does.
+                        Button(role: .close) { dismiss() }
+                    #endif
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: Self.actionPlacement) {
                     ShareLink(item: item.url)
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: Self.actionPlacement) {
                     if replies.isEmpty {
                         Button("Send Back…", systemImage: "arrowshape.turn.up.left") { sendBack(nil) }
                     } else {
@@ -287,7 +298,7 @@ private struct SSTVImageDetail: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .destructiveAction) {
+                ToolbarItem(placement: Self.deletePlacement) {
                     Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
                 }
             }

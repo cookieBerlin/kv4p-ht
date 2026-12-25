@@ -139,7 +139,8 @@ final class AccessibilityAuditTests: XCTestCase {
             image.tapOrClick()
             try audit("\(size) SSTV image")
             // The sheet's own; another, without a place on the screen, can come first and stalls the click.
-            let done = app.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex
+            // Done on the Mac, the system's ✕ on iPhone and iPad.
+            let done = app.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close'}")).allElementsBoundByIndex
                 .first(where: \.isHittable)
             if let done {
                 done.tapOrClick()
