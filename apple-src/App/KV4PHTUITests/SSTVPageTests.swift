@@ -165,7 +165,10 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertEqual(text(of: first), "Report", "The order did not change")
         send.tapOrClick()
         let stop = app.buttons["sstv-stop"]
-        for _ in 0..<5 where !stop.waitForExistence(timeout: 2) { scrollPage(down: false) }
+        // Stop stands at the head of the page, the series at its foot: a tap that scrolls by itself may miss on a slow
+        // runner.
+        _ = stop.waitForExistence(timeout: 5)
+        for _ in 0..<5 where !inSight(stop) { scrollPage(down: false) }
         XCTAssertTrue(stop.exists, "The series does not run")
         XCTAssertTrue(app.staticTexts["Series Evening: image 1 of 4"].exists, "The page does not say where it is")
         stop.tapOrClick()
