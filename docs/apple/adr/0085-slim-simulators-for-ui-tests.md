@@ -41,7 +41,7 @@ has macOS 27.0.1 and is not affected, so it gains less memory there.
 
 ## Decision
 
-Option 3, first on this Mac and in one CI job; this ADR is accepted once CI confirms the gain.
+Option 3, on this Mac and in every CI job of a simulator; this ADR is accepted once CI confirms the gain.
 
 - **`make sim-slim`** turns off the services of the simulators of `A11Y_DEVICES`, the same as `make a11y` uses, from
   their next boot on; `SIM_SLIM=off` turns them on again. The device `Mac` is skipped. A booted simulator is refused,
@@ -50,6 +50,7 @@ Option 3, first on this Mac and in one CI job; this ADR is accepted once CI conf
 - **The release** is pinned by its version and SHA-256 in `scripts/sim-slim.sh` and kept under `.build/simslim`; a
   download that does not match is deleted and fails the target. A new release is read first, then pinned.
 - **The full profile:** the UI tests run in the demo mode and need none of the services.
+- **CI** runs `make sim-slim` before `make a11y` in each UI test job of a simulator, not in those of the Mac.
 - **`make a11y` stays unchanged:** it runs on slim and on stock simulators alike. The simulator lookup by name is shared
   by both scripts (`scripts/simulators.sh`).
 
