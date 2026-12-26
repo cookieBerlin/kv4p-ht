@@ -33,8 +33,12 @@ struct SSTVTemplatesSection: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 SSTVTemplateThumbnail(model: model, template: template)
                                     .aspectRatio(5 / 4, contentMode: .fit)
-                                Text(template.name).font(.subheadline)
-                                Text(template.detail).font(.caption).foregroundStyle(Color.strongSecondary)
+                                // The label below says both; without this, they stay elements of their own as well.
+                                Group {
+                                    Text(template.name).font(.subheadline)
+                                    Text(template.detail).font(.caption).foregroundStyle(Color.strongSecondary)
+                                }
+                                .accessibilityHidden(true)
                             }
                             .contentShape(.rect)
                             .accessibilityElement(children: .ignore)
