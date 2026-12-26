@@ -100,6 +100,7 @@ struct MessageVectorTests {
     struct HelloJSON: Decodable, Sendable {
         let version: VersionJSON
         let deviceState: DeviceStateJSON
+        let name: String
     }
 
     struct WindowJSON: Decodable, Sendable {
@@ -168,6 +169,7 @@ struct MessageVectorTests {
             let expected = try #require(value.hello)
             expected.version.check(hello.version)
             expected.deviceState.check(hello.deviceState)
+            #expect(hello.name == expected.name)
         }
     }
 
@@ -189,7 +191,8 @@ struct MessageVectorTests {
         try checkReencoding(vector, decode: FirmwareVersion.init(decoding:)) { $0.encoded() }
     }
 
-    @Test("Hello re-encodes to the decoded bytes", arguments: vectors("Hello"))
+    /// A name that is not valid UTF-8 decodes with replacement characters, as in Android, and cannot re-encode.
+    @Test("Hello re-encodes to the decoded bytes", arguments: vectors("Hello").filter { !$0.name.contains("invalid") })
     func reencodeHello(vector: Vector) throws {
         try checkReencoding(vector, decode: Hello.init(decoding:)) { $0.encoded() }
     }
@@ -220,7 +223,8 @@ struct MessageVectorTests {
                 mode: state.mode,
                 lastError: state.lastError,
                 latestRssi: state.latestRssi
-            )
+            ),
+            name: hello.name
         )
         #expect(rebuilt == hello)
         #expect(WindowUpdate(size: version.windowSize).size == version.windowSize)

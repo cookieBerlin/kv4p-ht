@@ -96,7 +96,7 @@ final class FlasherVectors {
             R.raw.bootloader, bootloader,
             R.raw.partitions, partitions,
             R.raw.boot_app0, bootApp0,
-            R.raw.firmware_v17, app)));
+            R.raw.firmware_v19, app)));
         FakeEsp32 esp32 = new FakeEsp32(device);
         FirmwareUtils.flashFirmware(context, esp32, new FirmwareUtils.FirmwareCallback() {
             @Override

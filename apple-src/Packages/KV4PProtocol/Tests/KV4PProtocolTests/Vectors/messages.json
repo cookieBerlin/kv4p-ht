@@ -327,8 +327,8 @@
       "name": "Hello",
       "input": {
         "type": "Hello",
-        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000",
-        "len": 43
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f851243000400660200000f6b7634702d7668662d303030303030",
+        "len": 59
       },
       "expected": {
         "value": {
@@ -358,7 +358,8 @@
             "lastError": 0,
             "latestRssi": 0,
             "hasRadioConfig": false
-          }
+          },
+          "name": "kv4p-vhf-000000"
         }
       }
     },
@@ -366,7 +367,7 @@
       "name": "Hello wrong length",
       "input": {
         "type": "Hello",
-        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f851243000400660200000f6b7634702d7668662d303030303030",
         "len": 42
       },
       "expected": {
@@ -374,11 +375,226 @@
       }
     },
     {
+      "name": "Hello without a name, as before firmware 19",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000",
+        "len": 43
+      },
+      "expected": {
+        "value": null
+      }
+    },
+    {
+      "name": "Hello with an empty name",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f8512430004006602000000",
+        "len": 44
+      },
+      "expected": {
+        "value": null
+      }
+    },
+    {
+      "name": "Hello name of one byte",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000016b",
+        "len": 45
+      },
+      "expected": {
+        "value": {
+          "version": {
+            "ver": 17,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "windowSize": 4096,
+            "moduleType": "RF_SA818_VHF",
+            "minRadioFreq": 134.0,
+            "maxRadioFreq": 174.0,
+            "hasHl": true,
+            "hasPhysPtt": true,
+            "hasFreeDv2400b": true
+          },
+          "deviceState": {
+            "appliedSequence": 0,
+            "memoryId": 0,
+            "flags": 0,
+            "bw": 1,
+            "freqTx": 146.52,
+            "freqRx": 146.52,
+            "ctcssTx": 0,
+            "squelch": 4,
+            "ctcssRx": 0,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "mode": "DEVICE_MODE_STOPPED",
+            "lastError": 0,
+            "latestRssi": 0,
+            "hasRadioConfig": false
+          },
+          "name": "k"
+        }
+      }
+    },
+    {
+      "name": "Hello name at maximum length",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000186b7634702d7668662d3030303030302d6162636465666768",
+        "len": 68
+      },
+      "expected": {
+        "value": {
+          "version": {
+            "ver": 17,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "windowSize": 4096,
+            "moduleType": "RF_SA818_VHF",
+            "minRadioFreq": 134.0,
+            "maxRadioFreq": 174.0,
+            "hasHl": true,
+            "hasPhysPtt": true,
+            "hasFreeDv2400b": true
+          },
+          "deviceState": {
+            "appliedSequence": 0,
+            "memoryId": 0,
+            "flags": 0,
+            "bw": 1,
+            "freqTx": 146.52,
+            "freqRx": 146.52,
+            "ctcssTx": 0,
+            "squelch": 4,
+            "ctcssRx": 0,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "mode": "DEVICE_MODE_STOPPED",
+            "lastError": 0,
+            "latestRssi": 0,
+            "hasRadioConfig": false
+          },
+          "name": "kv4p-vhf-000000-abcdefgh"
+        }
+      }
+    },
+    {
+      "name": "Hello name over maximum length",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000196b7634702d7668662d3030303030302d616263646566676869",
+        "len": 69
+      },
+      "expected": {
+        "value": null
+      }
+    },
+    {
+      "name": "Hello name shorter than its length byte",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000056b763470",
+        "len": 48
+      },
+      "expected": {
+        "value": null
+      }
+    },
+    {
+      "name": "Hello byte after the name",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f851243000400660200000f6b7634702d7668662d30303030303041",
+        "len": 60
+      },
+      "expected": {
+        "value": null
+      }
+    },
+    {
+      "name": "Hello name in UTF-8",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f851243000400660200000a6b7634702dc3bce282ac",
+        "len": 54
+      },
+      "expected": {
+        "value": {
+          "version": {
+            "ver": 17,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "windowSize": 4096,
+            "moduleType": "RF_SA818_VHF",
+            "minRadioFreq": 134.0,
+            "maxRadioFreq": 174.0,
+            "hasHl": true,
+            "hasPhysPtt": true,
+            "hasFreeDv2400b": true
+          },
+          "deviceState": {
+            "appliedSequence": 0,
+            "memoryId": 0,
+            "flags": 0,
+            "bw": 1,
+            "freqTx": 146.52,
+            "freqRx": 146.52,
+            "ctcssTx": 0,
+            "squelch": 4,
+            "ctcssRx": 0,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "mode": "DEVICE_MODE_STOPPED",
+            "lastError": 0,
+            "latestRssi": 0,
+            "hasRadioConfig": false
+          },
+          "name": "kv4p-\u00fc\u20ac"
+        }
+      }
+    },
+    {
+      "name": "Hello name with invalid UTF-8",
+      "input": {
+        "type": "Hello",
+        "bytes": "11006600100000000000064300002e430b00000000000000000000011f8512431f85124300040066020000036bff34",
+        "len": 47
+      },
+      "expected": {
+        "value": {
+          "version": {
+            "ver": 17,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "windowSize": 4096,
+            "moduleType": "RF_SA818_VHF",
+            "minRadioFreq": 134.0,
+            "maxRadioFreq": 174.0,
+            "hasHl": true,
+            "hasPhysPtt": true,
+            "hasFreeDv2400b": true
+          },
+          "deviceState": {
+            "appliedSequence": 0,
+            "memoryId": 0,
+            "flags": 0,
+            "bw": 1,
+            "freqTx": 146.52,
+            "freqRx": 146.52,
+            "ctcssTx": 0,
+            "squelch": 4,
+            "ctcssRx": 0,
+            "radioModuleStatus": "RADIO_STATUS_FOUND",
+            "mode": "DEVICE_MODE_STOPPED",
+            "lastError": 0,
+            "latestRssi": 0,
+            "hasRadioConfig": false
+          },
+          "name": "k\ufffd4"
+        }
+      }
+    },
+    {
       "name": "Hello unknown module type",
       "input": {
         "type": "Hello",
-        "bytes": "11006600100000090000064300002e430b00000000000000000000011f8512431f85124300040066020000",
-        "len": 43
+        "bytes": "11006600100000090000064300002e430b00000000000000000000011f8512431f851243000400660200000f6b7634702d7668662d303030303030",
+        "len": 59
       },
       "expected": {
         "error": "invalidArgument"

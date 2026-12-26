@@ -9,6 +9,7 @@ import com.vagell.kv4pht.radio.Protocol.WindowUpdate;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -259,9 +260,20 @@ final class ProtocolVectors {
 
         v.add(decode("Hello", "Hello", helloBytes()));
         v.add(decode("Hello wrong length", "Hello", 42, helloBytes()));
+        v.add(decode("Hello without a name, as before firmware 19", "Hello", helloFixedBytes()));
+        v.add(decode("Hello with an empty name", "Hello", concat(helloFixedBytes(), bytes(0))));
+        v.add(decode("Hello name of one byte", "Hello", helloBytes("k")));
+        v.add(decode("Hello name at maximum length", "Hello", helloBytes("kv4p-vhf-000000-abcdefgh")));
+        v.add(decode("Hello name over maximum length", "Hello", helloBytes("kv4p-vhf-000000-abcdefghi")));
+        v.add(decode("Hello name shorter than its length byte", "Hello",
+                concat(helloFixedBytes(), bytes(5), "kv4p".getBytes(StandardCharsets.UTF_8))));
+        v.add(decode("Hello byte after the name", "Hello", concat(helloBytes(), bytes(0x41))));
+        v.add(decode("Hello name in UTF-8", "Hello", helloBytes("kv4p-\u00fc\u20ac")));
+        v.add(decode("Hello name with invalid UTF-8", "Hello",
+                concat(helloFixedBytes(), bytes(3, 0x6B, 0xFF, 0x34))));
         v.add(decode("Hello unknown module type", "Hello",
                 concat(versionBytes(17, 'f', 4096, 9, 134.0f, 174.0f, 0x0B),
-                        deviceStateBytes(0, 0, 0, 'f', 2, 0, 0))));
+                        deviceStateBytes(0, 0, 0, 'f', 2, 0, 0), nameBytes("kv4p-vhf-000000"))));
 
         v.add(decode("WindowUpdate", "WindowUpdate", le(4).putInt(4096).array()));
         v.add(decode("WindowUpdate large", "WindowUpdate", le(4).putInt(-1).array()));
@@ -281,7 +293,8 @@ final class ProtocolVectors {
                 case "DeviceState" -> DeviceState.from(buffer, 0, len).map(ProtocolVectors::json).orElse(null);
                 case "FirmwareVersion" -> FirmwareVersion.from(buffer, 0, len).map(ProtocolVectors::json).orElse(null);
                 case "Hello" -> Hello.from(buffer, 0, len).map(h -> Json.obj()
-                        .put("version", json(h.getVersion())).put("deviceState", json(h.getDeviceState())))
+                        .put("version", json(h.getVersion())).put("deviceState", json(h.getDeviceState()))
+                        .put("name", h.getName()))
                         .orElse(null);
                 case "WindowUpdate" -> WindowUpdate.from(buffer, 0, len)
                         .map(w -> Json.obj().put("size", w.getSize())).orElse(null);
@@ -313,9 +326,25 @@ final class ProtocolVectors {
                 .put("hasFreeDv2400b", f.isHasFreeDv2400b());
     }
 
+    /** A HELLO as firmware 19 sends it, with the name the firmware forms for a VHF radio. */
     private static byte[] helloBytes() {
+        return helloBytes("kv4p-vhf-000000");
+    }
+
+    private static byte[] helloBytes(String name) {
+        return concat(helloFixedBytes(), nameBytes(name));
+    }
+
+    /** Version and DeviceState, without the name. */
+    private static byte[] helloFixedBytes() {
         return concat(versionBytes(17, 'f', 4096, 0, 134.0f, 174.0f, 0x0B),
                 deviceStateBytes(0, 0, 0x0000, 'f', 2, 0, 0));
+    }
+
+    /** The length byte, then the name in UTF-8 without a terminator. */
+    private static byte[] nameBytes(String name) {
+        byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+        return concat(bytes(utf8.length), utf8);
     }
 
     private static byte[] versionBytes(int ver, char status, int window, int module, float min, float max,
