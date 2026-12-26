@@ -83,6 +83,8 @@ struct MessageVectorTests {
         let hasHl: Bool
         let hasPhysPtt: Bool
         let hasFreeDv2400b: Bool
+        let hasNvsStatus: Bool
+        let nvsMissing: Bool
 
         func check(_ version: FirmwareVersion) {
             #expect(version.version == UInt16(truncatingIfNeeded: ver))
@@ -94,6 +96,8 @@ struct MessageVectorTests {
             #expect(version.features.contains(.highLowPower) == hasHl)
             #expect(version.features.contains(.physicalPTT) == hasPhysPtt)
             #expect(version.features.contains(.freeDV2400B) == hasFreeDv2400b)
+            #expect(version.features.contains(.nvsStatus) == hasNvsStatus)
+            #expect(version.features.contains(.nvsMissing) == nvsMissing)
         }
     }
 

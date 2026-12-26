@@ -1040,6 +1040,184 @@
           }
         ]
       }
+    },
+    {
+      "name": "the squelch override is a session flag that close audio and stop clear",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "squelchOpenOverride",
+            "bool": true
+          },
+          {
+            "call": "deviceState",
+            "bytes": "02000000ffffffff1d9c01008011430080114300000066020000"
+          },
+          {
+            "call": "squelchOpenOverride",
+            "bool": false
+          },
+          {
+            "call": "squelchOpenOverride",
+            "bool": true
+          },
+          {
+            "call": "closeAudio"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "squelchOpenOverride",
+            "bool": true
+          },
+          {
+            "call": "stop"
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d04000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d05000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d06000000ffffffff1908010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d07000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d08000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d09000000ffffffff1908010080114300801143000000c0"],
+            "inSync": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a detach drops the squelch override, and a seed does not adopt it",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "squelchOpenOverride",
+            "bool": true
+          },
+          {
+            "call": "detach"
+          },
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "03000000ffffffff198c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1998010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d04000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d05000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          }
+        ]
+      }
     }
   ]
 }

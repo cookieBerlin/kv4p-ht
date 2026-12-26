@@ -314,6 +314,21 @@
       }
     },
     {
+      "name": "DEBUG_CRASHDUMP",
+      "input": {
+        "stream": "c0064b563450011170616e69632061742030783430306431323334c0"
+      },
+      "expected": {
+        "events": [
+          {
+            "type": "command",
+            "command": 17,
+            "payload": "70616e69632061742030783430306431323334"
+          }
+        ]
+      }
+    },
+    {
       "name": "vendor frame without payload",
       "input": {
         "stream": "c0064b5634500109c0"

@@ -234,7 +234,9 @@
           "maxRadioFreq": 174.0,
           "hasHl": true,
           "hasPhysPtt": true,
-          "hasFreeDv2400b": true
+          "hasFreeDv2400b": true,
+          "hasNvsStatus": false,
+          "nvsMissing": false
         }
       }
     },
@@ -255,7 +257,9 @@
           "maxRadioFreq": 480.0,
           "hasHl": false,
           "hasPhysPtt": false,
-          "hasFreeDv2400b": false
+          "hasFreeDv2400b": false,
+          "hasNvsStatus": false,
+          "nvsMissing": false
         }
       }
     },
@@ -276,7 +280,9 @@
           "maxRadioFreq": 148.0,
           "hasHl": false,
           "hasPhysPtt": true,
-          "hasFreeDv2400b": false
+          "hasFreeDv2400b": false,
+          "hasNvsStatus": false,
+          "nvsMissing": false
         }
       }
     },
@@ -297,7 +303,55 @@
           "maxRadioFreq": 450.0,
           "hasHl": false,
           "hasPhysPtt": false,
-          "hasFreeDv2400b": false
+          "hasFreeDv2400b": false,
+          "hasNvsStatus": true,
+          "nvsMissing": true
+        }
+      }
+    },
+    {
+      "name": "FirmwareVersion with NVS status, configuration present",
+      "input": {
+        "type": "FirmwareVersion",
+        "bytes": "13006600100000000000064300002e432b",
+        "len": 17
+      },
+      "expected": {
+        "value": {
+          "ver": 19,
+          "radioModuleStatus": "RADIO_STATUS_FOUND",
+          "windowSize": 4096,
+          "moduleType": "RF_SA818_VHF",
+          "minRadioFreq": 134.0,
+          "maxRadioFreq": 174.0,
+          "hasHl": true,
+          "hasPhysPtt": true,
+          "hasFreeDv2400b": true,
+          "hasNvsStatus": true,
+          "nvsMissing": false
+        }
+      }
+    },
+    {
+      "name": "FirmwareVersion with NVS status, configuration missing",
+      "input": {
+        "type": "FirmwareVersion",
+        "bytes": "13006600100000000000064300002e436b",
+        "len": 17
+      },
+      "expected": {
+        "value": {
+          "ver": 19,
+          "radioModuleStatus": "RADIO_STATUS_FOUND",
+          "windowSize": 4096,
+          "moduleType": "RF_SA818_VHF",
+          "minRadioFreq": 134.0,
+          "maxRadioFreq": 174.0,
+          "hasHl": true,
+          "hasPhysPtt": true,
+          "hasFreeDv2400b": true,
+          "hasNvsStatus": true,
+          "nvsMissing": true
         }
       }
     },
@@ -341,7 +395,9 @@
             "maxRadioFreq": 174.0,
             "hasHl": true,
             "hasPhysPtt": true,
-            "hasFreeDv2400b": true
+            "hasFreeDv2400b": true,
+            "hasNvsStatus": false,
+            "nvsMissing": false
           },
           "deviceState": {
             "appliedSequence": 0,
@@ -414,7 +470,9 @@
             "maxRadioFreq": 174.0,
             "hasHl": true,
             "hasPhysPtt": true,
-            "hasFreeDv2400b": true
+            "hasFreeDv2400b": true,
+            "hasNvsStatus": false,
+            "nvsMissing": false
           },
           "deviceState": {
             "appliedSequence": 0,
@@ -454,7 +512,9 @@
             "maxRadioFreq": 174.0,
             "hasHl": true,
             "hasPhysPtt": true,
-            "hasFreeDv2400b": true
+            "hasFreeDv2400b": true,
+            "hasNvsStatus": false,
+            "nvsMissing": false
           },
           "deviceState": {
             "appliedSequence": 0,
@@ -527,7 +587,9 @@
             "maxRadioFreq": 174.0,
             "hasHl": true,
             "hasPhysPtt": true,
-            "hasFreeDv2400b": true
+            "hasFreeDv2400b": true,
+            "hasNvsStatus": false,
+            "nvsMissing": false
           },
           "deviceState": {
             "appliedSequence": 0,
@@ -567,7 +629,9 @@
             "maxRadioFreq": 174.0,
             "hasHl": true,
             "hasPhysPtt": true,
-            "hasFreeDv2400b": true
+            "hasFreeDv2400b": true,
+            "hasNvsStatus": false,
+            "nvsMissing": false
           },
           "deviceState": {
             "appliedSequence": 0,

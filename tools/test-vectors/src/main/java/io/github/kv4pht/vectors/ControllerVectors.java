@@ -20,6 +20,7 @@ final class ControllerVectors {
     private static final int TX_ALLOWED = 1 << 11;
     private static final int REPORTS = 1 << 12;
     private static final int FREEDV = 1 << 13;
+    private static final int SQ_OPEN_OVERRIDE = 1 << 15;
     /** What the firmware reports after boot for a stored 145.5 MHz channel. */
     private static final int BOOT_FLAGS = CONFIG_VALID | HIGH_POWER | RSSI | SQUELCHED | TX_ALLOWED;
 
@@ -69,6 +70,14 @@ final class ControllerVectors {
                 .freeDv(false).vector());
         v.add(script("close audio and stop clear the session flags").attach().seed(state(0, BOOT_FLAGS, 145.5f))
                 .ready().openAudio().pttDown().closeAudio().openAudio().stop().vector());
+        v.add(script("the squelch override is a session flag that close audio and stop clear").attach()
+                .seed(state(0, BOOT_FLAGS, 145.5f)).ready().openAudio().squelchOpenOverride(true)
+                .deviceState(state(2, BOOT_FLAGS | REPORTS | RX_AUDIO | SQ_OPEN_OVERRIDE, 145.5f))
+                .squelchOpenOverride(false).squelchOpenOverride(true).closeAudio().openAudio()
+                .squelchOpenOverride(true).stop().vector());
+        v.add(script("a detach drops the squelch override, and a seed does not adopt it").attach()
+                .seed(state(0, BOOT_FLAGS, 145.5f)).ready().squelchOpenOverride(true).detach().attach()
+                .seed(state(3, BOOT_FLAGS | SQ_OPEN_OVERRIDE, 145.5f)).ready().openAudio().vector());
         return v;
     }
 
@@ -159,5 +168,8 @@ final class ControllerVectors {
         Script openAudio() { return step(call("openAudio"), controller::openAudio); }
         Script closeAudio() { return step(call("closeAudio"), controller::closeAudio); }
         Script stop() { return step(call("stop"), controller::stop); }
+        Script squelchOpenOverride(boolean on) {
+            return step(call("squelchOpenOverride").put("bool", on), () -> controller.squelchOpenOverride(on));
+        }
     }
 }

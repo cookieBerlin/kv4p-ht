@@ -165,6 +165,7 @@ final class ProtocolVectors {
         for (int cmd : new int[] {0x02, 0x03, 0x04, 0x05}) {
             v.add(parse(String.format("DEBUG command 0x%02x", cmd), vendor(cmd, "msg".getBytes())));
         }
+        v.add(parse("DEBUG_CRASHDUMP", vendor(0x11, "panic at 0x400d1234".getBytes(StandardCharsets.UTF_8))));
         v.add(parse("vendor frame without payload", vendor(0x09, new byte[0])));
         v.add(parse("vendor payload at PROTO_MTU", vendor(0x0C, seq(0, 2048))));
         v.add(parse("unknown vendor command is ignored", vendor(0x7F, seq(0, 3))));
@@ -253,6 +254,10 @@ final class ProtocolVectors {
                 versionBytes(17, 'u', 0, 0, 144.0f, 148.0f, 0x02)));
         v.add(decode("FirmwareVersion unknown status and high version", "FirmwareVersion",
                 versionBytes(0xFFFF, 'z', -1, 1, 420.0f, 450.0f, 0xF4)));
+        v.add(decode("FirmwareVersion with NVS status, configuration present", "FirmwareVersion",
+                versionBytes(19, 'f', 4096, 0, 134.0f, 174.0f, 0x2B)));
+        v.add(decode("FirmwareVersion with NVS status, configuration missing", "FirmwareVersion",
+                versionBytes(19, 'f', 4096, 0, 134.0f, 174.0f, 0x6B)));
         v.add(decode("FirmwareVersion unknown module type", "FirmwareVersion",
                 versionBytes(17, 'f', 4096, 2, 134.0f, 174.0f, 0x0B)));
         v.add(decode("FirmwareVersion wrong length", "FirmwareVersion", 16,
@@ -323,7 +328,8 @@ final class ProtocolVectors {
                 .put("windowSize", f.getWindowSize()).put("moduleType", f.getModuleType().name())
                 .put("minRadioFreq", f.getMinRadioFreq()).put("maxRadioFreq", f.getMaxRadioFreq())
                 .put("hasHl", f.isHasHl()).put("hasPhysPtt", f.isHasPhysPtt())
-                .put("hasFreeDv2400b", f.isHasFreeDv2400b());
+                .put("hasFreeDv2400b", f.isHasFreeDv2400b()).put("hasNvsStatus", f.isHasNvsStatus())
+                .put("nvsMissing", f.isNvsMissing());
     }
 
     /** A HELLO as firmware 19 sends it, with the name the firmware forms for a VHF radio. */

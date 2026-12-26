@@ -81,6 +81,7 @@ struct DesiredStateVectorTests {
         case "openAudio": controller.openAudio()
         case "closeAudio": controller.closeAudio()
         case "stop": controller.stop()
+        case "squelchOpenOverride": controller.setSquelchOpenOverride(flag)
         default: Issue.record("unknown call \(call.call)")
         }
     }
