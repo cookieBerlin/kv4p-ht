@@ -87,8 +87,12 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertEqual(canvas.value as? String, "N0CALL and CQ SSTV")
         XCTAssertTrue(app.buttons["Send"].isEnabled, "The template cannot be sent")
         let text = app.textFields.matching(identifier: "sstv-text").firstMatch
+        // The sheet may still be coming in, and its text not yet hittable.
+        _ = text.waitForHittable(timeout: 3)
         for _ in 0..<5 where !inSight(text) { scrollSheet(down: true) }
         text.tapOrClick()
+        // A tap in the last motion of the scrolling can land on the text below.
+        if !hasFocus(text) { text.tapOrClick() }
         text.typeText("X")
         let texts = app.textFields.matching(identifier: "sstv-text")
         let add = app.buttons["sstv-add-text"]
@@ -180,9 +184,19 @@ final class SSTVPageTests: XCTestCase {
         element.label.isEmpty ? element.value as? String ?? "" : element.label
     }
 
-    /// Wholly in the window: an element scrolled out of it may still count as hittable.
+    private func hasFocus(_ element: XCUIElement) -> Bool {
+        (element.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+    }
+
+    /// Wholly on the screen, or in the window on the Mac: an element scrolled out of it may still count as hittable.
     private func inSight(_ element: XCUIElement) -> Bool {
-        element.exists && element.isHittable && app.windows.firstMatch.frame.contains(element.frame)
+        #if os(macOS)
+            let screen = app.windows.firstMatch.frame
+        #else
+            // An iPad's first window need not be the one on the screen.
+            let screen = app.frame
+        #endif
+        return element.exists && element.isHittable && screen.contains(element.frame)
     }
 
     /// Scrolls the sheet of an image by a drag beside the image: on a small screen, a swipe in the middle would land on
