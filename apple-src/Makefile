@@ -45,11 +45,13 @@ privacy:
 changed:
 	@scripts/apple-changed.sh '$(BASE)' '$(HEAD_REF)' $(ORACLE) $(CODE)
 
-# Regenerates the golden test vectors from the unmodified Android code (ADR-0004)
-# and the vendored Codec2 with its vectors from the pinned upstream commit (ADR-0027).
+# Regenerates the golden test vectors from the unmodified Android code (ADR-0004),
+# the vendored Codec2 with its vectors from the pinned upstream commit (ADR-0027)
+# and the SSTV vectors from the pinned Robot36 (ADR-0063; needs python3).
 vectors:
 	JAVA_HOME="$(JAVA17_HOME)" $(GRADLEW) --quiet --project-dir ../tools/test-vectors run
 	../tools/codec2-vectors/generate.sh
+	JAVA_HOME="$(JAVA17_HOME)" ../tools/sstv-vectors/generate.sh
 
 # Fails if the committed vectors or vendored sources differ from the generator output.
 vectors-check: vectors
@@ -58,6 +60,11 @@ vectors-check: vectors
 		git status --short --untracked-files=all -- '$(VECTORS)' $(VENDORED) >&2; \
 		git diff --unified=0 -- '$(VECTORS)' $(VENDORED) | cut -c1-200 | head -60 >&2; exit 1; fi
 	@echo "vectors: ok"
+
+# The SSTV audio check (ADR-0063): test signals through the radio's ADPCM, decoded by Robot36. Needs python3 and
+# JDK 17; writes .../tools/sstv-vectors/build/check. Not part of `ci`: it measures once, it does not guard.
+sstv-check:
+	JAVA_HOME="$(JAVA17_HOME)" ../tools/sstv-vectors/audio-check.sh
 
 # Replaces the bundled nightly firmware (ADR-0049); commit the result after a hardware test. Not part of `ci`.
 nightly-firmware:

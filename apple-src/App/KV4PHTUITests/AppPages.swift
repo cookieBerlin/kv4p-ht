@@ -42,11 +42,11 @@ extension XCUIApplication {
         buttons["page-Memories"].firstMatch.exists
     }
 
-    /// The page bar of a phone; elsewhere the memories stand beside a switch between the packets, the chats and the
-    /// map, and the settings open from the toolbar.
+    /// The page bar of a phone; elsewhere the memories stand beside a switch between the packets, the chats, the map
+    /// and SSTV, and the settings open from the toolbar.
     func showPage(_ title: String) {
         let pageButton = buttons["page-\(title)"].firstMatch
-        if !pageButton.exists, ["Packets", "Chats", "Map"].contains(title) {
+        if !pageButton.exists, ["Packets", "Chats", "Map", "SSTV"].contains(title) {
             // With unread messages, the switch says how many, as "Chats (2)".
             buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch.tapOrClick()
         } else if pageButton.exists {

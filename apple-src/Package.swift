@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "KV4PAPRS", targets: ["KV4PAPRS"]),
         .library(name: "KV4PDigital", targets: ["KV4PDigital"]),
         .library(name: "KV4PFlasher", targets: ["KV4PFlasher"]),
+        .library(name: "KV4PSSTV", targets: ["KV4PSSTV"]),
     ],
     targets: [
         .target(
@@ -52,12 +53,12 @@ let package = Package(
         ),
         .target(
             name: "KV4PPersistence",
-            dependencies: ["KV4PDiagnostics"],
+            dependencies: ["KV4PDiagnostics", "KV4PSSTV"],
             path: "Packages/KV4PPersistence/Sources/KV4PPersistence"
         ),
         .testTarget(
             name: "KV4PPersistenceTests",
-            dependencies: ["KV4PPersistence"],
+            dependencies: ["KV4PPersistence", "KV4PSSTV"],
             path: "Packages/KV4PPersistence/Tests/KV4PPersistenceTests",
             resources: [.copy("Fixtures")]
         ),
@@ -92,6 +93,18 @@ let package = Package(
             name: "KV4PDigitalTests",
             dependencies: ["KV4PDigital", "CCodec2", "KV4PAudio", "KV4PSimulator", "KV4PTestSupport"],
             path: "Packages/KV4PDigital/Tests/KV4PDigitalTests",
+            resources: [.copy("Vectors")]
+        ),
+        // SSTV, decoder ported from Robot36 (ADR-0063).
+        .target(
+            name: "KV4PSSTV",
+            dependencies: ["KV4PAudio", "KV4PProtocol"],
+            path: "Packages/KV4PSSTV/Sources/KV4PSSTV"
+        ),
+        .testTarget(
+            name: "KV4PSSTVTests",
+            dependencies: ["KV4PSSTV", "KV4PAudio", "KV4PTestSupport"],
+            path: "Packages/KV4PSSTV/Tests/KV4PSSTVTests",
             resources: [.copy("Vectors")]
         ),
         // ESP32 ROM bootloader flashing like esp32-flash-lib (ADR-0009, ADR-0028).
@@ -131,7 +144,7 @@ let package = Package(
             dependencies: [
                 "KV4PDiagnostics",
                 "KV4PProtocol", "KV4PTransport", "KV4PAudio", "KV4PPersistence", "KV4PAPRS", "KV4PDigital",
-                "KV4PFlasher", "KV4PSimulator",
+                "KV4PFlasher", "KV4PSimulator", "KV4PSSTV",
             ],
             path: "Packages/KV4PRadio/Sources/KV4PRadio"
         ),
@@ -139,7 +152,7 @@ let package = Package(
             name: "KV4PRadioTests",
             dependencies: [
                 "KV4PRadio", "KV4PAudio", "KV4PPersistence", "KV4PAPRS", "KV4PDigital", "KV4PFlasher",
-                "KV4PSimulator", "KV4PTestSupport",
+                "KV4PSimulator", "KV4PSSTV", "KV4PTestSupport",
             ],
             path: "Packages/KV4PRadio/Tests/KV4PRadioTests",
             resources: [.copy("Vectors")]

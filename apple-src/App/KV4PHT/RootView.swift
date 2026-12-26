@@ -16,6 +16,7 @@ struct RootView: View {
         @State private var settingsPath: [SettingsDestination] = []
         @AppStorage(CompactPage.storageKey) private var compactPage = CompactPage.memories
         @AppStorage(SidePane.showsMapKey) private var sideShowsMap = false
+        @AppStorage(SidePane.showsSSTVKey) private var sideShowsSSTV = false
     #endif
     @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
@@ -140,8 +141,13 @@ struct RootView: View {
             } else if new != .compact, old == .compact {
                 switch compactPage {
                 case .settings: settingsPath.insert(.overview, at: 0)
-                case .map: sideShowsMap = true
-                case .packets, .chats: sideShowsMap = false
+                case .map:
+                    sideShowsMap = true
+                    sideShowsSSTV = false
+                case .sstv: sideShowsSSTV = true
+                case .packets, .chats:
+                    sideShowsMap = false
+                    sideShowsSSTV = false
                 case .memories: break
                 }
             }
@@ -149,10 +155,10 @@ struct RootView: View {
     #endif
 
     /// The memories with the header and PTT in a column of a fixed width, and beside it, from the top to the bottom, the
-    /// packets, the chats or the map (ADR-0074). Without APRS and the map, the column takes the whole width.
+    /// packets, the chats, the map or SSTV (ADR-0074). Without any of them, the column takes the whole width.
     private var sideBySide: some View {
         HStack(spacing: 0) {
-            if model.isAPRSEnabled || model.isMapEnabled {
+            if model.isAPRSEnabled || model.isMapEnabled || model.sstv.isEnabled {
                 memoriesColumn.frame(width: MainColumn.width)
                 Divider()
                 SidePane(model: model).frame(minWidth: 320)
@@ -167,64 +173,83 @@ struct RootView: View {
     }
 }
 
-/// Beside the memories of a wide window: the packets, the chats or the map, of those that are on.
+/// Beside the memories of a wide window: the packets, the chats, the map or SSTV, of those that are on.
 struct SidePane: View {
     @Bindable var model: RadioViewModel
     static let showsMapKey = "sideShowsMap"
+    static let showsSSTVKey = "sideShowsSSTV"
     /// The map is shown rather than APRS, also after a restart.
     @AppStorage(showsMapKey) private var showsMap = false
+    /// SSTV is shown rather than APRS and the map, also after a restart.
+    @AppStorage(showsSSTVKey) private var showsSSTV = false
 
     private enum Part: Hashable {
-        case aprs(APRSPage), map
+        case aprs(APRSPage), map, sstv
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Without APRS, the map has the side to itself.
-            if model.isAPRSEnabled {
-                SlidingSwitch(
-                    "Show",
-                    selection: part,
-                    options: [
-                        .init(value: .aprs(.packets), title: "Packets", symbol: PageSymbol.packets),
-                        .init(
-                            value: .aprs(.chats),
-                            title: "Chats",
-                            symbol: PageSymbol.chats,
-                            count: model.newAPRSMessages
-                        ),
-                    ] + (model.isMapEnabled ? [.init(value: .map, title: "Map", symbol: PageSymbol.map)] : []),
-                    showsTitles: true
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal)
-                .padding(.top, 6)
+            // With only one part on, it has the side to itself.
+            if options.count > 1 {
+                SlidingSwitch("Show", selection: part, options: options, showsTitles: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal)
+                    .padding(.top, 6)
             }
-            if isMapShown {
-                MapPage(model: model)
-            } else {
-                APRSView(model: model)
+            switch shown {
+            case .sstv: SSTVPage(model: model)
+            case .map: MapPage(model: model)
+            case .aprs: APRSView(model: model)
             }
         }
         // A reply or a chat asked for elsewhere brings APRS back.
-        .onChange(of: model.aprsReplyCount) { showsMap = false }
-        .onChange(of: model.chatRequestCount) { showsMap = false }
-        .onChange(of: model.packetsRequestCount) { showsMap = false }
-        .onChange(of: model.aprsPage) { showsMap = false }
+        .onChange(of: model.aprsReplyCount) { showAPRS() }
+        .onChange(of: model.chatRequestCount) { showAPRS() }
+        .onChange(of: model.packetsRequestCount) { showAPRS() }
+        .onChange(of: model.aprsPage) { showAPRS() }
+        .onChange(of: model.sstvRequestCount) { showsSSTV = true }
     }
 
-    private var isMapShown: Bool {
-        model.isMapEnabled && (showsMap || !model.isAPRSEnabled)
+    private var options: [SlidingSwitch<Part>.Option] {
+        var options: [SlidingSwitch<Part>.Option] = []
+        if model.isAPRSEnabled {
+            options.append(.init(value: .aprs(.packets), title: "Packets", symbol: PageSymbol.packets))
+            options.append(
+                .init(value: .aprs(.chats), title: "Chats", symbol: PageSymbol.chats, count: model.newAPRSMessages)
+            )
+        }
+        if model.isMapEnabled {
+            options.append(.init(value: .map, title: "Map", symbol: PageSymbol.map))
+        }
+        if model.sstv.isEnabled {
+            options.append(.init(value: .sstv, title: "SSTV", symbol: PageSymbol.sstv))
+        }
+        return options
+    }
+
+    private func showAPRS() {
+        showsMap = false
+        showsSSTV = false
+    }
+
+    /// What was chosen, if it is on; otherwise APRS, the map or SSTV, in that order.
+    private var shown: Part {
+        if model.sstv.isEnabled, showsSSTV || !model.isAPRSEnabled && !model.isMapEnabled { return .sstv }
+        if model.isMapEnabled, showsMap || !model.isAPRSEnabled { return .map }
+        return .aprs(model.aprsPage)
     }
 
     private var part: Binding<Part> {
         Binding(
-            get: { isMapShown ? .map : .aprs(model.aprsPage) },
+            get: { shown },
             set: { part in
                 switch part {
-                case .map: showsMap = true
+                case .sstv: showsSSTV = true
+                case .map:
+                    showsMap = true
+                    showsSSTV = false
                 case .aprs(let page):
-                    showsMap = false
+                    showAPRS()
                     model.aprsPage = page
                 }
             }
@@ -238,13 +263,14 @@ enum PageSymbol {
     static let packets = "point.3.connected.trianglepath.dotted"
     static let chats = "bubble.left.and.bubble.right"
     static let map = "map"
+    static let sstv = "photo.tv"
     static let settings = "gearshape"
 }
 
 #if os(iOS)
     /// The pages of the compact layout, in their order.
     enum CompactPage: String, CaseIterable, Identifiable {
-        case memories, packets, chats, map, settings
+        case memories, packets, chats, map, sstv, settings
 
         /// Where the page shown last is kept.
         static let storageKey = "mainPage"
@@ -257,6 +283,7 @@ enum PageSymbol {
             case .packets: "Packets"
             case .chats: "Chats"
             case .map: "Map"
+            case .sstv: "SSTV"
             case .settings: "Settings"
             }
         }
@@ -267,6 +294,7 @@ enum PageSymbol {
             case .packets: PageSymbol.packets
             case .chats: PageSymbol.chats
             case .map: PageSymbol.map
+            case .sstv: PageSymbol.sstv
             case .settings: PageSymbol.settings
             }
         }
@@ -276,7 +304,7 @@ enum PageSymbol {
             switch self {
             case .packets: .packets
             case .chats: .chats
-            case .memories, .map, .settings: nil
+            case .memories, .map, .sstv, .settings: nil
             }
         }
     }
@@ -374,6 +402,9 @@ enum PageSymbol {
                                 }
                             }
                         }
+                        if model.sstv.isEnabled {
+                            pageView(.sstv) { SSTVPage(model: model) }
+                        }
                         pageView(.settings) {
                             NavigationStack(path: $settingsPath) {
                                 SettingsView(model: model).settingsDestinations(model)
@@ -426,6 +457,7 @@ enum PageSymbol {
                 .onChange(of: model.aprsReplyCount) { withAnimation { page = .packets } }
                 .onChange(of: model.chatRequestCount) { withAnimation { page = .chats } }
                 .onChange(of: model.packetsRequestCount) { withAnimation { page = .packets } }
+                .onChange(of: model.sstvRequestCount) { withAnimation { page = .sstv } }
                 // A message of a chat in the packets opens the chat.
                 .onChange(of: model.aprsPage) {
                     if page.aprsPage != nil, model.aprsPage == .chats { withAnimation { page = .chats } }
@@ -514,6 +546,7 @@ enum PageSymbol {
                 switch $0 {
                 case .packets, .chats: model.isAPRSEnabled
                 case .map: model.isMapEnabled
+                case .sstv: model.sstv.isEnabled
                 case .memories, .settings: true
                 }
             }

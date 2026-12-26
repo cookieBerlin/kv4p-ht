@@ -161,7 +161,7 @@ meanings of the symbols from the [aprs.fi APRS symbols index](https://github.com
 
 ## Can I hide APRS?
 
-Yes: switch off **APRS** in ⚙ **Settings → Pages**; the map can go there as well. The packets, the chats and the APRS settings go, and the
+Yes: switch off **APRS** in ⚙ **Settings → Pages**; the map and SSTV can go there as well. The packets, the chats and the APRS settings go, and the
 app no longer receives or sends APRS, so no beacon goes out unseen. Your APRS settings stay for when you
 switch it on again ([ADR-0066](adr/0066-hideable-pages.md)).
 
@@ -178,6 +178,26 @@ The map shows only APRS packets with a position: positions, objects and weather.
 that only sends messages is not on the map. Under *Layers*, **Heard within** chooses how far back the map looks,
 1 hour at first ([ADR-0068](adr/0068-map.md)).
 
+## Can the app receive SSTV images?
+
+Yes, on the **SSTV** page: while the radio is connected, the app decodes images in the audio it receives, also on
+other pages and with the screen locked, and keeps them on this device. It knows Robot, Martin, Scottie, Wraase and
+the PD modes, and finds them by their VIS code. It sends images too: a photo with your callsign, in Robot 36, Martin 1,
+Scottie 1, PD 120 or PD 180 ([ADR-0063](adr/0063-sstv.md)).
+
+## Can the app send SSTV images?
+
+Yes: **Send an Image…** on the **SSTV** page takes a photo from your library, the camera on iPhone and iPad or a file
+on the Mac, in the section you choose, and writes your callsign and other texts on it. Templates prepare images at
+home, to only choose one and send it later ([ADR-0083](adr/0083-sstv-templates.md)). Longer modes such as
+PD 240 and Scottie DX follow once the radio's firmware allows transmissions longer than 200 seconds.
+
+## Can I use SSTV without a radio?
+
+Yes, by sound. While no radio is connected, **Listen with Microphone** on the **SSTV** page receives images from
+another device or a receiver beside yours, and **Send an Image…** plays an image on the loudspeaker
+([ADR-0082](adr/0082-sstv-without-a-radio.md)).
+
 ## Does the app keep the APRS packets?
 
 Yes, on this device only, for 30 days by default, and not synced. Packets only from the internet stay only if you
@@ -188,13 +208,14 @@ this and delete them.
 
 No data is sent anywhere except what you configure: APRS packets you transmit or
 send to APRS-IS contain your callsign and, if enabled, your position. The
-microphone is only on while PTT is pressed, and its audio goes only to the radio.
+microphone is only on while PTT is pressed, when its audio goes only to the radio, and while you let the **SSTV** page
+listen for images, when the sound is decoded on the device and not stored.
 Your location is only read while position beacons or the APRS-IS feed are on, or while the APRS
 list or the map is on screen, to show how far away stations and memories are; for that it stays on your device.
 The map loads its tiles from Apple, which sees the part of the map you look at, but not your memories. For beacons it
 is sent over RF in beacons; for the feed, it goes to the APRS-IS server as the
 centre of the 50 km filter. With the iGate on, received packets and your own APRS packets go
-to APRS-IS, which is public. With *iCloud sync* on, your memories, your callsign and a few settings are
+to APRS-IS, which is public. With *iCloud sync* on, your memories, your SSTV templates, your callsign and a few settings are
 kept in your own iCloud account, to reach your other devices; you can turn that off under
 ⚙ **Settings**, *Station*.
 
@@ -203,8 +224,8 @@ kept in your own iCloud account, to reach your other devices; you can turn that 
 The app is free software under the GNU GPL 3.0, like the whole kv4p HT project
 ([source code](https://github.com/cookieBerlin/kv4p-ht)). It contains Codec2 1.2.0
 (GNU LGPL 2.1) and the esptool flasher stub (GNU GPL 2.0 or later), both
-unmodified, and ports code from the Android app, java-aprs, javAX25 and
-esp32-flash-lib. **About Pocket Ham** lists them with their licence texts. It also contains the names of
+unmodified, and ports code from the Android app, java-aprs, javAX25,
+esp32-flash-lib and, for SSTV, Robot36 (BSD Zero Clause). **About Pocket Ham** lists them with their licence texts. It also contains the names of
 the APRS symbols from the [aprs.fi symbols index](https://github.com/hessu/aprs-symbol-index)
 (CC BY-SA 4.0) and the list of radios from the
 [APRS device identification database](https://github.com/aprsorg/aprs-deviceid) (CC BY-SA 2.0), which it

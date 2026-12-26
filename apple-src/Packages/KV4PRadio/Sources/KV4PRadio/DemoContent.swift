@@ -121,5 +121,53 @@ extension RadioViewModel {
             await save(memory)
         }
         receiveDemo(DemoContent.aprsLines(small: small))
+        for template in DemoContent.sstvTemplates { await sstvTemplates.save(template) }
+        sstv.handle(.completed(DemoContent.sstvCard(mode: "PD 120", width: 640, height: 496)))
+        sstv.handle(.completed(DemoContent.sstvCard(mode: "Martin 1", width: 320, height: 256)))
+        let card = DemoContent.sstvCard(mode: "Robot 36 Color", width: 320, height: 240)
+        // As the receiver shows it: the rows to come are black.
+        let pixels = card.pixels.prefix(150 * 320) + [UInt32](repeating: 0xff00_0000, count: 90 * 320)
+        let underWay = SSTVImage(mode: card.mode, width: 320, height: 240, pixels: Array(pixels))
+        sstv.showStill(SSTVProgress(image: underWay, lines: 150))
+    }
+}
+
+extension DemoContent {
+    private static let bars: [UInt32] = [
+        0xffff_ffff, 0xffff_ff00, 0xff00_ffff, 0xff00_ff00, 0xffff_00ff, 0xffff_0000, 0xff00_00ff, 0xff00_0000,
+    ]
+
+    /// The templates of the demo: two on the test card, and a series of both.
+    static var sstvTemplates: [SSTVTemplate] {
+        let card = sstvCard(mode: "", width: 640, height: 512).cgImage
+        let pictures = [("CQ", "CQ SSTV", SSTVEncoder.Mode.robot36), ("Report", "UR 59 {time}", .martin1)].compactMap {
+            (name, text, mode) in
+            var draft = SSTVDraft()
+            draft.name = name
+            draft.mode = mode
+            card.map { draft.use($0) }
+            draft.layout.captions.append(SSTVCaption(text: text, y: 1, size: 0.15, colour: 0xffff00))
+            if name == "Report" { draft.layout.received = SSTVReceivedFrame() }
+            return draft.template
+        }
+        let series = SSTVTemplate.Series(steps: pictures.map(\.id), pause: 60, rounds: 2)
+        return pictures + [SSTVTemplate(name: "Evening", content: .series(series))]
+    }
+
+    /// A test card for the SSTV page of the demo: colour bars over the top half, a grey ramp below.
+    static func sstvCard(mode: String, width: Int, height: Int) -> SSTVImage {
+        var pixels: [UInt32] = []
+        pixels.reserveCapacity(width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                if y < height / 2 {
+                    pixels.append(bars[x * bars.count / width])
+                } else {
+                    let grey = UInt32(255 * x / (width - 1))
+                    pixels.append(0xff00_0000 | grey << 16 | grey << 8 | grey)
+                }
+            }
+        }
+        return SSTVImage(mode: mode, width: width, height: height, pixels: pixels)
     }
 }

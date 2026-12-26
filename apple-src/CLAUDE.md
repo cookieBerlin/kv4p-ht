@@ -29,6 +29,7 @@ apple-src/
 │   ├── KV4PRadio/       # Radio controller, state machine, use cases, view models
 │   ├── KV4PPersistence/ # Memories, settings, APRS history
 │   ├── KV4PFlasher/     # ESP32 ROM bootloader flashing (macOS only)
+│   ├── KV4PSSTV/        # SSTV decoder, ported from Robot36 (ADR-0063)
 │   ├── KV4PSimulator/   # In-process radio simulator + scenarios, SimulatorTransport, SimulatorPeripheral
 │   ├── KV4PSimulatorPeripheral/ # kv4p-sim-peripheral: simulated kv4p HT over real BLE (macOS)
 │   ├── KV4PTestSupport/ # Test doubles shared by test targets (ManualClock); not shipped
@@ -60,8 +61,9 @@ make icon       # render the app icon from ../artwork/app-icon.svg (commit the r
 make site       # build the website into .build/site (ADR-0067); needs pandoc
 make site-check # make site, then check its links offline; needs lychee
 make ci         # everything CI runs, in the same order
-make vectors    # regenerate golden test vectors (Android code, vendored Codec2) and the app version
+make vectors    # regenerate golden test vectors (Android code, vendored Codec2, Robot36) and the app version
 make vectors-check # make vectors, then fail if the committed vectors or Codec2 sources differ
+make sstv-check # SSTV test signals through the radio's ADPCM, decoded by Robot36 (ADR-0063); needs python3 and JDK 17
 make nightly-firmware # replace the bundled nightly firmware from the upstream release; commit after a hardware test
 swift run kv4p-probe [--ble | --serial [<device>] [--reset] | --list] [--tune <MHz>] [--listen <s>]  # hardware check
 swift run kv4p-probe --flash <directory> [<device>]  # flash bootloader/partitions/boot_app0/firmware.bin over USB
