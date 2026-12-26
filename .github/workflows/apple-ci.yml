@@ -140,14 +140,25 @@ jobs:
         device: [iPhone 18 Pro, iPad Pro 11-inch (M5), iPhone Duo, Mac]
         # The audit in two parts, each a job of its own: a retry then runs one part only.
         tests: [functional, audit-pages, audit-settings]
+        # The trial of slim simulators (ADR-0085) in one job, compared with the job times of the others and before.
+        include:
+          - device: iPhone 18 Pro
+            tests: audit-pages
+            slim: true
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+      - if: matrix.slim
+        run: make sim-slim A11Y_DEVICES="$DEVICE"
+        env:
+          DEVICE: ${{ matrix.device }}
       - run: make a11y A11Y_DEVICES="$DEVICE" UI_TESTS="$TESTS"
         working-directory: apple-src
         env:
           DEVICE: ${{ matrix.device }}
           TESTS: ${{ matrix.tests }}
+          # How busy the machine is during the slim trial, in the log of the run.
+          A11Y_LOAD_LOG: ${{ matrix.slim && '1' || '' }}
       # The findings, the log of the run and a screenshot of each screen, to see why a run failed.
       - uses: actions/upload-artifact@v4
         if: always()
