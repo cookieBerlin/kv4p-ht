@@ -1,3 +1,8 @@
+> **This is a fork** of [kv4p HT](https://github.com/VanceVagell/kv4p-ht) with Pocket Ham, an
+> unofficial app for Mac, iPhone and iPad, not affiliated with the original project.
+> More on its website: https://cookieberlin.github.io/kv4p-ht/index.html
+> Below is the original project's README, unchanged.
+
 # kv4p-ht
 
 Open source handheld ham radio project kv4p HT
