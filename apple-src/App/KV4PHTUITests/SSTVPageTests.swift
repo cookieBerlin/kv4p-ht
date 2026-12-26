@@ -29,8 +29,18 @@ final class SSTVPageTests: XCTestCase {
 
     /// The images received stand below the templates.
     private func scrolledTo(_ element: XCUIElement) -> Bool {
-        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp() }
+        for _ in 0..<6 where !(element.exists && element.isHittable) { scrollPage(down: true) }
         return element.waitForExistence(timeout: 5)
+    }
+
+    /// A swipe on iPhone and iPad; the wheel on the Mac, where the application has no frame of its own to swipe in.
+    private func scrollPage(down: Bool) {
+        #if os(macOS)
+            app.scrollViews.containing(NSPredicate(format: "identifier IN {'sstv-send', 'sstv-stop'}")).firstMatch
+                .scroll(byDeltaX: 0, deltaY: down ? -300 : 300)
+        #else
+            if down { app.swipeUp() } else { app.swipeDown() }
+        #endif
     }
 
     func testAnImageOpensLargeAndCanBeDeleted() {
@@ -77,27 +87,30 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertEqual(canvas.value as? String, "N0CALL and CQ SSTV")
         XCTAssertTrue(app.buttons["Send"].isEnabled, "The template cannot be sent")
         let text = app.textFields.matching(identifier: "sstv-text").firstMatch
-        for _ in 0..<5 where !(text.exists && text.isHittable) { scrollSheet(down: true) }
+        for _ in 0..<5 where !inSight(text) { scrollSheet(down: true) }
         text.tapOrClick()
         text.typeText("X")
         let texts = app.textFields.matching(identifier: "sstv-text")
         let add = app.buttons["sstv-add-text"]
-        for _ in 0..<3 where !add.isHittable { scrollSheet(down: false) }
+        for _ in 0..<3 where !inSight(add) { scrollSheet(down: false) }
         add.tapOrClick()
         // The new text stands below the others, perhaps out of sight.
         let added = texts.element(boundBy: 2)
         for _ in 0..<3 where !added.waitForExistence(timeout: 2) { scrollSheet(down: true) }
         XCTAssertTrue(added.exists, "No text was added")
         let delete = app.buttons.matching(identifier: "sstv-delete-text").firstMatch
-        for _ in 0..<3 where !texts.firstMatch.waitForExistence(timeout: 1) || !delete.isHittable {
+        for _ in 0..<3 where !texts.firstMatch.waitForExistence(timeout: 1) || !inSight(delete) {
             scrollSheet(down: false)
         }
         XCTAssertEqual(texts.firstMatch.value as? String, "{call}X", "Not the first text")
         delete.tapOrClick()
         XCTAssertTrue(texts.element(boundBy: 2).waitForNonExistence(timeout: 5), "The text was not deleted")
-        for _ in 0..<3 where !(canvas.exists && canvas.isHittable) { scrollSheet(down: false) }
+        for _ in 0..<3 where !inSight(canvas) { scrollSheet(down: false) }
         XCTAssertEqual(canvas.value as? String, "CQ SSTV", "The wrong text was deleted")
-        app.buttons["Cancel"].tapOrClick()
+        // The bar of a phone can stay empty for a moment after the scrolling.
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "No Cancel")
+        cancel.tapOrClick()
         let discard = app.buttons["Discard Changes"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "The changes went without a question")
         discard.tapOrClick()
@@ -137,12 +150,15 @@ final class SSTVPageTests: XCTestCase {
         let send = app.buttons["Send Series"]
         XCTAssertTrue(send.waitForExistence(timeout: 5), "The series did not open")
         let first = app.staticTexts["sstv-series-step-1"]
-        XCTAssertEqual(first.label, "CQ", "The series does not start with CQ")
-        app.buttons["Move Image 1 Down"].tapOrClick()
-        XCTAssertEqual(first.label, "Report", "The order did not change")
+        XCTAssertEqual(text(of: first), "CQ", "The series does not start with CQ")
+        let down = app.buttons["Move Image 1 Down"]
+        // The sheet may still be coming in.
+        XCTAssertTrue(down.waitForHittable(timeout: 5), "No way to move an image")
+        down.tapOrClick()
+        XCTAssertEqual(text(of: first), "Report", "The order did not change")
         send.tapOrClick()
         let stop = app.buttons["sstv-stop"]
-        for _ in 0..<5 where !stop.waitForExistence(timeout: 2) { app.swipeDown() }
+        for _ in 0..<5 where !stop.waitForExistence(timeout: 2) { scrollPage(down: false) }
         XCTAssertTrue(stop.exists, "The series does not run")
         XCTAssertTrue(app.staticTexts["Series Evening: image 1 of 4"].exists, "The page does not say where it is")
         stop.tapOrClick()
@@ -159,16 +175,31 @@ final class SSTVPageTests: XCTestCase {
         XCTAssertTrue(sstvPage.waitForNonExistence(timeout: 5), "The SSTV page is still there")
     }
 
+    /// The words of a text: its label on iPhone and iPad, its value on the Mac.
+    private func text(of element: XCUIElement) -> String {
+        element.label.isEmpty ? element.value as? String ?? "" : element.label
+    }
+
+    /// Wholly in the window: an element scrolled out of it may still count as hittable.
+    private func inSight(_ element: XCUIElement) -> Bool {
+        element.exists && element.isHittable && app.windows.firstMatch.frame.contains(element.frame)
+    }
+
     /// Scrolls the sheet of an image by a drag beside the image: on a small screen, a swipe in the middle would land on
     /// the image and move the photo.
     private func scrollSheet(down: Bool) {
-        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        if down {
-            low.press(forDuration: 0.1, thenDragTo: high)
-        } else {
-            high.press(forDuration: 0.1, thenDragTo: low)
-        }
+        #if os(macOS)
+            // The application has no frame of its own on the Mac to drag in; the wheel scrolls the sheet.
+            app.sheets.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: down ? -200 : 200)
+        #else
+            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            if down {
+                low.press(forDuration: 0.1, thenDragTo: high)
+            } else {
+                high.press(forDuration: 0.1, thenDragTo: low)
+            }
+        #endif
     }
 
     /// A received image in the gallery, by its mode.
