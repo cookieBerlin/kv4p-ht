@@ -38,6 +38,12 @@ Earlier versions do not work with this app: firmware 17 as released sends its vo
 and has no Bluetooth LE, and the nightly builds between 17 and 19 report version 17 as well
 ([ADR-0086](adr/0086-firmware-19-only.md)).
 
+## Why does my iPhone not find the radio after it was on USB?
+
+Firmware 19 switches Bluetooth LE off as soon as an app talks to it over USB, as the Mac app
+does, and keeps it off until the radio restarts. Switch the radio off and on, without a USB
+host, and it can be found over Bluetooth LE again.
+
 ## Can I update the firmware from the Apple app?
 
 On a Mac, yes: connect the radio by USB and choose **Flash radio…**

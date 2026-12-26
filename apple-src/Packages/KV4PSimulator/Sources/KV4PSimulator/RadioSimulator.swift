@@ -280,9 +280,13 @@ public struct RadioSimulator: Sendable {
                 apply(state)
             }
         case .command(.txAudio, let payload):
-            if mode == .tx, !desired.flags.contains(.freeDV2400B), !payload.isEmpty {
+            // `processTxAudio`: whole blocks only, which also feed the TX watchdog.
+            let blocks = payload.count / KV4P.audioBlockBytes
+            if mode == .tx, !desired.flags.contains(.freeDV2400B), blocks > 0,
+                payload.count == blocks * KV4P.audioBlockBytes
+            {
                 lastTXAudio = now
-                transmittedAudioBlocks += 1
+                transmittedAudioBlocks += blocks
                 lastTransmittedAudio = payload
             }
         case .command(.txAX25, let payload):

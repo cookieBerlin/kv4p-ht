@@ -52,12 +52,21 @@ struct TransmitTests {
         #expect(!state.radio.flags.contains(.txActive))
     }
 
-    @Test("TX audio is recorded while transmitting, and only then")
+    @Test("TX audio that is not whole 128-byte blocks is dropped (firmware 19)")
+    func partialBlockDropped() {
+        var simulator = transmitting()
+        _ = simulator.receive(FrameEncoder.txAudio([0x22, 0x00, 0x00, 0x00]), at: .ms(20))
+        #expect(simulator.transmittedAudioBlocks == 0)
+        #expect(simulator.lastTransmittedAudio == nil)
+    }
+
+    @Test("TX audio is recorded while transmitting, and only then; a batch counts each block")
     func audioRecorded() {
         var simulator = transmitting()
-        _ = simulator.receive(Self.audioBlock + FrameEncoder.txAudio([0x22, 0x00, 0x00, 0x00]), at: .ms(20))
-        #expect(simulator.transmittedAudioBlocks == 2)
-        #expect(simulator.lastTransmittedAudio == [0x22, 0x00, 0x00, 0x00])
+        let batch = [UInt8](repeating: 0x22, count: 2 * KV4P.audioBlockBytes)
+        _ = simulator.receive(Self.audioBlock + FrameEncoder.txAudio(batch), at: .ms(20))
+        #expect(simulator.transmittedAudioBlocks == 3)
+        #expect(simulator.lastTransmittedAudio == batch)
         var idle = RadioSimulator()
         _ = idle.receive(Self.audioBlock, at: .ms(20))
         #expect(idle.transmittedAudioBlocks == 0)

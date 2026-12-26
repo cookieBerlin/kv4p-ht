@@ -215,6 +215,10 @@ public struct FirmwareFeatures: OptionSet, Hashable, Sendable {
     public static let physicalPTT = FirmwareFeatures(rawValue: 1 << 1)
     public static let esp32AFSK = FirmwareFeatures(rawValue: 1 << 2)
     public static let freeDV2400B = FirmwareFeatures(rawValue: 1 << 3)
+    /// The firmware reports whether the board configuration (NVS) is there (firmware 19).
+    public static let nvsStatus = FirmwareFeatures(rawValue: 1 << 5)
+    /// The board configuration was missing at boot; only meaningful with `nvsStatus`.
+    public static let nvsMissing = FirmwareFeatures(rawValue: 1 << 6)
 }
 
 /// Firmware version and capabilities (`Version`, 17 bytes).

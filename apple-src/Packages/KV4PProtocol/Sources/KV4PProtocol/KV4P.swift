@@ -16,6 +16,9 @@ public enum KV4P {
     public static let audioSampleRate = 16_000
     /// Samples in one 128-byte IMA ADPCM block, the payload of `RX_AUDIO` and `HOST_TX_AUDIO`.
     public static let audioBlockSamples = 249
+    /// `AUDIO_FRAME_BYTES`: one IMA ADPCM block. `HOST_TX_AUDIO` carries 1 to 16 of them; firmware 19 drops any other
+    /// length.
+    public static let audioBlockBytes = 128
     /// Maximum decoded KISS frame: command byte, vendor header and payload.
     public static let maxFrameSize = 1 + vendorHeaderLength + protoMTU
 
@@ -55,4 +58,6 @@ public enum DeviceCommand: UInt8, Sendable {
     case deviceState = 0x0B
     case rxAudio = 0x0C
     case rxDigital = 0x0E
+    /// The summary of the last crash or watchdog reset in UTF-8, sent after `HELLO` (firmware 19).
+    case debugCrashdump = 0x11
 }
