@@ -261,11 +261,9 @@ Reference implementation: `ImaAdpcm.java`.
 
 - Exact semantics of `memoryId` on the device side.
 - Behaviour when several sessions request conflicting global flags.
-- **Two firmware builds report version 17**: the image bundled with the Android
-  app (`res/raw/firmware_v17.bin`) has no BLE GATT service; the current source
-  has it. The only visible difference in `HELLO` is `FEATURE_HAS_FREEDV_2400B`
-  (set by the current source). An upstream version bump would make this
-  unambiguous.
+- Firmware 17 as released and the nightly builds after it all reported version 17; the
+  feature bit `FEATURE_HAS_FREEDV_2400B` told them apart. Firmware 19 ends this: the app
+  requires exactly that version ([ADR-0086](adr/0086-firmware-19-only.md)).
 
 ## 9. Firmware behaviour (firmware 17)
 

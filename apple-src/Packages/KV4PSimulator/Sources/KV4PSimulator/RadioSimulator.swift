@@ -10,7 +10,7 @@ public struct TransmittedPacket: Equatable, Sendable {
 }
 
 /// In-process simulation of the device side of the protocol, deterministic and driven by explicit time
-/// (ADR-0014 A). It reproduces firmware 17 for one session: `HELLO` on connect, desired-state handling,
+/// (ADR-0014 A). It reproduces the firmware for one session: `HELLO` on connect, desired-state handling,
 /// status reports, `WINDOW_UPDATE` for every frame, the TX watchdog and runaway TX protection.
 ///
 /// Every call takes the time since power-on and returns the bytes the device writes to the host. Times

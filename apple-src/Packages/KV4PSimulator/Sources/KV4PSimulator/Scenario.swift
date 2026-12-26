@@ -23,13 +23,8 @@ public struct Scenario: Equatable, Sendable {
     public static let uhf = Scenario().with { $0.moduleType = .sa818UHF }
     public static let ble = Scenario().with { $0.windowSize = Firmware.bleWindowSize }
     public static let noRadioModule = Scenario().with { $0.radioModuleStatus = .notFound }
-    /// A later firmware that happens to lack the FreeDV 2400B modem, which firmware 17 for this app always has.
-    public static let noFreeDVModem = ble.with {
-        $0.firmwareVersion = Firmware.version + 1
-        $0.features.remove(.freeDV2400B)
-    }
-    /// The released firmware 17: Opus voice for the Android app, without the FreeDV bit (ADR-0049).
-    public static let androidFirmware = ble.with { $0.features.remove(.freeDV2400B) }
+    /// A radio without the FreeDV 2400B modem, which the required firmware always reports; the app must not offer it.
+    public static let noFreeDVModem = ble.with { $0.features.remove(.freeDV2400B) }
 
     /// `moduleMinRadioFreq()` … `moduleMaxRadioFreq()`, MHz.
     var frequencyRange: ClosedRange<Float> { moduleType.frequencyRange }

@@ -20,7 +20,7 @@ struct SimulatorTransportTests {
             Issue.record("no HELLO")
             return
         }
-        #expect(message.version.version == 17)
+        #expect(message.version.version == KV4P.packagedFirmwareVersion)
     }
 
     @Test("host frames are answered and time drives the status reports")

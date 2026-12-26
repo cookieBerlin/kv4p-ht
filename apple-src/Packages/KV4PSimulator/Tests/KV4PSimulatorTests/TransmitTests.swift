@@ -3,7 +3,7 @@ import Testing
 
 @testable import KV4PSimulator
 
-/// PTT, TX watchdog and runaway TX protection (firmware 17 `txAudio.h`).
+/// PTT, TX watchdog and runaway TX protection (firmware `txAudio.h`).
 @Suite("Simulator transmit")
 struct TransmitTests {
     static let audioBlock = FrameEncoder.txAudio([UInt8](repeating: 0x11, count: 128))

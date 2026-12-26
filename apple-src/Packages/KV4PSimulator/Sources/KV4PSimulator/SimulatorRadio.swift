@@ -50,19 +50,16 @@ public enum SimulatedSignal: Int, CaseIterable, Sendable {
     }
 }
 
-/// The firmware on the simulated radio (ADR-0049).
+/// The firmware on the simulated radio (ADR-0086).
 public enum SimulatedFirmware: String, Codable, CaseIterable, Sendable {
-    /// The nightly build, for this app.
+    /// The version the app requires.
     case current
-    /// Firmware 17 as released, for the Android app.
-    case android
-    /// A version older than the app requires.
+    /// A version older than the app requires, without Bluetooth LE.
     case tooOld
 
     public var label: String {
         switch self {
-        case .current: "For this app"
-        case .android: "For Android"
+        case .current: "Current"
         case .tooOld: "Too old"
         }
     }
@@ -84,7 +81,6 @@ public struct SimulatorSettings: Codable, Equatable, Sendable {
         scenario.moduleType = band == .uhf ? .sa818UHF : .sa818VHF
         scenario.startFrequency = band == .uhf ? 435 : 145.5  // the firmware's 144 MHz is at the band edge
         scenario.firmwareVersion = firmware == .tooOld ? Firmware.version - 1 : Firmware.version
-        if firmware != .current { scenario.features.remove(.freeDV2400B) }
         if !hasPowerSwitch { scenario.features.remove(.highLowPower) }
         scenario.radioModuleStatus = hasRadioModule ? .found : .notFound
         scenario.faults.omitsHello = !answers
@@ -110,7 +106,7 @@ public protocol SimulatorControlling: AnyObject {
 public final class SimulatorRadio<C: Clock>: SimulatorControlling where C.Duration == Duration {
     public var settings = SimulatorSettings()
     private let clock: C
-    /// iPhone and iPad reach a radio over Bluetooth only, which firmware older than the nightly build lacks.
+    /// iPhone and iPad reach a radio over Bluetooth only, which the simulated old firmware lacks.
     private let isOverBluetooth: Bool
     private var transport: SimulatorTransport<C>?
 

@@ -52,7 +52,7 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0046](0046-lock-screen-ptt.md) | PTT from the lock screen | Proposed (deferred) |
 | [0047](0047-callsign-and-listen-only.md) | Callsign and listen-only | Proposed |
 | [0048](0048-settings-structure.md) | Settings structure | Proposed |
-| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Proposed |
+| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Superseded by 0086 |
 | [0050](0050-draggable-squelch-mark.md) | Draggable squelch mark | Proposed |
 | [0051](0051-settings-sync.md) | Settings sync | Proposed |
 | [0052](0052-memory-sync.md) | Memory sync | Proposed |
@@ -86,3 +86,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0080](0080-page-bar-at-the-side-in-landscape.md) | The page bar of an iPhone stands at the side in landscape | Proposed |
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
 | [0085](0085-slim-simulators-for-ui-tests.md) | Slim simulators for the UI tests | Proposed |
+| [0086](0086-firmware-19-only.md) | Firmware 19 only, the same as the Android app's | Proposed |

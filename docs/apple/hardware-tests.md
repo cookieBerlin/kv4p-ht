@@ -19,7 +19,7 @@ open until the maintainer marks it as done for that platform.
 | [HW-10](#hw-10) | APRS-IS feed and iGate | ⬜ | ⬜ |
 | [HW-11](#hw-11) | Position beacon and digipeating | ⬜ | ⬜ |
 | [HW-12](#hw-12) | Memory with offset and tone, scan | ⬜ | ⬜ |
-| [HW-13](#hw-13) | Firmware update over USB | ✅ | – |
+| [HW-13](#hw-13) | Firmware update over USB | ⬜ | – |
 | [HW-14](#hw-14) | FreeDV 2400B | ⬜ | ⬜ |
 | [HW-15](#hw-15) | Audio session | – | ⬜ |
 | [HW-16](#hw-16) | Background operation | – | ⬜ |
@@ -52,6 +52,7 @@ open until the maintainer marks it as done for that platform.
 | [HW-43](#hw-43) | Map | ⬜ | ⬜ |
 | [HW-44](#hw-44) | Layout change while in use | – | ⬜ |
 | [HW-45](#hw-45) | Connecting where PTT stands, and the Mac's keys | ⬜ | ⬜ |
+| [HW-50](#hw-50) | Firmware 19 and its device name | ⬜ | ⬜ |
 
 ## TestFlight
 
@@ -129,12 +130,11 @@ frequency with the tone. The scan stops on a busy memory.
 
 ### HW-13
 
-Choose *Update firmware…*. The nightly build is preselected, with its build time, commit and
-SHA-256. It flashes and verifies, and the radio answers over USB and Bluetooth LE, with sound
-in both directions into a dummy load. Then flash firmware 17: the app stays disconnected and says
-so, the Android app 2.0 works with the radio, and connecting from this app is refused without
-anything going on air. Flash the nightly build again: a radio with a board configuration
-keeps it throughout. Firmware 17 uses the larger partition table here, unlike the release.
+Connect a radio with an older firmware by USB: the app says that it needs firmware 19. Choose
+*Flash radio…*: the window shows firmware 19 with its SHA-256. It flashes and verifies, and the
+app reconnects; the radio answers over USB and Bluetooth LE, with sound in both directions into
+a dummy load. The Android app 2.1 works with the same radio. A radio with a board configuration
+keeps it.
 
 ### HW-14
 
@@ -162,7 +162,8 @@ After a restart of the app, they are unchanged.
 ### HW-18
 
 Try to connect to a radio with firmware 17, which has no Bluetooth LE. The bottom of the screen
-shows the notice, which points to a Mac and the Android nightly app, with a link to the manual.
+shows the notice, which points to a Mac and the web flasher, with links to the web flasher and
+the manual. The web flasher opens.
 
 ### HW-19
 
@@ -418,3 +419,9 @@ iPad, also disconnect with the small **Disconnect** at the top right; on a Mac a
 bar: the radio transmits until you let go; with ⌥, the access tone goes out. Hold the space bar and switch to
 another app with ⌘Tab: the transmission ends. Click into the frequency field and press the space bar: nothing is
 sent.
+
+### HW-50
+
+A radio with firmware 19 connects over USB and Bluetooth LE, with sound in both directions into
+a dummy load. `swift run kv4p-probe` prints its name, such as `kv4p-vhf-` and six hex digits,
+the same as its Bluetooth name.

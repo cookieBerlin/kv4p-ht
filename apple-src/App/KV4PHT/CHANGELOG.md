@@ -10,6 +10,9 @@ own, with its version, build and date.
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not
   one of the project. **About** names its developer, DB3AC Angelo Cuccato. The icon no longer shows the *kv4p*
   lettering.
+- The app needs firmware 19, the same as the Android app 2.1, and works with nothing else. On the Mac, **Flash radio…**
+  writes it; there is no choice of two firmwares any more. iPhone and iPad point to a Mac and to the project's web
+  flasher, which now offers firmware 19.
 
 ## 0.3.0 (20261119.2005) – 2026-11-19
 
