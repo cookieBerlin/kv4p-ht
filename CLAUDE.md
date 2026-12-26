@@ -42,7 +42,9 @@ These rules apply to all work on the Apple port (`apple-src/`, `docs/apple/`,
    display name as author of merge commits created by GitHub (e-mail addresses
    stay GitHub noreply addresses); the developer of the Apple app as
    *DB3AC Angelo Cuccato* in its About window, on its website and in its
-   copyright line ([ADR-0081](docs/apple/adr/0081-app-name-pocket-ham.md)).
+   copyright line ([ADR-0081](docs/apple/adr/0081-app-name-pocket-ham.md)); the
+   commits of the original project that a back-merge brings in, which keep their
+   authors' metadata ([ADR-0087](docs/apple/adr/0087-upstream-commits-in-the-privacy-check.md)).
 7. **Architecture decisions require an ADR** in `docs/apple/adr/` (see
    [ADR-0001](docs/apple/adr/0001-record-architecture-decisions.md)). Accepted ADRs
    are immutable; supersede them with a new ADR.

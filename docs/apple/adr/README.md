@@ -87,3 +87,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
 | [0085](0085-slim-simulators-for-ui-tests.md) | Slim simulators for the UI tests | Proposed |
 | [0086](0086-firmware-19-only.md) | Firmware 19 only, the same as the Android app's | Proposed |
+| [0087](0087-upstream-commits-in-the-privacy-check.md) | Commits of the original project in the privacy check | Proposed |
