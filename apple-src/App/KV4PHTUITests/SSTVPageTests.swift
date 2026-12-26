@@ -29,7 +29,10 @@ final class SSTVPageTests: XCTestCase {
 
     /// The images received stand below the templates.
     private func scrolledTo(_ element: XCUIElement) -> Bool {
-        for _ in 0..<6 where !(element.exists && element.isHittable) { scrollPage(down: true) }
+        // Hittable is not enough: in the small window of a CI Mac a tile can hang over the foot of the window, and a
+        // click at its middle then lands on the window's edge.
+        _ = element.waitForExistence(timeout: 5)
+        for _ in 0..<6 where !inSight(element) { scrollPage(down: true) }
         return element.waitForExistence(timeout: 5)
     }
 
