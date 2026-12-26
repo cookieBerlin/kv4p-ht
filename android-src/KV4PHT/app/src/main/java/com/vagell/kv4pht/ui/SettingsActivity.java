@@ -34,12 +34,15 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.*;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import androidx.lifecycle.ViewModelProvider;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.slider.Slider;
 
 import static com.google.android.material.snackbar.Snackbar.LENGTH_LONG;
@@ -49,7 +52,9 @@ import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
+import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.radio.RadioAudioService;
+import com.vagell.kv4pht.repeaterbook.RepeaterBookTokenStore;
 
 import java.util.Arrays;
 import java.util.List;
@@ -93,6 +98,7 @@ public class SettingsActivity extends AppCompatActivity {
     private RadioAudioService radioAudioService = null;
     private boolean radioAudioServiceBound = false;
     private boolean doneClicked = false;
+    private String repeaterBookApiKey = null;
 
     private int initialSquelch = 0;
     private boolean initialEmphasis = false;
@@ -141,6 +147,7 @@ public class SettingsActivity extends AppCompatActivity {
         populateAprsIcons();
         populateRadioOptions();
         populateVersions();
+        populatePhysicalButtonOptions();
     }
 
     @Override
@@ -241,7 +248,7 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void populateAprsFrequencies() {
-        setDropdownOptions(R.id.aprsBeaconFreqTextView, List.of(
+        setDropdownOptions(R.id.aprsVhfBeaconFreqTextView, List.of(
             getString(R.string.current),
             getString(R.string.freq_144_3900),
             getString(R.string.freq_144_5750),
@@ -250,6 +257,13 @@ public class SettingsActivity extends AppCompatActivity {
             getString(R.string.freq_144_8000),
             getString(R.string.freq_145_1750),
             getString(R.string.freq_145_8250)
+        ));
+        setDropdownOptions(R.id.aprsUhfBeaconFreqTextView, List.of(
+            getString(R.string.current),
+            getString(R.string.freq_432_5000),
+            getString(R.string.freq_432_5750),
+            getString(R.string.freq_433_8000),
+            getString(R.string.freq_439_1000)
         ));
     }
 
@@ -318,12 +332,16 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setDropdownIfPresent(Map<String, String> settings, String key, int viewId) {
         if (settings.containsKey(key)) {
-            String dropdownValue = settings.get(key);
-            if ("Current".equals(dropdownValue)) {
-                dropdownValue = getString(R.string.current);
-            }
-            this.<AutoCompleteTextView>findViewById(viewId).setText(dropdownValue, false);
+            setDropdownValue(viewId, settings.get(key));
         }
+    }
+
+    private void setDropdownValue(int viewId, String value) {
+        String dropdownValue = value;
+        if ("Current".equals(dropdownValue)) {
+            dropdownValue = getString(R.string.current);
+        }
+        this.<AutoCompleteTextView>findViewById(viewId).setText(dropdownValue, false);
     }
 
     private void setDropdownIfPresent(Map<String, String> settings, String key, int viewId, String suffix) {
@@ -341,18 +359,30 @@ public class SettingsActivity extends AppCompatActivity {
                 String mhz = getString(R.string.mhz);
                 setTextIfPresent(settings, AppSetting.SETTING_CALLSIGN, R.id.callsignTextInputEditText);
                 setSwitchIfPresent(settings, AppSetting.SETTING_STICKY_PTT, R.id.stickyPTTSwitch);
+                setPhysicalButtonAction(R.id.physicalButton1Action,
+                    settings.get(PhysicalButtonSetting.BUTTON_1));
+                setPhysicalButtonAction(R.id.physicalButton2Action,
+                    settings.get(PhysicalButtonSetting.BUTTON_2));
                 setSwitchIfPresent(settings, AppSetting.SETTING_DISABLE_ANIMATIONS, R.id.noAnimationsSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_BEACON_POSITION, R.id.aprsPositionSwitch);
-                if (settings.containsKey(AppSetting.SETTING_APRS_BEACON_FREQUENCY)) {
-                    setDropdownIfPresent(settings, AppSetting.SETTING_APRS_BEACON_FREQUENCY, R.id.aprsBeaconFreqTextView);
-                } else {
-                    this.<AutoCompleteTextView>findViewById(R.id.aprsBeaconFreqTextView).setText(getString(R.string.current), false);
+                String vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY);
+                if (vhfBeaconFrequency == null) {
+                    // Fall back to the pre-split setting for databases that have not migrated yet.
+                    vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY);
                 }
+                setDropdownValue(R.id.aprsVhfBeaconFreqTextView,
+                    vhfBeaconFrequency != null ? vhfBeaconFrequency : getString(R.string.current));
+                setDropdownValue(R.id.aprsUhfBeaconFreqTextView,
+                    settings.getOrDefault(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY,
+                        getString(R.string.current)));
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_POSITION_ACCURACY, R.id.aprsPositionAccuracyTextView);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_ICON, R.id.aprsIconTextView);
                 this.<AutoCompleteTextView>findViewById(R.id.aprsDestinationFilterTextView).setText(
                     destinationFilterLabel(
                         settings.get(AppSetting.SETTING_APRS_DESTINATION_FILTER)), false);
+                this.<Switch>findViewById(R.id.aprsRetryMessagesSwitch).setChecked(
+                    Boolean.parseBoolean(settings.getOrDefault(
+                        AppSetting.SETTING_APRS_RETRY_MESSAGES, "true")));
                 setSwitchIfPresent(settings, AppSetting.SETTING_DIGIPEAT_PACKETS, R.id.digipeatPacketsSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_IGATE, R.id.aprsIgateSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_IS_DISPLAY,
@@ -363,6 +393,9 @@ public class SettingsActivity extends AppCompatActivity {
                 setDropdownIfPresent(settings, AppSetting.SETTING_MIN_70_CM_TX_FREQ, R.id.min70cmFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MAX_70_CM_TX_FREQ, R.id.max70cmFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MIC_GAIN_BOOST, R.id.micGainBoostTextView);
+                String savedApiKey = settings.get(AppSetting.SETTING_REPEATERBOOK_API_TOKEN);
+                repeaterBookApiKey = (savedApiKey == null || savedApiKey.trim().isEmpty())
+                        ? null : savedApiKey.trim();
                 callback.run();
             });
         });
@@ -464,20 +497,56 @@ public class SettingsActivity extends AppCompatActivity {
         ((Switch) findViewById(id)).setOnCheckedChangeListener((buttonView, isChecked) -> onChange.accept(isChecked));
     }
 
+    private void populatePhysicalButtonOptions() {
+        List<String> actions = List.of(
+            getString(R.string.physical_button_ptt),
+            getString(R.string.physical_button_open_sq),
+            getString(R.string.physical_button_beacon));
+        setDropdownOptions(R.id.physicalButton1Action, actions);
+        setDropdownOptions(R.id.physicalButton2Action, actions);
+    }
+
+    private void setPhysicalButtonAction(int id, String action) {
+        int label = R.string.physical_button_ptt;
+        if (PhysicalButtonSetting.OPEN_SQ.equals(action)) {
+            label = R.string.physical_button_open_sq;
+        } else if (PhysicalButtonSetting.BEACON.equals(action)) {
+            label = R.string.physical_button_beacon;
+        }
+        this.<AutoCompleteTextView>findViewById(id).setText(
+            getString(label), false);
+    }
+
+    private void attachPhysicalButtonAction(int id, String setting) {
+        this.<AutoCompleteTextView>findViewById(id).setOnItemClickListener((parent, view, position, itemId) -> {
+            String action = PhysicalButtonSetting.PTT;
+            if (position == 1) {
+                action = PhysicalButtonSetting.OPEN_SQ;
+            } else if (position == 2) {
+                action = PhysicalButtonSetting.BEACON;
+            }
+            saveAppSettingAsync(setting, action);
+        });
+    }
+
     private void attachListeners() {
         attachTextView(R.id.callsignTextInputEditText, text -> setCallsign(text.toUpperCase()));
         attachTextView(R.id.aprsPositionAccuracyTextView, this::setAprsPositionAccuracy);
         attachTextView(R.id.aprsIconTextView, this::setAprsIcon);
         attachTextView(R.id.aprsDestinationFilterTextView, this::setAprsDestinationFilter);
+        attachSwitch(R.id.aprsRetryMessagesSwitch, this::setAprsRetryMessages);
         attachTextView(R.id.min2mFreqTextView, text -> setMin2mTxFreq(extractPrefix(text)));
         attachTextView(R.id.max2mFreqTextView, text -> setMax2mTxFreq(extractPrefix(text)));
         attachTextView(R.id.min70cmFreqTextView, text -> setMin70cmTxFreq(extractPrefix(text)));
         attachTextView(R.id.max70cmFreqTextView, text -> setMax70cmTxFreq(extractPrefix(text)));
         attachTextView(R.id.micGainBoostTextView, this::setMicGainBoost);
         attachSwitch(R.id.stickyPTTSwitch, this::setStickyPTT);
+        attachPhysicalButtonAction(R.id.physicalButton1Action, PhysicalButtonSetting.BUTTON_1);
+        attachPhysicalButtonAction(R.id.physicalButton2Action, PhysicalButtonSetting.BUTTON_2);
         attachSwitch(R.id.noAnimationsSwitch, this::setNoAnimations);
         attachSwitch(R.id.aprsPositionSwitch, this::setAprsBeaconPosition);
-        attachTextView(R.id.aprsBeaconFreqTextView, this::setAprsBeaconFrequency);
+        attachTextView(R.id.aprsVhfBeaconFreqTextView, this::setAprsVhfBeaconFrequency);
+        attachTextView(R.id.aprsUhfBeaconFreqTextView, this::setAprsUhfBeaconFrequency);
         attachSwitch(R.id.digipeatPacketsSwitch, this::setDigipeatPackets);
         attachSwitch(R.id.aprsIgateSwitch, this::setAprsIgate);
         attachSwitch(R.id.aprsIsDisplaySwitch, this::setAprsIsDisplay);
@@ -498,15 +567,24 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    private void setAprsBeaconFrequency(String freq) {
-        String frequency = freq;
-        if (frequency.equals(getString(R.string.current))) {
-            frequency = "Current";
-        }
-        saveAppSettingAsync(AppSetting.SETTING_APRS_BEACON_FREQUENCY, frequency);
+    private void setAprsVhfBeaconFrequency(String freq) {
+        String frequency = normalizeBeaconFrequency(freq);
+        saveAppSettingAsync(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, frequency);
         if (radioAudioService != null) {
-            radioAudioService.setAprsBeaconFrequency(frequency);
+            radioAudioService.setAprsVhfBeaconFrequency(frequency);
         }
+    }
+
+    private void setAprsUhfBeaconFrequency(String freq) {
+        String frequency = normalizeBeaconFrequency(freq);
+        saveAppSettingAsync(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY, frequency);
+        if (radioAudioService != null) {
+            radioAudioService.setAprsUhfBeaconFrequency(frequency);
+        }
+    }
+
+    private String normalizeBeaconFrequency(String freq) {
+        return getString(R.string.current).equals(freq) ? "Current" : freq;
     }
 
     private void setAprsPositionAccuracy(String accuracy) {
@@ -532,6 +610,11 @@ public class SettingsActivity extends AppCompatActivity {
         if (radioAudioService != null) {
             radioAudioService.setAprsDestinationFilter(value);
         }
+    }
+
+    private void setAprsRetryMessages(boolean enabled) {
+        saveAppSettingAsync(AppSetting.SETTING_APRS_RETRY_MESSAGES, Boolean.toString(enabled));
+        if (radioAudioService != null) radioAudioService.setAprsRetryMessagesEnabled(enabled);
     }
 
     private void setAprsIgate(boolean enabled) {
@@ -562,6 +645,48 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setMicGainBoost(String level) {
         saveAppSettingAsync(AppSetting.SETTING_MIC_GAIN_BOOST, level);
+    }
+
+    private void setRepeaterBookApiKey(String apiKey) {
+        String trimmedKey = apiKey == null ? "" : apiKey.trim();
+        repeaterBookApiKey = trimmedKey.isEmpty() ? null : trimmedKey;
+        threadPoolExecutor.execute(() -> {
+            if (trimmedKey.isEmpty()) {
+                RepeaterBookTokenStore.clearToken(viewModel.getAppDb());
+            } else {
+                RepeaterBookTokenStore.saveToken(viewModel.getAppDb(), trimmedKey);
+            }
+        });
+    }
+
+    /**
+     * Shows a dialog for viewing and editing the RepeaterBook API key. The key is
+     * stored in Room like every other setting, so it can be copied to another device.
+     */
+    public void repeaterBookApiKeyButtonClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        View content = getLayoutInflater().inflate(R.layout.dialog_repeaterbook_api_key, null);
+        TextInputEditText apiKeyEditText = content.findViewById(R.id.repeaterBookApiKeyEditText);
+        apiKeyEditText.setText(repeaterBookApiKey == null ? "" : repeaterBookApiKey);
+
+        AlertDialog apiKeyDialog = new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.repeaterbook_api_key)
+            .setView(content)
+            .setNegativeButton(R.string.cancel_display, (dialog, which) -> dialog.dismiss())
+            .setPositiveButton(R.string.save_display, (dialog, which) -> {
+                CharSequence editedKey = apiKeyEditText.getText();
+                setRepeaterBookApiKey(editedKey == null ? "" : editedKey.toString());
+            })
+            .create();
+
+        // Let the dialog fill the screen width so a full API key fits on one line.
+        apiKeyDialog.setOnShowListener(dialog -> {
+            Window window = apiKeyDialog.getWindow();
+            if (window != null) {
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        apiKeyDialog.show();
     }
 
     private void setCallsign(String callsign) {
