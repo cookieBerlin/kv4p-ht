@@ -279,26 +279,44 @@ public struct FirmwareVersion: Equatable, Sendable {
     }
 }
 
-/// First message of a session (`HELLO`, 43 bytes).
+/// First message of a session (`HELLO`): `Version`, `DeviceState`, then the device name.
+///
+/// The name, new in firmware 19, is a length byte and 1 to `maxNameLength` bytes of UTF-8 without a terminator.
+/// As in Android, a HELLO without it does not decode, which marks the firmware as outdated.
 public struct Hello: Equatable, Sendable {
-    public static let byteCount = FirmwareVersion.byteCount + DeviceState.byteCount
+    /// `Version` and `DeviceState`, before the name.
+    public static let fixedByteCount = FirmwareVersion.byteCount + DeviceState.byteCount
+    /// `HELLO_MAX_NAME_LEN`.
+    public static let maxNameLength = 24
 
     public var version: FirmwareVersion
     public var deviceState: DeviceState
+    /// E.g. `kv4p-vhf-` and six hex digits; also the radio's Bluetooth name.
+    public var name: String
 
-    public init(version: FirmwareVersion, deviceState: DeviceState) {
+    public init(version: FirmwareVersion, deviceState: DeviceState, name: String) {
         self.version = version
         self.deviceState = deviceState
+        self.name = name
     }
 
     public init(decoding bytes: [UInt8]) throws(ProtocolError) {
-        try bytes.requireCount(Self.byteCount)
+        guard bytes.count > Self.fixedByteCount else {
+            throw .invalidLength(expected: Self.fixedByteCount + 1, actual: bytes.count)
+        }
+        let nameLength = bytes[Self.fixedByteCount]
+        guard (1...Self.maxNameLength).contains(Int(nameLength)) else { throw .invalidNameLength(nameLength) }
+        try bytes.requireCount(Self.fixedByteCount + 1 + Int(nameLength))
         version = try FirmwareVersion(decoding: Array(bytes.prefix(FirmwareVersion.byteCount)))
-        deviceState = try DeviceState(decoding: Array(bytes.dropFirst(FirmwareVersion.byteCount)))
+        deviceState = try DeviceState(
+            decoding: Array(bytes[FirmwareVersion.byteCount..<Self.fixedByteCount])
+        )
+        name = String(decoding: bytes.suffix(Int(nameLength)), as: UTF8.self)
     }
 
     public func encoded() -> [UInt8] {
-        version.encoded() + deviceState.encoded()
+        let name = Array(name.utf8)
+        return version.encoded() + deviceState.encoded() + [UInt8(name.count)] + name
     }
 }
 

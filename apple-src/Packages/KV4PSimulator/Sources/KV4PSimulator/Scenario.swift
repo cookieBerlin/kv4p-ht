@@ -34,6 +34,9 @@ public struct Scenario: Equatable, Sendable {
     /// `moduleMinRadioFreq()` … `moduleMaxRadioFreq()`, MHz.
     var frequencyRange: ClosedRange<Float> { moduleType.frequencyRange }
 
+    /// `formatDeviceName()`: band and Bluetooth device ID, which is all zeros for the simulator.
+    var deviceName: String { "kv4p-\(moduleType == .sa818UHF ? "uhf" : "vhf")-000000" }
+
     /// `moduleDefaultRadioFreq()`, MHz.
     var defaultFrequency: Float { startFrequency ?? (moduleType == .sa818UHF ? 435 : 144) }
 

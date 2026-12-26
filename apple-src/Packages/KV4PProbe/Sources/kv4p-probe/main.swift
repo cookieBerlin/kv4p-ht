@@ -290,6 +290,7 @@
                 let hello = try Hello(decoding: payload)
                 let version = hello.version
                 let state = hello.deviceState
+                print("name \(hello.name)")
                 print("firmware \(version.version), module \(version.moduleType), status \(version.radioModuleStatus)")
                 print("range \(version.minRadioFreq)–\(version.maxRadioFreq) MHz, window \(version.windowSize) bytes")
                 print("features \(String(version.features.rawValue, radix: 2))")

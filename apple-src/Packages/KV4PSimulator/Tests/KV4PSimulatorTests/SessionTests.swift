@@ -31,7 +31,8 @@ struct SessionTests {
                 ),
                 radioModuleStatus: .found,
                 mode: .stopped
-            )
+            ),
+            name: "kv4p-vhf-000000"
         )
         #expect(hello == .hello(expected))
     }
@@ -46,6 +47,7 @@ struct SessionTests {
         #expect(hello.version.moduleType == .sa818UHF)
         #expect([hello.version.minRadioFreq, hello.version.maxRadioFreq] == [400, 480])
         #expect(hello.deviceState.radio.freqRx == 435)
+        #expect(hello.name == "kv4p-uhf-000000")
     }
 
     @Test("BLE sessions advertise a 4096-byte window")

@@ -387,7 +387,7 @@ public struct RadioSimulator: Sendable {
             maxRadioFreq: range.upperBound,
             features: scenario.features
         )
-        return Hello(version: version, deviceState: deviceState)
+        return Hello(version: version, deviceState: deviceState, name: scenario.deviceName)
     }
 
     /// `loadPersistedRadioState()`.

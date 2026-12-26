@@ -43,6 +43,7 @@ struct RadioControllerTests {
     func connect() async throws {
         var setup = Setup()
         let snapshot = try await setup.ready()
+        #expect(snapshot.deviceName == "kv4p-vhf-000000")
         #expect(snapshot.firmware?.version == 17)
         #expect(snapshot.firmware?.windowSize == 4096)
         #expect(snapshot.deviceState?.radio.freqRx == 144)
@@ -190,6 +191,7 @@ struct RadioControllerTests {
         await setup.controller.disconnect()
         let disconnected = try #require(await setup.snapshots.next { $0.status == .disconnected })
         #expect(disconnected.firmware == nil)
+        #expect(disconnected.deviceName == nil)
         _ = try await setup.ready()
     }
 }

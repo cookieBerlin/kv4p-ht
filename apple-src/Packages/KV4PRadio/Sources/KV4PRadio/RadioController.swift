@@ -53,6 +53,8 @@ public enum AccessToneResult: Sendable {
 public struct RadioSnapshot: Equatable, Sendable {
     public var status: RadioStatus
     public var firmware: FirmwareVersion?
+    /// The name from `HELLO`, also the radio's Bluetooth name.
+    public var deviceName: String?
     /// The latest state reported by the device.
     public var deviceState: DeviceState?
     public var desired: HostDesiredState
@@ -139,6 +141,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     /// Numbers connection attempts, so a timer of an earlier attempt cannot fail a later one.
     private var attempt = 0
     private let diagnostics: DiagnosticLog?
+    /// From the `HELLO` of this session.
+    private var deviceName: String?
     /// Frames that could not be read in this session.
     private var unreadableFrames = 0
     private var didLogSendFailure = false
@@ -230,6 +234,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         endScan()
         desiredState.setPTT(false)
         desiredState.detach()
+        deviceName = nil
         publish(.disconnected)
     }
 
@@ -676,6 +681,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     private func handleHello(_ payload: [UInt8]) async {
         helloTimer?.cancel()
         guard let hello = try? Hello(decoding: payload) else { return fail(.invalidHello) }
+        deviceName = hello.name
         let version = hello.version
         guard version.version >= Self.minimumFirmwareVersion else { return fail(.firmwareTooOld(version.version)) }
         guard !Self.isForAndroid(version) else { return fail(.firmwareForAndroid) }
@@ -781,6 +787,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let next = RadioSnapshot(
             status: status,
             firmware: desiredState.firmware,
+            deviceName: deviceName,
             deviceState: desiredState.deviceState,
             desired: desiredState.desired,
             isInSync: desiredState.isAppliedStateInSync,

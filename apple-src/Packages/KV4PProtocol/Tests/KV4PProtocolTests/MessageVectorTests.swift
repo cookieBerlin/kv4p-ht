@@ -245,7 +245,7 @@ struct MessageVectorTests {
         #expect(encode(decoded) == bytes)
     }
 
-    /// Android returns no value for a wrong length and throws for an unknown module type.
+    /// Android returns no value for a wrong length or name length and throws for an unknown module type.
     private func check<T>(
         _ vector: Vector,
         decode: ([UInt8]) throws(ProtocolError) -> T,
@@ -255,7 +255,7 @@ struct MessageVectorTests {
         switch Result(catching: { () throws(ProtocolError) in try decode(bytes) }) {
         case .success(let decoded):
             try matches(try #require(vector.expected.value), decoded)
-        case .failure(.invalidLength):
+        case .failure(.invalidLength), .failure(.invalidNameLength):
             #expect(vector.expected.value == nil && vector.expected.error == nil)
         case .failure(.unknownRFModuleType):
             #expect(vector.expected.error == "invalidArgument")

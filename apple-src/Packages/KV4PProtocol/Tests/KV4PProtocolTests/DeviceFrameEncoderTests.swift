@@ -23,7 +23,7 @@ struct DeviceFrameEncoderTests {
             maxRadioFreq: 174,
             features: [.esp32AFSK]
         )
-        let hello = Hello(version: version, deviceState: Self.state)
+        let hello = Hello(version: version, deviceState: Self.state, name: "kv4p-vhf-000000")
         #expect(parse(DeviceFrameEncoder.hello(hello)) == [.command(.hello, payload: hello.encoded())])
     }
 

@@ -118,7 +118,7 @@ ignored. Payloads are capped at `PROTO_MTU = 2048` bytes.
 | `DEBUG_WARN` | `0x03` | UTF-8 text |
 | `DEBUG_DEBUG` | `0x04` | UTF-8 text |
 | `DEBUG_TRACE` | `0x05` | UTF-8 text |
-| `HELLO` | `0x06` | `Hello` (43 bytes, §4.3) |
+| `HELLO` | `0x06` | `Hello` (45 to 68 bytes, §4.3) |
 | `WINDOW_UPDATE` | `0x09` | `uint32 size` (§6) |
 | `DEVICE_STATE` | `0x0B` | `DeviceState` (26 bytes, §4.2) |
 | `RX_AUDIO` | `0x0C` | one IMA ADPCM block (§5) |
@@ -161,7 +161,15 @@ S-meter: `dBm = rssi · 1.2 − 160.8`; S1 = −141 dBm, S9 = −93 dBm, 6 dB pe
 then 20 dB steps up to bar 12, above −30 dBm = overload (13). Reference:
 `Protocol.calculateSMeterValue`.
 
-### 4.3 `Hello` (43 bytes) = `Version` (17) + `DeviceState` (26)
+### 4.3 `Hello` = `Version` (17) + `DeviceState` (26) + name (2 to 25)
+
+Since firmware 19, the 43 fixed bytes are followed by the device name: a `uint8`
+length of 1 to 24, then that many bytes of UTF-8, without a terminator. The
+firmware forms it as `kv4p-vhf-` or `kv4p-uhf-` and six hex digits of the
+Bluetooth device ID; it is also the radio's Bluetooth name. Android reads a
+`HELLO` only if its length matches the name exactly, and treats any other,
+including one without a name from older firmware, as outdated firmware
+(`Protocol.Hello.from`). Invalid UTF-8 becomes U+FFFD.
 
 `Version`:
 
@@ -182,7 +190,7 @@ then 20 dB steps up to bar 12, above −30 dBm = overload (13). Reference:
 | `1 << 2` | `HAS_ESP32_AFSK` — AFSK modem in firmware |
 | `1 << 3` | `HAS_FREEDV_2400B` — FreeDV 2400B modem in firmware |
 
-The Android app warns if `ver` is lower than its packaged firmware version.
+The Android app requires `ver` to equal its packaged firmware version exactly, and offers to flash it otherwise.
 
 ### 4.4 State flags (`uint16`)
 
