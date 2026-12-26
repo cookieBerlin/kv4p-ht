@@ -18,7 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight ci a11y a11y-mac screenshots site site-tools site-check
+.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight ci a11y a11y-mac sim-slim screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test
@@ -82,6 +82,12 @@ A11Y_DEVICES ?= iPhone 18 Pro,iPad Pro 11-inch (M5),iPhone Duo
 UI_TESTS ?= all
 a11y:
 	scripts/a11y.sh '$(APP_PROJECT)' '$(A11Y_DEVICES)' '$(UI_TESTS)'
+
+# Turns off the background services the simulators of `a11y` do not need, before their next boot (ADR-0085), with a
+# pinned SimSlim release; SIM_SLIM=off turns them on again. The simulators must be shut down. Not part of `ci`.
+SIM_SLIM ?= on
+sim-slim:
+	scripts/sim-slim.sh '$(SIM_SLIM)' '$(A11Y_DEVICES)'
 
 # The same audit on this Mac. It takes over the mouse and the keyboard while it runs, so it is started by hand only.
 a11y-mac:
