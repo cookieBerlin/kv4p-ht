@@ -93,6 +93,9 @@ struct SSTVPage: View {
                     editedSeries = SSTVTemplate(name: "", content: .series(.init()))
                 }
             }
+            #if os(macOS)
+                .capsuleMenu()
+            #endif
             .accessibilityIdentifier("sstv-new-template")
         }
     }

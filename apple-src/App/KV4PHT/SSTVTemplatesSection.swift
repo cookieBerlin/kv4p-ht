@@ -33,12 +33,8 @@ struct SSTVTemplatesSection: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 SSTVTemplateThumbnail(model: model, template: template)
                                     .aspectRatio(5 / 4, contentMode: .fit)
-                                // The label below says both; without this, they stay elements of their own as well.
-                                Group {
-                                    Text(template.name).font(.subheadline)
-                                    Text(template.detail).font(.caption).foregroundStyle(Color.strongSecondary)
-                                }
-                                .accessibilityHidden(true)
+                                Text(template.name).font(.subheadline)
+                                Text(template.detail).font(.caption).foregroundStyle(Color.strongSecondary)
                             }
                             .contentShape(.rect)
                             .accessibilityElement(children: .ignore)
@@ -48,6 +44,9 @@ struct SSTVTemplatesSection: View {
                         .contextMenu { menu(for: template) }
                     }
                 }
+                // The Mac makes the grid a group of its own, which needs a name.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Templates")
             }
             if let problem = library.problem ?? exportProblem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.strongSecondary)
