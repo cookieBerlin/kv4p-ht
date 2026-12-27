@@ -70,9 +70,10 @@ the `KV4PHT` scheme (signed to run locally, no developer account needed), or see
 
 The structure is the same on all devices, and similar to the Android app:
 
-- **On top:** the name of the active memory, the frequency, the squelch state and the S-meter; 🖥 and on a wide
-  📱 iPad, while connected, a small **Disconnect** at the top right. Type a frequency and press Return to
-  tune, or step it digit by digit (see *Receiving*).
+- **On top:** the VFO or the memory the radio is on, the **RX/TX** and **APRS** lights, the frequency with **−** and
+  **+**, the S-meter, the VFO buttons **A** and **B** and the **Squelch** menu; 🖥 and on a wide 📱 iPad, while
+  connected, a small **Disconnect** at the top right. 📱 With the iPhone turned sideways, the VFO buttons and the
+  squelch menu stand beside the S-meter. Type a frequency and press Return to tune, or step it (see *Receiving*).
 - **Below:** the memories, APRS and the map. 🖥 and on a wide 📱 iPad the header, the memories and **Push to talk**
   form a column on the left, and beside it a switch between **Packets**, **Chats** and **Map**, each with its symbol
   and name, or its symbol alone with large text, reaches from the top to the bottom of the window. With APRS switched off (⚙ **Settings → Pages**), the map has that side to itself; with both
@@ -165,6 +166,13 @@ disconnect yourself:
 
 ## Receiving
 
+- **VFO A and B:** two frequencies of your own. **A** or **B** tunes to it, also from a memory or a scan, and the
+  button of the VFO the radio is on is filled. What you type or step changes this VFO only; a memory leaves both as
+  they are. They are kept on this device and not synced. Without a stored one, a VFO starts at 144.000 MHz (UHF:
+  435.000 MHz). 🖥 **VFO A** ⌘1 and **VFO B** ⌘2 are in the *Radio* menu.
+- **Up and down:** on a VFO, **+** and **−** step by one channel (12.5 or 25 kHz) and stop at the limits of the radio.
+  On a memory, they go to the next or previous memory of the group shown that the radio receives, and wrap around at
+  the ends. Hold one to repeat. While you transmit or scan, they are off. 🖥 ⌥⌘↑ and ⌥⌘↓ do the same.
 - **Frequency:** type it in MHz and press Return (📱 **Done**). Before the radio is connected, the field shows
   `---.----`. As in the Android app, `1467`
   becomes 146.7 MHz and frequencies outside the module range are set to the
@@ -178,12 +186,11 @@ disconnect yourself:
   - The radio tunes at once. While you transmit, the frequency stays as it is.
   - A step leaves the memory, so its name above the frequency goes. The line stays, and the frequency does not move.
   - 🖥 Scroll over a digit, which is highlighted. In the field, ↑ and ↓ step the digit at the cursor.
-  - 📱 Swipe up or down on a digit. **−** and **+** beside the frequency step by one channel, and repeat while you hold
-    them.
+  - 📱 Swipe up or down on a digit. **−** and **+** beside the frequency also step a VFO by one channel.
   - For a station a little off the raster, step by the digit exactly: 🖥 hold ⌥, 📱 hold the digit for a moment before
     you swipe.
   - With VoiceOver, swipe up or down on the frequency to step it by one channel.
-- **Bandwidth:** 12.5 or 25 kHz. **Squelch:** 0 (open) to 8. With 0, the speaker is always on, also without a
+- **Bandwidth:** 12.5 or 25 kHz. **Squelch:** 0 (open) to 8, chosen in the **Squelch** menu below the S-meter. With 0, the speaker is always on, also without a
   signal; the settings warn about it in red.
 - **TX/RX tone (CTCSS):** one of the 38 standard tones or *None*.
 - **High power** and the **audio filters** (pre-emphasis, high-pass, low-pass).
@@ -195,9 +202,11 @@ disconnect yourself:
   you let go. While you transmit or scan, the squelch cannot change. VoiceOver reads the
   S-meter as a slider of the squelch: it reads the level and the squelch, and changes the
   squelch by one step up or down.
-- **Squelch indicator:** a green speaker while a signal is received and played, a
-  crossed-out speaker otherwise. The radio mutes the audio itself while the squelch
-  is closed.
+- **RX/TX light:** a filled green circle and **RX** while a signal opens the squelch, a filled red circle and **TX**
+  while the radio transmits, otherwise an empty circle and **RX/TX**. An hourglass and **WAIT** mean that a packet
+  goes out before your voice (see *Transmitting*). The radio mutes the audio itself while the squelch is closed.
+- **APRS light:** shown with APRS switched on. **APRS off** while neither the position beacon nor digipeating is on,
+  **APRS** with a filled circle while one is, and a short flash for each packet received or sent meanwhile.
 - **Volume:** the slider in the header (📱 on an iPhone, in ⚙ **Settings** under *Audio*) sets the playback volume in the app; the
   Mac's own volume applies on top. The audio plays on the current output device
   and moves along when you plug in headphones.
@@ -235,6 +244,11 @@ disconnect yourself:
   open.
 
 ## Transmitting
+
+A packet on another frequency than the tuned one, such as a beacon on 144.800 MHz, waits in the radio until that
+channel is free, and the radio listens there meanwhile; the status says so. It cannot transmit your voice until the
+packet has gone. **Push to talk** then shows **WAIT** and waits up to 10 s: start speaking when the light shows
+**TX**. If the channel stays busy, PTT ends with a message.
 
 Transmitting requires a license and an antenna or dummy load.
 
@@ -445,9 +459,16 @@ and another only after a beacon has worked in between. Turn on *Position beacon*
 where digipeating and the APRS-IS switches are too. The app sends your position right away and then every five
 minutes, as long as the radio is connected and receiving. Choose the symbol
 others see (phone, car, house, …) and, under *Position accuracy*, round the position
-to about 50, 100, 500 or 1000 m. While the beacon is on, the APRS list says so. Your own beacons appear in the list. Beacons go out on the current TX frequency, or
-on the APRS frequency chosen next to the symbol (144.390 … 145.825 MHz); the
-radio returns to its frequency afterwards.
+to about 50, 100, 500 or 1000 m. While the beacon is on, the APRS list says so. Your own beacons appear in the list.
+
+**Beacon frequency:** *Beacon on* sets where beacons go. Without a choice, a VHF radio sends on **144.800 MHz**, the
+APRS frequency of most of the world. Other regions use others, for example 144.390 MHz in North America. A UHF
+radio has no default: its beacons stay off until you choose a frequency, and the app says so. *Current frequency*
+sends on the tuned channel, which may be a repeater; the settings warn about it. The radio returns to your channel
+after the beacon. A beacon waits while you transmit or scan, and your TX frequency limits apply.
+
+If you had the beacon on without a chosen frequency in an earlier version, beacons used the tuned channel. They now
+use 144.800 MHz, and a notice says so once.
 
 **Digipeat** turns the Mac into a fill-in digipeater: packets whose next hop is
 `WIDE1-1` or your callsign are repeated once, with your callsign in the path.
@@ -549,9 +570,10 @@ no position for it. Both switches stay on this device.
 📱 The [sideloaded app](#sideloading-on-iphone-and-ipad) has no iCloud sync, and says so in this place.
 
 **iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
-tone, the APRS symbol, position accuracy, beacon frequency and interval, the units and the
+tone, the APRS symbol, position accuracy, beacon frequency (also *Current frequency*) and interval, the units and the
 frequency limits to your other iPhones, iPads and Macs with the same Apple ID. A change can take a
 while to arrive. The radio, the memory group, other audio, mic gain, listen only and the
+VFOs and the
 switches for APRS, the map, the beacon and the background, digipeating, the iGate and the APRS-IS feed stay on each device.
 For memories, a change of the switch takes effect at the next start. If two devices change the
 same field at once, the later change counts. The same memory on two devices becomes one once it

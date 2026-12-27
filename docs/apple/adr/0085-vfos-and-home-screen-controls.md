@@ -1,0 +1,36 @@
+# ADR-0085: VFOs and home screen controls
+
+- **Status:** Proposed
+- **Date:** 2026-12-27
+
+## Context
+
+[ADR-0082](0082-feature-parity-with-android.md) asks for the same features in both apps. The home screen gets two
+VFOs, up and down, lights for RX/TX and APRS and a squelch control, and beacons get a frequency of their own. The
+behaviour is written down in [the parity plan](../parity-plan.md); this records the decisions for the Apple app.
+
+## Decision
+
+- **VFO A and B** are kept on each device, like the chosen radio and tuning ([ADR-0051](0051-settings-on-all-devices.md)):
+  they describe what this radio is doing, not what the operator prefers. They are not synced.
+- **One header** on iPhone, iPad and Mac: the VFO or memory name with the lights, the frequency with − and +, the
+  S-meter, then the VFO buttons and the squelch menu. On an iPhone on its side, these stand beside the S-meter.
+- **− and +** step the VFO by the raster, or go through the memories of the shown group
+  ([ADR-0064](0064-stepping-the-frequency.md) keeps the digit steps). The Mac gets them too.
+- **A squelch menu** in addition to the mark on the S-meter ([ADR-0050](0050-squelch-on-the-s-meter.md)): the drag
+  stays, but it is hard to discover. The menu takes little room.
+- **Lights** have a symbol and a word each, never the colour alone. The RX/TX light replaces the squelch symbol.
+- **Beacon frequency:** no choice means 144.800 MHz on VHF and no beacon on UHF. *Current frequency* is a choice of
+  its own, so that stored settings without the marker no longer send on the tuned channel; a one-time notice tells
+  users who had the beacon on.
+- **A packet waiting for a free channel** keeps the firmware from keying, without a time limit. While one may be
+  waiting (a packet off the tuned channel, until the radio reported its transmission, at most 2 minutes), PTT and
+  the access tone wait 10 s instead of 2 s and the app shows **WAIT**.
+
+## Consequences
+
+- The header is one line taller on a phone held upright.
+- On a busy APRS channel, PTT can still give up; only the firmware can change that
+  ([proposals](../../firmware-todo.md)).
+- If the report of the packet's transmission is lost, **WAIT** may show during a later PTT; the transmission is not
+  affected.

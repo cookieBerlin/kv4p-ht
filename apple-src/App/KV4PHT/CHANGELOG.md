@@ -12,8 +12,16 @@ own, with its version, build and date.
 - Works with firmware 19 of the kv4p HT. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*.
 - A warning when the radio's board configuration (NVS) is missing, and crash reports of the radio in
   problem reports.
+- VFO A and B on the home screen, kept on each device. 🖥 ⌘1 and ⌘2 select them, ⌥⌘↑ and ⌥⌘↓ go up and down.
+- RX/TX and APRS lights, and a Squelch menu below the S-meter.
 
 ### Changed
+
+- **−** and **+** now also show on the Mac, and on a memory go to the previous or next memory.
+- Position beacons without a chosen frequency go out on 144.800 MHz instead of the tuned channel; on UHF they stay
+  off until you choose one. Choose *Current frequency* for the former behaviour.
+- The RX/TX light replaces the speaker symbol.
+- **Push to talk** waits while a beacon goes out first, and the status says so.
 
 - 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
 - With the nightly build of firmware 17 the app still works, and recommends the update.

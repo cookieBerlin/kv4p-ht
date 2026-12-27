@@ -103,6 +103,17 @@ app. The app uses Codec2 1.2.0 in mode 1300, built from the same upstream
 source as the Android app ([ADR-0027](adr/0027-freedv-voice-and-codec2-vendoring.md)).
 Firmware 19 has the modem ([Which firmware do I need?](#which-firmware-do-i-need)).
 
+## Why do my beacons now go out on 144.800 MHz?
+
+Earlier versions sent them on the tuned frequency unless you chose another, so they could go out over a repeater.
+Choose the APRS frequency of your region in ⚙ **Settings → APRS** under *Beacon on*, for example 144.390 MHz in
+North America. *Current frequency* keeps the former behaviour.
+
+## Why does Push to talk show WAIT?
+
+A packet, such as a beacon on another frequency, is waiting for a free channel. The radio cannot transmit your voice
+until it has gone, and you hear the packet's channel meanwhile. Start speaking when the light shows **TX**.
+
 ## Why do I hear audio a moment after the squelch opens?
 
 The app buffers about 60 ms of audio before playing, so that Bluetooth timing
