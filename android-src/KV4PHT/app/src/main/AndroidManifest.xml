@@ -27,6 +27,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <application
+        android:name=".diagnostics.DiagnosticsApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -109,6 +110,33 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
         </activity>
+
+        <activity
+            android:name=".diagnostics.LogActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
+            android:name=".diagnostics.LogViewActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
+            android:name=".diagnostics.ReportActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
+            android:name=".ui.ChangelogActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/report_paths" />
+        </provider>
 
         <service
                 android:name=".radio.RadioAudioService"

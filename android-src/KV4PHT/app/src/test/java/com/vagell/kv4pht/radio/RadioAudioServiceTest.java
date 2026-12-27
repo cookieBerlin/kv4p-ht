@@ -72,6 +72,8 @@ public class RadioAudioServiceTest {
         Shadows.shadowOf((Application) service.getApplicationContext())
                 .grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT);
         selectBand(Protocol.RfModuleType.RF_SA818_VHF, 134f, 174f);
+        // Transmitting needs a callsign (ADR-0047).
+        service.setCallsign("N0CALL");
     }
 
     @Test public void crashDumpIsLoggedAsFirmwareError() throws Exception {
@@ -972,6 +974,7 @@ public class RadioAudioServiceTest {
     private void assertPttKeysOnceAfterHeadsetMicRoutesAndReleasesIt(boolean useBle) throws Exception {
         RoutedBluetoothService routedService = Robolectric.buildService(RoutedBluetoothService.class).get();
         service = routedService;
+        service.setCallsign("N0CALL");
         Shadows.shadowOf((Application) service.getApplicationContext())
                 .grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT);
         AudioManager audioManager = service.getSystemService(AudioManager.class);

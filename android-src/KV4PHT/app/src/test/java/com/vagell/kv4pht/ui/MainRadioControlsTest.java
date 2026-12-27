@@ -67,10 +67,12 @@ public class MainRadioControlsTest {
         final List<String> tuned = new ArrayList<>();
         final List<String> tones = new ArrayList<>();
         boolean sendingTone;
+        boolean canSend = true;
         MainRadioControls controls;
 
         @Override public RadioMode getMode() { return mode; }
         @Override public boolean isRadioConnected() { return true; }
+        @Override public boolean canSendOnAir() { return canSend; }
         @Override public RadioModuleType getRadioType() { return RadioModuleType.VHF; }
         @Override public float getMinRadioFreq() { return 134f; }
         @Override public float getMaxRadioFreq() { return 174f; }
@@ -301,5 +303,22 @@ public class MainRadioControlsTest {
         controls.refresh();
         ShadowLooper.idleMainLooper();
         assertEquals(0, changes[0]);
+    }
+
+    @Test public void withoutPermissionToTransmitThereIsNoToneButtonAndNoActiveBeacon() {
+        service.canSend = false;
+        load(AppSetting.SETTING_ACCESS_TONE_HZ, "1750", AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+            AppSetting.SETTING_DIGIPEAT_PACKETS, "true");
+
+        assertEquals(View.GONE, activity.findViewById(R.id.toneButton).getVisibility());
+        assertEquals(activity.getString(R.string.aprs_light_off),
+            activity.findViewById(R.id.aprsIndicator).getContentDescription());
+    }
+
+    @Test public void aprsSwitchedOffHidesItsLightAndAsksNothingAboutBeacons() {
+        load(AppSetting.SETTING_APRS_ENABLED, "false", AppSetting.SETTING_APRS_BEACON_POSITION, "true");
+
+        assertEquals(View.INVISIBLE, activity.findViewById(R.id.aprsIndicator).getVisibility());
+        assertEquals(0, notices);
     }
 }

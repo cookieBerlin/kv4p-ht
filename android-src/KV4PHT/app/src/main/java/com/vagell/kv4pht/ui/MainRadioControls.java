@@ -87,6 +87,7 @@ class MainRadioControls {
     private boolean draggingSquelch;
     private boolean txActive;
     private boolean squelched;
+    private boolean aprsEnabled = true;
     private boolean beaconing;
     private boolean digipeating;
     private boolean seedPending;
@@ -158,6 +159,7 @@ class MainRadioControls {
         tone = AccessTone.fromSettings(settings.get(AppSetting.SETTING_ACCESS_TONE_HZ),
             settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
             settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
+        aprsEnabled = !"false".equals(settings.get(AppSetting.SETTING_APRS_ENABLED));
         beaconing = Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_BEACON_POSITION));
         digipeating = Boolean.parseBoolean(settings.get(AppSetting.SETTING_DIGIPEAT_PACKETS));
         if (seedPending) {
@@ -165,7 +167,7 @@ class MainRadioControls {
             seedRadio();
         }
         RadioAudioService service = host.service();
-        if (!beaconNoticeShown && service != null
+        if (aprsEnabled && !beaconNoticeShown && service != null
                 && BeaconNotice.isDue(service.getRadioType(), settings)) {
             beaconNoticeShown = true;
             host.showBeaconNotice();
@@ -385,7 +387,11 @@ class MainRadioControls {
     }
 
     private void showAprsLight(@Nullable RadioAudioService service) {
-        aprs.setActive(beaconing && !(service != null && service.isBeaconFrequencyMissing()), digipeating);
+        // Off as a whole, the light goes too; without permission to transmit, nothing is active.
+        aprsLight.setVisibility(aprsEnabled ? View.VISIBLE : View.INVISIBLE);
+        boolean allowed = service == null || service.canSendOnAir();
+        aprs.setActive(allowed && beaconing && !(service != null && service.isBeaconFrequencyMissing()),
+            allowed && digipeating);
         switch (aprs.state(SystemClock.uptimeMillis())) {
             case ON:
                 showLight(aprsLight, R.drawable.light_on, R.string.aprs_light_text, R.string.aprs_light_on);
@@ -425,7 +431,8 @@ class MainRadioControls {
     }
 
     private void showToneButton(@Nullable RadioAudioService service, boolean connected) {
-        boolean shown = tone != null && connected && !service.isFreeDv2400bEnabled()
+        boolean shown = tone != null && connected && service.canSendOnAir()
+            && !service.isFreeDv2400bEnabled()
             && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
         toneButton.setVisibility(shown ? View.VISIBLE : View.GONE);

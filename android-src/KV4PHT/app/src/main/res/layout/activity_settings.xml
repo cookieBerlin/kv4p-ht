@@ -65,6 +65,37 @@
                     </com.google.android.material.textfield.TextInputEditText>
                 </com.google.android.material.textfield.TextInputLayout>
 
+                <Switch
+                    android:id="@+id/listenOnlySwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:text="@string/listen_only"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/listen_only_help"
+                    android:textColor="@color/primary_deselected"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/stationWarning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:drawableStart="@drawable/ic_warning"
+                    android:drawablePadding="8dp"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/station_warning"
+                    android:textColor="@color/light_tx"
+                    android:textSize="16sp"
+                    android:visibility="gone" />
+
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -277,6 +308,48 @@
                         android:padding="0dp" />
 
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:accessibilityHeading="true"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/pages"
+                    android:textColor="@color/primary_deselected"
+                    android:textSize="16sp" />
+
+                <!-- One switch per part of the app that can go; the map adds its own when it comes. -->
+                <LinearLayout
+                    android:id="@+id/pagesSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <Switch
+                        android:id="@+id/aprsPageSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:minHeight="48dp"
+                        android:text="@string/aprs"
+                        android:textColor="@color/primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/jost"
+                        android:text="@string/aprs_page_help"
+                        android:textColor="@color/primary_deselected"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/aprsSettingsSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -553,6 +626,8 @@
                     android:textColor="@color/primary"
                     android:textSize="18dp"
                     android:trackTintMode="add" />
+
+                </LinearLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -1063,6 +1138,18 @@
                         android:textColor="@color/primary"
                         android:textSize="18dp"
                         android:layout_gravity="center_vertical" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/whatsNewButton"
+                        style="@style/Widget.KV4PHT.Link"
+                        android:onClick="whatsNewClicked"
+                        android:text="@string/whats_new" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/loggingButton"
+                        style="@style/Widget.KV4PHT.Link"
+                        android:onClick="loggingClicked"
+                        android:text="@string/logging" />
                 </LinearLayout>
 
             </LinearLayout>

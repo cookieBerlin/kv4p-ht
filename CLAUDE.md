@@ -53,7 +53,9 @@ These rules apply to all work on the Apple port (`apple-src/`, `docs/apple/`,
    [`docs/apple/faq.md`](docs/apple/faq.md) in the same pull request, and adds a line
    under *Unreleased* in [`apple-src/App/KV4PHT/CHANGELOG.md`](apple-src/App/KV4PHT/CHANGELOG.md),
    as *Added*, *Changed* or *Fixed*, with what users notice only
-   ([ADR-0069](docs/apple/adr/0069-changelog.md)).
+   ([ADR-0069](docs/apple/adr/0069-changelog.md)). A change that Android users notice goes into
+   [the Android changelog](android-src/KV4PHT/app/src/main/assets/CHANGELOG.md) instead
+   ([ADR-0086](docs/apple/adr/0086-one-changelog-per-app.md)).
 
 ## Commits and branches
 
