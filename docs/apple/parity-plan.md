@@ -33,7 +33,7 @@ Work packages for operator feedback and for the same feature set in both apps
 |---|---|---|---|
 | ✅ | W1 | Build workflows: Android APK; iOS IPA without iCloud and its sideloading source JSON | both |
 | ⬜ | W2 | Protocol and firmware v19: HELLO with device name, new flags, crash report, bundled firmware | Apple |
-| ⬜ | W3 | Shared behaviour above | Android |
+| ✅ | W3 | Shared behaviour above | Android |
 | ⬜ | W4 | Shared behaviour above, as far as missing | Apple |
 
 ## Wave 2: Android catches up
