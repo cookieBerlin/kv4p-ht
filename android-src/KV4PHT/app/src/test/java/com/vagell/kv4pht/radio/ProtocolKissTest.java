@@ -33,9 +33,98 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class ProtocolKissTest {
+
+    @Test
+    public void stalledFlowControlDoesNotBlockPttOrDeviceStateIndefinitely() throws Exception {
+        List<byte[]> frames = new ArrayList<>();
+        Protocol.Sender sender = new Protocol.Sender(frames::add, true);
+        sender.setFlowControlWindow(0);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> audio = executor.submit(() -> sender.txAudio(new byte[128], 128));
+            Future<?> desiredState = executor.submit(() ->
+                sender.sendDesiredState(Protocol.HostDesiredState.builder().build()));
+            audio.get(1, TimeUnit.SECONDS);
+            desiredState.get(1, TimeUnit.SECONDS);
+
+            sender.setFlowControlWindow(1024);
+            assertEquals(1, frames.size());
+            sender.sendDesiredState(Protocol.HostDesiredState.builder().build());
+            assertEquals(2, frames.size());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void stalledFlowControlSendsLatestDesiredStateWhenWindowReturns() {
+        List<byte[]> frames = new ArrayList<>();
+        Protocol.Sender sender = new Protocol.Sender(frames::add, true);
+        sender.setFlowControlWindow(0);
+        sender.sendDesiredState(Protocol.HostDesiredState.builder().sequence(1).build());
+        Protocol.HostDesiredState latest = Protocol.HostDesiredState.builder().sequence(2).build();
+        sender.sendDesiredState(latest);
+
+        List<byte[]> expected = new ArrayList<>();
+        new Protocol.Sender(expected::add, false).sendDesiredState(latest);
+        sender.setFlowControlWindow(1024);
+
+        assertEquals(1, frames.size());
+        assertArrayEquals(expected.get(0), frames.get(0));
+    }
+
+    @Test
+    public void digitalFrameWaitsForWindowUpdate() throws Exception {
+        List<byte[]> frames = Collections.synchronizedList(new ArrayList<>());
+        Protocol.Sender sender = new Protocol.Sender(frames::add, true);
+        sender.setFlowControlWindow(0);
+        Thread writer = new Thread(() -> sender.txDigital(new byte[]{1, 2, 3}));
+        writer.start();
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (writer.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+                Thread.yield();
+            }
+            assertEquals(Thread.State.WAITING, writer.getState());
+            assertTrue(frames.isEmpty());
+
+            sender.enlargeFlowControlWindow(1024);
+            writer.join(1000);
+            assertFalse(writer.isAlive());
+            assertEquals(1, frames.size());
+        } finally {
+            writer.interrupt();
+            writer.join(1000);
+        }
+    }
+
+    @Test
+    public void enlargingWindowFlushesPendingDesiredStateBeforeLaterAudio() {
+        List<byte[]> frames = new ArrayList<>();
+        Protocol.Sender sender = new Protocol.Sender(frames::add, true);
+        sender.setFlowControlWindow(0);
+        Protocol.HostDesiredState state = Protocol.HostDesiredState.builder().sequence(7).build();
+        sender.sendDesiredState(state);
+
+        sender.enlargeFlowControlWindow(1024);
+        sender.txAudio(new byte[128], 128);
+
+        List<byte[]> expected = new ArrayList<>();
+        Protocol.Sender unrestricted = new Protocol.Sender(expected::add, false);
+        unrestricted.sendDesiredState(state);
+        unrestricted.txAudio(new byte[128], 128);
+        assertEquals(2, frames.size());
+        assertArrayEquals(expected.get(0), frames.get(0));
+        assertArrayEquals(expected.get(1), frames.get(1));
+    }
     private boolean called;
     private int commandCallCount;
     private Protocol.RcvCommand command;
@@ -286,6 +375,18 @@ public class ProtocolKissTest {
     }
 
     @Test
+    public void parserDeliversCrashDumpAsOneMessage() {
+        byte[] report = "Stored core dump: task=loopTask\nStored backtrace: 0x40083805"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        newParser().processBytes(buildKissFrame(
+                Protocol.KISS_CMD_SETHARDWARE, buildKv4pVendorPayload(0x11, report)));
+
+        assertEquals(1, commandCallCount);
+        assertEquals(Protocol.RcvCommand.COMMAND_DEBUG_CRASHDUMP, command);
+        assertArrayEquals(report, payload);
+    }
+
+    @Test
     public void parserValidatesVendorPrefixAndVersion() {
         Protocol.KissParser parser = newParser();
         parser.processBytes(buildKissFrame(
@@ -406,7 +507,7 @@ public class ProtocolKissTest {
         versionPayload.put((byte) 1);
         versionPayload.putFloat(400.0f);
         versionPayload.putFloat(480.0f);
-        versionPayload.put((byte) 0x0B);
+        versionPayload.put((byte) 0x6B);
 
         java.util.Optional<Protocol.FirmwareVersion> parsed = Protocol.FirmwareVersion.from(versionPayload, 0, versionPayload.array().length);
 
@@ -419,11 +520,109 @@ public class ProtocolKissTest {
         assertTrue(parsed.get().isHasHl());
         assertTrue(parsed.get().isHasPhysPtt());
         assertTrue(parsed.get().isHasFreeDv2400b());
+        assertTrue(parsed.get().isHasNvsStatus());
+        assertTrue(parsed.get().isNvsMissing());
+    }
+
+    @Test
+    public void firmwareVersionParsesNvsPresentAndLegacyFeatureBytes() {
+        java.nio.ByteBuffer versionPayload = java.nio.ByteBuffer.allocate(17).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        versionPayload.putShort((short) 17);
+        versionPayload.put((byte) 'f');
+        versionPayload.putInt(2048);
+        versionPayload.put((byte) 1);
+        versionPayload.putFloat(400.0f);
+        versionPayload.putFloat(480.0f);
+        versionPayload.put((byte) (Protocol.FEATURE_HAS_NVS_STATUS));
+
+        java.util.Optional<Protocol.FirmwareVersion> parsed =
+                Protocol.FirmwareVersion.from(versionPayload, 0, versionPayload.array().length);
+        assertTrue(parsed.isPresent());
+        assertTrue(parsed.get().isHasNvsStatus());
+        assertFalse(parsed.get().isNvsMissing());
+
+        versionPayload.put(16, (byte) 0);
+        java.util.Optional<Protocol.FirmwareVersion> legacy =
+                Protocol.FirmwareVersion.from(versionPayload, 0, versionPayload.array().length);
+        assertTrue(legacy.isPresent());
+        assertFalse(legacy.get().isHasNvsStatus());
+        assertFalse(legacy.get().isNvsMissing());
+    }
+
+    @Test
+    public void helloParsesLengthPrefixedUtf8DeviceName() {
+        byte[] name = "kv4p-vhf-ACB71C".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ByteBuffer helloPayload = ByteBuffer.allocate(43 + 1 + name.length)
+                .order(ByteOrder.LITTLE_ENDIAN);
+        helloPayload.putShort((short) 19);
+        helloPayload.put((byte) 'f');
+        helloPayload.putInt(2048);
+        helloPayload.put((byte) 0);
+        helloPayload.putFloat(134.0f);
+        helloPayload.putFloat(174.0f);
+        helloPayload.put((byte) 0);
+        helloPayload.putInt(9);
+        helloPayload.putInt(42);
+        helloPayload.putShort((short) Protocol.HOST_STATE_RADIO_CONFIG_VALID);
+        helloPayload.put(Protocol.DRA818_12K5);
+        helloPayload.putFloat(144.3900f);
+        helloPayload.putFloat(144.3900f);
+        helloPayload.put((byte) 4);
+        helloPayload.put((byte) 5);
+        helloPayload.put((byte) 6);
+        helloPayload.put((byte) 'f');
+        helloPayload.put((byte) Protocol.DeviceMode.DEVICE_MODE_STOPPED.getValue());
+        helloPayload.put((byte) 0);
+        helloPayload.put((byte) 123);
+        helloPayload.put((byte) name.length);
+        helloPayload.put(name);
+
+        java.util.Optional<Protocol.Hello> parsed = Protocol.Hello.from(
+                helloPayload, 0, helloPayload.array().length);
+
+        assertTrue(parsed.isPresent());
+        assertEquals(19, parsed.get().getVersion().getVer());
+        assertEquals("kv4p-vhf-ACB71C", parsed.get().getName());
+    }
+
+    @Test
+    public void helloRejectsMissingOrMalformedDeviceNameWithoutThrowing() {
+        ByteBuffer fixed = ByteBuffer.allocate(43).order(ByteOrder.LITTLE_ENDIAN);
+        fixed.putShort((short) 19);
+        fixed.put((byte) 'f');
+        fixed.putInt(2048);
+        fixed.put((byte) 0);
+        fixed.putFloat(134.0f);
+        fixed.putFloat(174.0f);
+        fixed.put((byte) 0);
+
+        assertFalse(Protocol.Hello.from(null, 0, 43).isPresent());
+        assertFalse(Protocol.Hello.from(fixed, 0, 42).isPresent());
+        assertFalse(Protocol.Hello.from(fixed, -1, 43).isPresent());
+
+        ByteBuffer emptyName = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        emptyName.put(fixed.array());
+        emptyName.put((byte) 0);
+        assertFalse(Protocol.Hello.from(emptyName, 0, 44).isPresent());
+
+        ByteBuffer truncatedName = ByteBuffer.allocate(45).order(ByteOrder.LITTLE_ENDIAN);
+        truncatedName.put(fixed.array());
+        truncatedName.put((byte) 4);
+        truncatedName.put((byte) 'k');
+        assertFalse(Protocol.Hello.from(truncatedName, 0, 45).isPresent());
+
+        ByteBuffer oversizedName = ByteBuffer.allocate(43 + 1 + 25)
+                .order(ByteOrder.LITTLE_ENDIAN);
+        oversizedName.put(fixed.array());
+        oversizedName.put((byte) 25);
+        assertFalse(Protocol.Hello.from(oversizedName, 0, 69).isPresent());
     }
 
     @Test
     public void helloCarriesVersionAndInitialDeviceStatePayload() {
-        java.nio.ByteBuffer helloPayload = java.nio.ByteBuffer.allocate(43).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        byte[] name = "kv4p-vhf-ACB71C".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        java.nio.ByteBuffer helloPayload = java.nio.ByteBuffer.allocate(43 + 1 + name.length)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
         helloPayload.putShort((short) 16);
         helloPayload.put((byte) 'f');
         helloPayload.putInt(2048);
@@ -444,6 +643,8 @@ public class ProtocolKissTest {
         helloPayload.put((byte) Protocol.DeviceMode.DEVICE_MODE_STOPPED.getValue());
         helloPayload.put((byte) 0);
         helloPayload.put((byte) 123);
+        helloPayload.put((byte) name.length);
+        helloPayload.put(name);
         byte[] frame = buildKissFrame(
             Protocol.KISS_CMD_SETHARDWARE,
             buildKv4pVendorPayload(Protocol.RcvCommand.COMMAND_HELLO.getValue(), helloPayload.array()));
@@ -463,6 +664,7 @@ public class ProtocolKissTest {
         assertEquals(9, parsed.get().getDeviceState().getAppliedSequence());
         assertEquals(42, parsed.get().getDeviceState().getMemoryId());
         assertEquals(123, parsed.get().getDeviceState().getLatestRssi());
+        assertEquals("kv4p-vhf-ACB71C", parsed.get().getName());
     }
 
     @Test
@@ -504,7 +706,7 @@ public class ProtocolKissTest {
     }
 
     @Test
-    public void helloRequiresVersionAndDeviceState() {
+    public void helloRequiresVersionDeviceStateAndName() {
         java.nio.ByteBuffer versionOnly = java.nio.ByteBuffer.allocate(17).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         versionOnly.putShort((short) 16);
         versionOnly.put((byte) 'f');
@@ -517,7 +719,9 @@ public class ProtocolKissTest {
         assertTrue(Protocol.FirmwareVersion.from(versionOnly, 0, versionOnly.array().length).isPresent());
         assertFalse(Protocol.Hello.from(versionOnly, 0, versionOnly.array().length).isPresent());
 
-        java.nio.ByteBuffer withDeviceState = java.nio.ByteBuffer.allocate(43).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        byte[] name = "kv4p-vhf-ACB71C".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        java.nio.ByteBuffer withDeviceState = java.nio.ByteBuffer.allocate(43 + 1 + name.length)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
         withDeviceState.put(versionOnly.array());
         withDeviceState.putInt(9);
         withDeviceState.putInt(42);
@@ -533,6 +737,11 @@ public class ProtocolKissTest {
         withDeviceState.put((byte) 0);
         withDeviceState.put((byte) 123);
 
+        assertFalse(Protocol.Hello.from(withDeviceState, 0, 43).isPresent());
+
+        withDeviceState.put((byte) name.length);
+        withDeviceState.put(name);
+
         java.util.Optional<Protocol.Hello> parsedWithDeviceState =
             Protocol.Hello.from(withDeviceState, 0, withDeviceState.array().length);
 
@@ -540,6 +749,7 @@ public class ProtocolKissTest {
         assertEquals(16, parsedWithDeviceState.get().getVersion().getVer());
         assertNotNull(parsedWithDeviceState.get().getDeviceState());
         assertEquals(42, parsedWithDeviceState.get().getDeviceState().getMemoryId());
+        assertEquals("kv4p-vhf-ACB71C", parsedWithDeviceState.get().getName());
     }
 
     @Test
@@ -802,6 +1012,7 @@ public class ProtocolKissTest {
             .flags(Protocol.HOST_STATE_RADIO_CONFIG_VALID
                 | Protocol.HOST_STATE_PTT_REQUESTED
                 | Protocol.HOST_STATE_RX_AUDIO_OPEN
+                | Protocol.HOST_STATE_SQ_OPEN_OVERRIDE
                 | Protocol.HOST_STATE_HIGH_POWER
                 | Protocol.HOST_STATE_FREEDV_2400B)
             .bw(Protocol.DRA818_25K)
@@ -824,9 +1035,50 @@ public class ProtocolKissTest {
         int flags = sender.sentStates.get(1).getFlags();
         assertEquals(0, flags & Protocol.HOST_STATE_PTT_REQUESTED);
         assertEquals(0, flags & Protocol.HOST_STATE_RX_AUDIO_OPEN);
+        assertEquals(0, flags & Protocol.HOST_STATE_SQ_OPEN_OVERRIDE);
         assertNotEquals(0, flags & Protocol.HOST_STATE_HIGH_POWER);
         assertNotEquals(0, flags & Protocol.HOST_STATE_FREEDV_2400B);
         assertNotEquals(0, flags & Protocol.HOST_STATE_ENABLE_STATUS_REPORTS);
+    }
+
+    @Test
+    public void physicalButtonBitsAndSquelchOverrideAreIndependent() {
+        RadioModuleController controller = new RadioModuleController();
+        Protocol.DeviceState first = Protocol.DeviceState.builder()
+            .flags(Protocol.DEVICE_STATE_PHYS_PTT_DOWN)
+            .mode(Protocol.DeviceMode.DEVICE_MODE_RX)
+            .build();
+        controller.seedFromDeviceState(first);
+        assertTrue(controller.isPhysPttDown());
+        assertFalse(controller.isPhysPtt2Down());
+
+        controller.updateDeviceState(Protocol.DeviceState.builder()
+            .flags(Protocol.DEVICE_STATE_PHYS_PTT2_DOWN | Protocol.HOST_STATE_SQ_OPEN_OVERRIDE)
+            .mode(Protocol.DeviceMode.DEVICE_MODE_RX)
+            .build());
+        assertTrue(controller.didPhysPttChange());
+        assertTrue(controller.didPhysPtt2Change());
+        assertFalse(controller.isPhysPttDown());
+        assertTrue(controller.isPhysPtt2Down());
+        assertFalse(controller.isSquelched());
+    }
+
+    @Test
+    public void squelchOverrideSendsTransientFlagWithoutChangingLevel() {
+        CapturingSender sender = new CapturingSender();
+        RadioModuleController controller = new RadioModuleController();
+        controller.attachSender(sender);
+        controller.markTransportReady();
+        controller.setSquelch(4);
+        controller.setSquelchOpenOverride(true);
+
+        Protocol.HostDesiredState override = sender.sentStates.get(sender.sentStates.size() - 1);
+        assertEquals(4, override.getSquelch());
+        assertNotEquals(0, override.getFlags() & Protocol.HOST_STATE_SQ_OPEN_OVERRIDE);
+
+        controller.setSquelchOpenOverride(false);
+        assertEquals(0, sender.sentStates.get(sender.sentStates.size() - 1).getFlags()
+            & Protocol.HOST_STATE_SQ_OPEN_OVERRIDE);
     }
 
     @Test
