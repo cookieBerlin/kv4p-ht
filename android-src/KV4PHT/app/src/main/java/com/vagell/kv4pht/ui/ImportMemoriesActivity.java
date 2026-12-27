@@ -64,6 +64,7 @@ public class ImportMemoriesActivity extends AppCompatActivity {
     private static final String TAG = "ImportMemories";
     private static final String EXTRA_DARC = "darc";
     private static final String STATE_FILE = "file";
+    private static final String STATE_IMPORTING = "importing";
     /** Far more than a list of all repeaters of a country. */
     private static final int MAX_BYTES = 5 * 1024 * 1024;
 
@@ -79,6 +80,8 @@ public class ImportMemoriesActivity extends AppCompatActivity {
     private String csv;
     private List<ChannelMemory> existing = new ArrayList<>();
     private RepeaterImport.Preview preview;
+    private volatile int previewRequest;
+    private boolean importing;
     private GroupChoice groupChoice;
 
     static Intent intent(Context context, boolean darc) {
@@ -88,6 +91,10 @@ public class ImportMemoriesActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_IMPORTING)) {
+            finish(); // The screen before this one is storing the memories.
+            return;
+        }
         setContentView(R.layout.activity_import_memories);
         darc = getIntent().getBooleanExtra(EXTRA_DARC, false);
         this.<TextView>findViewById(R.id.importTitle)
@@ -171,7 +178,7 @@ public class ImportMemoriesActivity extends AppCompatActivity {
             }
             String name = displayName(uri);
             List<ChannelMemory> stored = new MemoryStore(
-                AppDatabase.getInstance(getApplicationContext()).channelMemoryDao()).all();
+                AppDatabase.getInstance(getApplicationContext())).all();
             String read = text;
             runOnUiThread(() -> {
                 file = uri;
@@ -259,9 +266,33 @@ public class ImportMemoriesActivity extends AppCompatActivity {
         findViewById(R.id.importToneLayout).setVisibility(setTone ? View.VISIBLE : View.GONE);
         findViewById(R.id.importToneLengthLayout).setVisibility(setTone ? View.VISIBLE : View.GONE);
 
-        preview = csv == null ? null : darc
-            ? DarcImport.preview(csv, targetGroup(), existing, tone())
-            : RepeaterBookImport.preview(csv, targetGroup(), existing);
+        preview = null; // Until the one for these choices is there.
+        findViewById(R.id.importButton).setEnabled(false);
+        int request = ++previewRequest;
+        String text = csv;
+        String group = targetGroup();
+        if (text == null) {
+            showResult(null, inGroup, group);
+            return;
+        }
+        List<ChannelMemory> stored = existing;
+        RepeaterImport.Tone chosenTone = tone();
+        executor.execute(() -> {
+            if (request != previewRequest) {
+                return; // Typing went on.
+            }
+            RepeaterImport.Preview result = darc ? DarcImport.preview(text, group, stored, chosenTone)
+                : RepeaterBookImport.preview(text, group, stored);
+            runOnUiThread(() -> {
+                if (request == previewRequest) {
+                    showResult(result, inGroup, group);
+                }
+            });
+        });
+    }
+
+    private void showResult(@Nullable RepeaterImport.Preview result, boolean inGroup, String group) {
+        preview = result;
         TextView error = findViewById(R.id.importError);
         error.setVisibility(file != null && preview == null ? View.VISIBLE : View.GONE);
         error.setText(csv == null ? R.string.cannot_read_file
@@ -271,7 +302,7 @@ public class ImportMemoriesActivity extends AppCompatActivity {
             this.<TextView>findViewById(R.id.importSummary).setText(ImportText.summary(getResources(), preview));
         }
         findViewById(R.id.importButton).setEnabled(
-            preview != null && !preview.isEmpty() && (!inGroup || !targetGroup().isEmpty()));
+            preview != null && !preview.isEmpty() && (!inGroup || !group.isEmpty()));
     }
 
     private void importMemories() {
@@ -279,10 +310,11 @@ public class ImportMemoriesActivity extends AppCompatActivity {
         if (chosen == null) {
             return;
         }
+        importing = true;
         findViewById(R.id.importButton).setEnabled(false);
         String message = ImportText.done(getResources(), chosen);
         executor.execute(() -> {
-            new MemoryStore(AppDatabase.getInstance(getApplicationContext()).channelMemoryDao()).apply(chosen);
+            new MemoryStore(AppDatabase.getInstance(getApplicationContext())).apply(chosen);
             runOnUiThread(() -> {
                 Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
                 finish();
@@ -294,6 +326,7 @@ public class ImportMemoriesActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putParcelable(STATE_FILE, file);
+        outState.putBoolean(STATE_IMPORTING, importing);
     }
 
     @Override
