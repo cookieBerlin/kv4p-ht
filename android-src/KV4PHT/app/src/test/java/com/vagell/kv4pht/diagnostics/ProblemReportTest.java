@@ -2,7 +2,10 @@ package com.vagell.kv4pht.diagnostics;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+
+import com.vagell.kv4pht.BuildConfig;
 
 import org.junit.Test;
 
@@ -28,11 +31,20 @@ public class ProblemReportTest {
     }
 
     @Test public void theIssueHoldsVersionsAndNoLog() {
-        String url = ProblemReport.issueUrl("App: 1.0\n", "19, VHF");
+        String url = ProblemReport.issueUrl("https://github.com/example/kv4p-ht", "App: 1.0\n", "19, VHF");
 
-        assertTrue(url.startsWith("https://github.com/maggo1404/kv4p-ht/issues/new?"));
+        assertTrue(url.startsWith("https://github.com/example/kv4p-ht/issues/new?"));
         assertTrue(url.contains("App%3A%201.0"));
         assertTrue(url.contains("19%2C%20VHF"));
         assertTrue(url.contains("public"));
+    }
+
+    @Test public void withoutARepositoryThereIsNoIssue() {
+        assertNull(ProblemReport.issueUrl("", "App: 1.0\n", ""));
+    }
+
+    @Test public void theBuildNamesItsRepositoryWithoutCredentials() {
+        assertTrue(BuildConfig.REPOSITORY_URL,
+            BuildConfig.REPOSITORY_URL.matches("https://[A-Za-z0-9.-]+/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+"));
     }
 }
