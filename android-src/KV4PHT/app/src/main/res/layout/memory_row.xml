@@ -33,7 +33,7 @@
                 android:textSize="16sp"
                 android:gravity="center"
                 android:drawablePadding="6dp"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:ellipsize="end"
                 android:importantForAccessibility="no" />
 
