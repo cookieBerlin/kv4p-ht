@@ -13,7 +13,7 @@ shift 3
 
 is_head=$("$(dirname "$0")/is-head-of-main.sh")
 if [[ "$is_head" != true ]]; then
-  echo "publish: skipped, $GITHUB_SHA is no longer the head of main; run the workflow on main to publish"
+  echo "::warning::publish: skipped, $GITHUB_SHA is no longer the head of main; run the workflow on main to publish"
   exit 0
 fi
 
