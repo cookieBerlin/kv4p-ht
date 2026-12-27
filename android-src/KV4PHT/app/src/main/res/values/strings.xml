@@ -336,4 +336,7 @@
     <string name="log_resume">Resume</string>
     <string name="log_copy">Copy shown lines</string>
     <string name="whats_new_all">All changes</string>
+    <string name="settings_rejected">The radio rejected the settings. Tune again to retry.</string>
+    <string name="ptt_unanswered">The radio did not start transmitting. Press PTT again.</string>
+    <string name="ptt_waits_for_packet">An APRS packet is waiting for a clear channel. The radio transmits your voice after it.</string>
 </resources>

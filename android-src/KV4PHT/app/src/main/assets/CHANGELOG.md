@@ -20,3 +20,9 @@
 - Without a callsign, nothing is transmitted.
 - Without a beacon frequency of your choice, position beacons on 2 m go out on 144.800 MHz, not on
   the frequency you are tuned to.
+
+### Fixed
+
+- When the radio rejects the settings, the app says so, and tuning again retries.
+- When the radio does not start transmitting, PTT ends with a message. While an APRS packet waits
+  for a clear channel, the app says that instead.

@@ -313,6 +313,12 @@ public class RadioAudioService extends Service {
     /** Only touched on the APRS thread. */
     private boolean droppingAcknowledgements;
     private boolean radioReportedTx;
+    /** How long the radio has to report that it transmits, before PTT ends. */
+    private static final long PTT_ON_AIR_TIMEOUT_MS = 2_000;
+    private int voiceTransmission;
+    private boolean settingsRejected;
+    /** Desired sequence when an AX.25 frame for another channel was sent; -1 once the radio is free. */
+    private int offChannelPacketSequence = -1;
     private final TrafficCounter traffic = new TrafficCounter();
     @Getter
     private @NonNull String activeFrequencyStr = "";
@@ -1229,6 +1235,7 @@ public class RadioAudioService extends Service {
         activeFrequencyStr = frequencyStr;
         activeMemoryId = -1; // Reset active memory ID since we're tuning to a frequency, not a memory.
         callbacks.tunedToFreq(activeFrequencyStr);
+        final int sequenceBefore = radioModule.getDesiredSequence();
         radioModule.beginUpdate();
         try {
             radioModule.setMemoryId(-1);
@@ -1240,6 +1247,7 @@ public class RadioAudioService extends Service {
         } finally {
             radioModule.endUpdate();
         }
+        resendIfRejected(sequenceBefore);
     }
 
     public String makeSafeHamFreq(String strFreq) {
@@ -1290,6 +1298,7 @@ public class RadioAudioService extends Service {
         } else {
             DiagnosticLog.log("tuning", tuned);
         }
+        final int sequenceBefore = radioModule.getDesiredSequence();
         radioModule.beginUpdate();
         try {
             radioModule.setMemoryId(memory.memoryId);
@@ -1301,6 +1310,7 @@ public class RadioAudioService extends Service {
         } finally {
             radioModule.endUpdate();
         }
+        resendIfRejected(sequenceBefore);
         updateForegroundNotification(memory.name + " (" + memory.frequency + " MHz)");
         callbacks.scannedToMemory(memory.memoryId);
     }
@@ -1598,6 +1608,63 @@ public class RadioAudioService extends Service {
         return voiceCaptureActive;
     }
 
+    private void awaitOnAir() {
+        final int transmission = ++voiceTransmission;
+        final int keyed = radioModule.getDesiredSequence();
+        handler.postDelayed(() -> checkOnAir(transmission, keyed, false), PTT_ON_AIR_TIMEOUT_MS);
+    }
+
+    /**
+     * Ends a PTT the radio does not follow. While it waits for a clear channel to send a packet
+     * elsewhere, it cannot follow, however long that takes: that is said instead.
+     */
+    private void checkOnAir(int transmission, int keyed, boolean told) {
+        if (transmission != voiceTransmission || mode != RadioMode.TX
+                || radioModule.isDeviceTxActiveSince(keyed)) {
+            return;
+        }
+        if (offChannelPacketSequence >= 0 && !settingsRejected) {
+            if (!told) {
+                DiagnosticLog.warn("tx", "PTT waits for an AX.25 packet");
+                callbacks.chatError(getString(R.string.ptt_waits_for_packet));
+            }
+            handler.postDelayed(() -> checkOnAir(transmission, keyed, true), PTT_ON_AIR_TIMEOUT_MS);
+            return;
+        }
+        DiagnosticLog.fail("tx", "the radio did not start transmitting, PTT ended");
+        endPtt();
+        callbacks.chatError(getString(R.string.ptt_unanswered));
+    }
+
+    /** Says once that the radio could not apply what it was sent. */
+    private void noteRejection(Protocol.DeviceState state) {
+        boolean rejected = state.getLastError() != 0 && !radioModule.isAppliedStateInSync();
+        if (rejected && !settingsRejected) {
+            DiagnosticLog.fail("radio", "settings rejected, error " + state.getLastError());
+            callbacks.chatError(getString(R.string.settings_rejected));
+        }
+        settingsRejected = rejected;
+        if (state.getAppliedSequence() > offChannelPacketSequence) {
+            offChannelPacketSequence = -1;
+        }
+    }
+
+    /**
+     * After tuning: tuning to what was rejected changes nothing and so would send nothing. A flag
+     * switched over and back sends the whole state again.
+     */
+    private void resendIfRejected(int sequenceBeforeTuning) {
+        if (!settingsRejected) {
+            return;
+        }
+        settingsRejected = false;
+        if (radioModule.getDesiredSequence() == sequenceBeforeTuning) {
+            boolean rssi = radioModule.isRssiEnabled();
+            radioModule.setRssi(!rssi);
+            radioModule.setRssi(rssi);
+        }
+    }
+
     private boolean startVoiceCapture(boolean forceInternalMic) {
         if (voiceCaptureActive || bluetoothCaptureNegotiating
                 || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -1629,6 +1696,7 @@ public class RadioAudioService extends Service {
         Log.i(TAG, "PTT recorder started in "
                 + (android.os.SystemClock.elapsedRealtime() - captureStartedMs) + " ms");
         radioModule.pttDown();
+        awaitOnAir();
         callbacks.txStarted();
         startCaptureThread(recorder, captureSession, AUDIO_SAMPLE_RATE, false);
         return true;
@@ -1700,6 +1768,7 @@ public class RadioAudioService extends Service {
             voiceCaptureActive = true;
             Log.i(TAG, "Bluetooth microphone ready; starting PTT");
             radioModule.pttDown();
+            awaitOnAir();
             callbacks.txStarted();
             startCaptureThread(readyRecorder, captureSession, bluetoothRate, true);
             new Thread(() -> playBluetoothTxReadyBeep(readyRecorder, captureSession),
@@ -3061,6 +3130,8 @@ public class RadioAudioService extends Service {
         Log.i(TAG, connectLog("radioMissing(): state=" + connectionStateSummary()));
         stopVoiceCapture();
         closePortAndReset();
+        settingsRejected = false;
+        offChannelPacketSequence = -1;
         notifyRadioMissing();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release(); // Don't keep screen on
@@ -3575,6 +3646,7 @@ public class RadioAudioService extends Service {
 
     private void handleDeviceState(Protocol.DeviceState state) {
         radioModule.updateDeviceState(state);
+        noteRejection(state);
         if (!canSendOnAir()) holdTransmitter();
         if (radioModule.isDeviceTxActive() != radioReportedTx) {
             radioReportedTx = radioModule.isDeviceTxActive();
@@ -3947,6 +4019,9 @@ public class RadioAudioService extends Service {
         if (sender == null) {
             Log.e(TAG, "Tried to send AX.25 packet with no ESP32 connection.");
             return false;
+        }
+        if (Math.abs(txFrequency - radioModule.getDesiredTxFrequency()) > 0.0001f) {
+            offChannelPacketSequence = radioModule.getDesiredSequence();
         }
         sender.txAx25OnFrequency(txFrequency, radioModule.getDesiredBandwidth(), radioModule.getDesiredTxTone(),
             ax25Packet.bytesWithoutCRC());
