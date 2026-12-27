@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The chosen one is filled and, for those who cannot tell the fill apart, announced as checked. -->
+    <item android:state_checked="true" android:color="@color/medium_gray" />
+    <item android:color="@android:color/transparent" />
+</selector>

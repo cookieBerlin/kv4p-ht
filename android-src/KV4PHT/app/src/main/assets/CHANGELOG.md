@@ -19,9 +19,21 @@
 - *Manage memories* in the settings: drag groups and memories into your order, move or delete several,
   rename or delete a group.
 - Import repeaters from a RepeaterBook CSV export or a DARC repeater list.
+- APRS chats, one per station, with unread counts, *Send again* and a notification for messages to
+  you (*Notify about messages to me* in the settings).
+- APRS: filter the list by callsign, for me or by type, and export it as CSV or raw packets.
+- APRS: distance and direction to a station, and metric or imperial units.
+- APRS: choose how long packets and messages are kept, delete single ones or all, and *Load more*
+  for older ones.
 
 ### Changed
 
+- The permission for notifications is asked once when a radio connects, or when you first open the
+  chats or switch notifications on, no longer at the start.
+- APRS: the *Message filter* setting is now *Only for me* in the filter of the list.
+- APRS: on a new installation, packets are kept for 30 days unless you choose otherwise; if you
+  already have packets, they stay without limit. New packets only from the internet are not kept
+  unless you choose so; messages for you stay.
 - The memory list shows kind and comment and asks before it deletes. It lists only what the
   connected radio receives and says how many memories are hidden.
 - The list, the scan and up and down follow your order of memories.
@@ -32,6 +44,7 @@
 
 ### Fixed
 
+- After going back to an older version, the app no longer crashes on data written by a newer one: it says so, leaves the data as it is and asks to update.
 - When the radio rejects the settings, the app says so, and tuning again retries.
 - When the radio does not start transmitting, PTT ends with a message. While an APRS packet waits
   for a clear channel, the app says that instead.

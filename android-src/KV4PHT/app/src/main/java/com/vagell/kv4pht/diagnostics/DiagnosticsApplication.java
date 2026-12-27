@@ -24,6 +24,7 @@ public class DiagnosticsApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
         DiagnosticLog.install(this);
+        registerActivityLifecycleCallbacks(new AppForeground());
         Thread.setDefaultUncaughtExceptionHandler(
             crashHandler(DiagnosticLog::saveCrash, Thread.getDefaultUncaughtExceptionHandler()));
         DiagnosticLog.log("app", "start\n" + DiagnosticLog.system().trim());

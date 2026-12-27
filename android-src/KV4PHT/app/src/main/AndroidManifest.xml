@@ -133,6 +133,10 @@
             android:exported="false"
             android:theme="@style/Theme.KV4PHT" />
         <activity
+            android:name=".ui.NewerDataActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
             android:name=".ui.ChangelogActivity"
             android:exported="false"
             android:theme="@style/Theme.KV4PHT" />

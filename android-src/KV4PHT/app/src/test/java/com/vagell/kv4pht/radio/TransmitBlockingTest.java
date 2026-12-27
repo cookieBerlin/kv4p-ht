@@ -10,6 +10,7 @@ import android.app.Application;
 import androidx.room.Room;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.AprsFeedRepository;
+import com.vagell.kv4pht.data.AprsHistory;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.RoomAprsRepository;
 import com.vagell.kv4pht.javAX25.ax25.Packet;
@@ -365,7 +366,7 @@ public class TransmitBlockingTest {
         executor = Executors.newSingleThreadScheduledExecutor();
         database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase.class)
             .allowMainThreadQueries().build();
-        AprsFeedRepository feed = new AprsFeedRepository(database.aprsEventDao(), executor, () -> "N0CALL");
+        AprsFeedRepository feed = new AprsFeedRepository(new AprsHistory(database)::page, executor, () -> "N0CALL");
         AprsController controller = new AprsController(new RoomAprsRepository(database, feed),
             (AprsController.Callbacks) aprsCallbacks());
         controller.setTxDestination("APRS");
@@ -409,6 +410,45 @@ public class TransmitBlockingTest {
         reader.join();
 
         assertEquals(0, open.get());
+    }
+
+    private void idleAprs() throws Exception {
+        executor.submit(() -> { }).get();
+        ShadowLooper.idleMainLooper();
+    }
+
+    private void useAprsOfTheApp() throws Exception {
+        AprsController controller = startAprs();
+        controller.setCallsign("N0CALL");
+        ReflectionHelpers.setField(service, "aprsController", controller);
+        ReflectionHelpers.setField(service, "aprsExecutor", executor);
+        AprsHistory history = new AprsHistory(database);
+        ReflectionHelpers.setField(service, "aprsHistory", history);
+        ReflectionHelpers.setField(service, "aprsFeedRepository",
+            new AprsFeedRepository(history::page, executor, () -> "N0CALL"));
+        service.setAprsEnabled(true);
+    }
+
+    @Test public void theChatLearnsWhetherAMessageWasTaken() throws Exception {
+        useAprsOfTheApp();
+        List<Boolean> answers = new ArrayList<>();
+        service.sendChatMessage("N0CALL-1", "hello", answers::add);
+        idleAprs();
+        listenOnly();
+        service.sendChatMessage("N0CALL-1", "hello", answers::add);
+        idleAprs();
+        assertEquals(List.of(true, false), answers);
+    }
+
+    @Test public void aDoubleTapSendsAMessageAgainOnlyOnce() throws Exception {
+        useAprsOfTheApp();
+        service.sendChatMessage("N0CALL-1", "hello");
+        idleAprs();
+        long first = database.aprsHistoryDao().allIds().get(0);
+        service.sendChatMessageAgain("N0CALL-1", "hello", first);
+        service.sendChatMessageAgain("N0CALL-1", "hello", first);
+        idleAprs();
+        assertEquals(2, database.aprsHistoryDao().allIds().size());
     }
 
     /** A message to us has arrived; its acknowledgement is due in a second. */

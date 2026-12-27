@@ -91,6 +91,7 @@ public class ImportMemoriesActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) return;
         if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_IMPORTING)) {
             finish(); // The screen before this one is storing the memories.
             return;

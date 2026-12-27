@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Units and how long the packets stay. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.KV4PHT.Field.Dropdown"
+        android:hint="@string/aprs_units">
+
+        <AutoCompleteTextView
+            android:id="@+id/aprsUnitsTextView"
+            style="@style/Widget.KV4PHT.FieldText"
+            android:inputType="none" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <Switch
+        android:id="@+id/aprsNotifySwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:minHeight="48dp"
+        android:text="@string/aprs_notify"
+        android:textColor="@color/primary"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/aprsNotifyBlocked"
+        style="@style/Widget.KV4PHT.Note"
+        android:text="@string/aprs_notify_blocked"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/aprsNotifySystemSettings"
+        style="@style/Widget.KV4PHT.Link"
+        android:text="@string/aprs_notify_system_settings"
+        android:visibility="gone" />
+
+    <TextView
+        style="@style/Widget.KV4PHT.Heading"
+        android:text="@string/aprs_history" />
+
+    <Switch
+        android:id="@+id/aprsKeepPacketsSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:minHeight="48dp"
+        android:text="@string/aprs_keep_packets"
+        android:textColor="@color/primary"
+        android:textSize="18sp" />
+
+    <TextView
+        style="@style/Widget.KV4PHT.Note"
+        android:text="@string/aprs_keep_packets_help" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.KV4PHT.Field.Dropdown"
+        android:hint="@string/aprs_keep_for">
+
+        <AutoCompleteTextView
+            android:id="@+id/aprsKeepDaysTextView"
+            style="@style/Widget.KV4PHT.FieldText"
+            android:inputType="none" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <Switch
+        android:id="@+id/aprsKeepInternetSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/aprs_keep_internet"
+        android:textColor="@color/primary"
+        android:textSize="18sp" />
+
+    <TextView
+        style="@style/Widget.KV4PHT.Note"
+        android:text="@string/aprs_keep_internet_help" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.KV4PHT.Field.Dropdown"
+        android:hint="@string/aprs_keep_messages_for">
+
+        <AutoCompleteTextView
+            android:id="@+id/aprsKeepMessagesTextView"
+            style="@style/Widget.KV4PHT.FieldText"
+            android:inputType="none" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <TextView
+        android:id="@+id/aprsStoredCount"
+        style="@style/Widget.KV4PHT.Note" />
+
+    <Button
+        android:id="@+id/aprsDeleteAll"
+        style="@style/Widget.KV4PHT.Link"
+        android:text="@string/aprs_delete_all" />
+</LinearLayout>

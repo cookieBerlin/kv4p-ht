@@ -85,8 +85,12 @@ import io.github.dkaukov.aprs.parser.Digipeater;
 import io.github.dkaukov.aprs.parser.Parser;
 import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.data.AprsFeedRepository;
+import com.vagell.kv4pht.data.AprsHistory;
+import com.vagell.kv4pht.data.AprsListFilter;
+import com.vagell.kv4pht.diagnostics.AppForeground;
 import com.vagell.kv4pht.data.AprsFeedRow;
 import com.vagell.kv4pht.data.AppDatabase;
+import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.RoomAprsRepository;
 import com.vagell.kv4pht.firmware.FirmwareUtils;
@@ -118,6 +122,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -169,7 +174,6 @@ public class RadioAudioService extends Service {
     public static final int APRS_POSITION_APPROX = 1;
     public static final int APRS_BEACON_MINS = 5;
     public static final String MESSAGE_NOTIFICATION_CHANNEL_ID = "aprs_message_notifications";
-    public static final int MESSAGE_NOTIFICATION_TO_YOU_ID = 0;
     public static final List<Digipeater> DEFAULT_DIGIPEATERS = List.of(new Digipeater("WIDE1-1"), new Digipeater("WIDE2-1"));
     private static final long SCAN_SQUELCHED_ADVANCE_DELAY_MS = 250L;
 
@@ -359,6 +363,10 @@ public class RadioAudioService extends Service {
     private AprsController aprsController;
     private RoomAprsRepository aprsRepository;
     private AprsFeedRepository aprsFeedRepository;
+    private static final long APRS_PRUNE_INTERVAL_MS = 60 * 60_000L;
+    private AprsHistory aprsHistory;
+    private boolean dataFromNewerVersion;
+    private long nextAprsPruneMs;
     private boolean previousSessionPendingEventsFailed;
 
     /**
@@ -404,7 +412,6 @@ public class RadioAudioService extends Service {
         default void forcedPttEnd() {}
         default void beaconNowRequested() {}
         default void setRadioType(RadioModuleType ratioType) {}
-        default void showNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {}
     }
 
     /**
@@ -655,12 +662,49 @@ public class RadioAudioService extends Service {
         }
     }
 
-    public void setAprsHistoryWindow(String historyWindow) {
-        if (aprsFeedRepository != null) aprsFeedRepository.setHistoryWindow(historyWindow);
+    public void setAprsListFilter(AprsListFilter filter) {
+        if (aprsFeedRepository != null) aprsFeedRepository.setFilter(filter);
     }
 
-    public void setAprsDestinationFilter(String destinationFilter) {
-        if (aprsFeedRepository != null) aprsFeedRepository.setDestinationFilter(destinationFilter);
+    public void loadMoreAprsHistory() {
+        if (aprsFeedRepository != null) aprsFeedRepository.loadMore();
+    }
+
+    public boolean hasMoreAprsHistory() {
+        return aprsFeedRepository != null && aprsFeedRepository.hasMore();
+    }
+
+    /** Applies changed history limits to what is stored. */
+    public void pruneAprsHistory() {
+        executeAprs(() -> {
+            aprsHistory.prune();
+            aprsFeedRepository.refresh();
+        });
+    }
+
+    private void notifyMessage(AprsEvent event) {
+        AppDatabase database = AppDatabase.getInstance(getApplicationContext());
+        AppSetting notify = database.appSettingDao().getByName(AppSetting.SETTING_APRS_NOTIFY);
+        MessageNotifier.show(this, event, station.callsign,
+            notify == null || !Boolean.toString(false).equals(notify.value), AppForeground.isOnScreen());
+    }
+
+    /** Empties the list and the store. */
+    public void deleteAllAprsEvents() {
+        executeAprs(() -> {
+            for (Long id : aprsHistory.allIds()) aprsController.failPendingMessage(id);
+            aprsHistory.deleteAll();
+            aprsFeedRepository.refresh();
+        });
+    }
+
+    /** Removes events from the list and the store; a message among them is not sent again. */
+    public void deleteAprsEvents(List<Long> ids) {
+        executeAprs(() -> {
+            for (Long id : ids) aprsController.failPendingMessage(id);
+            aprsHistory.delete(ids);
+            aprsFeedRepository.refresh();
+        });
     }
 
     public boolean getAprsBeaconPosition() {
@@ -758,6 +802,7 @@ public class RadioAudioService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        dataFromNewerVersion = AppDatabase.isFromNewerVersion(this);
         initializePairedRadios();
         ContextCompat.registerReceiver(this, usbPermissionReceiver,
                 new IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -788,7 +833,7 @@ public class RadioAudioService extends Service {
             nm.createNotificationChannel(chan);
         }
         // Missed ticks do not accumulate: wait after each execution on the ordered APRS worker.
-        aprsExecutor.scheduleWithFixedDelay(this::tickAprsController, 0, 500, TimeUnit.MILLISECONDS);
+        if (!dataFromNewerVersion) aprsExecutor.scheduleWithFixedDelay(this::tickAprsController, 0, 500, TimeUnit.MILLISECONDS);
     }
 
     private void tickAprsController() {
@@ -797,7 +842,14 @@ public class RadioAudioService extends Service {
                 // A message still awaiting acknowledgement from a previous session must not be
                 // retransmitted after the app restarts. Fail it before the controller can load it.
                 aprsRepository.failPendingEventsFromPreviousSession();
+                aprsHistory.startSession();
+                aprsFeedRepository.refresh();
                 previousSessionPendingEventsFailed = true;
+                nextAprsPruneMs = System.currentTimeMillis() + APRS_PRUNE_INTERVAL_MS;
+            }
+            if (System.currentTimeMillis() >= nextAprsPruneMs) {
+                nextAprsPruneMs = System.currentTimeMillis() + APRS_PRUNE_INTERVAL_MS;
+                if (aprsHistory.prune()) aprsFeedRepository.refresh();
             }
             // Off, retries wait until APRS is on again.
             if (!aprsEnabled) return;
@@ -810,9 +862,10 @@ public class RadioAudioService extends Service {
 
     private AprsController createAprsController() {
         AppDatabase database = AppDatabase.getInstance(getApplicationContext());
-        aprsFeedRepository = new AprsFeedRepository(database.aprsEventDao(), aprsExecutor,
-            () -> station.callsign);
+        aprsHistory = new AprsHistory(database);
+        aprsFeedRepository = new AprsFeedRepository(aprsHistory::page, aprsExecutor, () -> station.callsign);
         aprsRepository = new RoomAprsRepository(database, aprsFeedRepository);
+        aprsRepository.setHistory(aprsHistory);
         AprsController controller = new AprsController(
             aprsRepository, new ServiceAprsCallbacks());
         controller.setCallsign(station.callsign);
@@ -855,10 +908,8 @@ public class RadioAudioService extends Service {
 
     private final class ServiceAprsCallbacks implements AprsController.Callbacks {
         @Override public void onIncomingMessage(AprsEvent event, boolean forLocal) {
-            if (!forLocal) return;
-            handler.post(() -> callbacks.showNotification(MESSAGE_NOTIFICATION_CHANNEL_ID,
-                MESSAGE_NOTIFICATION_TO_YOU_ID, event.getFromCallsign() + " messaged you",
-                event.getBody(), INTENT_OPEN_CHAT));
+            // Also for another SSID of this callsign, so forLocal is too narrow.
+            executeAprs(() -> notifyMessage(event));
         }
 
         @Override public AprsController.RfTransmission submitRf(APRSPacket packet, Long requestedFrequencyHz,
@@ -988,6 +1039,13 @@ public class RadioAudioService extends Service {
             }
         } catch (SecurityException e) {
             Log.e(TAG, "Unable to start foreground radio service.", e);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        // Started in the foreground first, as Android demands, and then ended at once.
+        if (dataFromNewerVersion) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -2677,6 +2735,7 @@ public class RadioAudioService extends Service {
 
     private void initializePairedRadios() {
         connectionStoreExecutor = Executors.newSingleThreadExecutor();
+        if (dataFromNewerVersion) return;
         try {
             pairedRadioStore = new RoomPairedRadioStore(
                     AppDatabase.getInstance(getApplicationContext()));
@@ -4022,25 +4081,52 @@ public class RadioAudioService extends Service {
      * @param text The message text to send.
      */
     public void sendChatMessage(String to, String text) {
+        sendChatMessage(to, text, 0, taken -> { });
+    }
+
+    /** As above; {@code done} learns on the main thread whether the message was taken. */
+    public void sendChatMessage(String to, String text, Consumer<Boolean> done) {
+        sendChatMessage(to, text, 0, done);
+    }
+
+    /** Sends a failed or rejected message of a chat once more, as a new one that takes its place. */
+    public void sendChatMessageAgain(String to, String text, long replacedId) {
+        sendChatMessage(to, text, replacedId, taken -> { });
+    }
+
+    private void sendChatMessage(String to, String text, long replacedId, Consumer<Boolean> done) {
         // Sanitize message text
         final String outText = text.replace('|', ' ').replace('~', ' ').replace('{', ' ');
         final String targetCallsign = (to == null || to.trim().isEmpty()) ? "BLN1CQ" : to;
         if (!aprsEnabled || !canSendOnAir()) {
             Log.d(TAG, "Not sending a message: transmitting or APRS is off.");
-            handler.post(() -> callbacks.chatError(getString(R.string.aprs_message_not_accepted)));
+            handler.post(() -> {
+                callbacks.chatError(getString(R.string.aprs_message_not_accepted));
+                done.accept(false);
+            });
             return;
         }
         final Long frequencyHz = activeTxFrequencyHz();
         executeAprs(() -> {
             try {
-                if (!aprsController.postMessage(targetCallsign, outText, frequencyHz)) {
+                // A second tap on "Send again": the first has replaced the message already.
+                if (replacedId != 0 && aprsHistory.resentIds().contains(replacedId)) return;
+                boolean taken = aprsController.postMessage(targetCallsign, outText, frequencyHz);
+                if (!taken) {
                     Log.d(TAG, "Outgoing APRS message was not accepted");
                     handler.post(() -> callbacks.chatError(getString(R.string.aprs_message_not_accepted)));
+                } else if (replacedId != 0) {
+                    aprsHistory.markResent(replacedId);
+                    aprsFeedRepository.refresh();
                 }
+                handler.post(() -> done.accept(taken));
             } catch (RuntimeException e) {
                 // Do not resend after a persistence failure: the frame may already be submitted.
                 Log.e(TAG, "Unable to submit or record outgoing APRS message", e);
-                handler.post(() -> callbacks.chatError(e.getMessage()));
+                handler.post(() -> {
+                    callbacks.chatError(e.getMessage());
+                    done.accept(false);
+                });
             }
         });
     }

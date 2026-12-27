@@ -165,6 +165,7 @@ public class FindRepeatersActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) return;
         serviceConnector = new RadioServiceConnector(this);
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
         setContentView(R.layout.activity_find_repeaters);
@@ -639,7 +640,7 @@ public class FindRepeatersActivity extends AppCompatActivity {
         destroyed = true;
         super.onDestroy();
         threadPoolExecutor.shutdownNow();
-        serviceConnector.unbind();
+        if (serviceConnector != null) serviceConnector.unbind();
         if (repeaterBookWebView != null) {
             if (tokenSetupVisible) {
                 CookieManager cookieManager = CookieManager.getInstance();

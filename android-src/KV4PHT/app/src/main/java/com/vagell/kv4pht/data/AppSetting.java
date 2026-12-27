@@ -41,6 +41,20 @@ public class AppSetting {
     public static final String SETTING_APRS_ICON = "aprsIcon";
     public static final String SETTING_APRS_HISTORY_WINDOW = "aprsHistoryWindow";
     public static final String SETTING_APRS_DESTINATION_FILTER = "aprsDestinationFilter";
+    public static final String SETTING_APRS_LIST_FILTER = "aprsListFilter";
+    public static final String SETTING_APRS_UNITS = "aprsUnits";
+    public static final String SETTING_APRS_KEEP_PACKETS = "aprsKeepPackets";
+    public static final String SETTING_APRS_KEEP_INTERNET = "aprsKeepInternetPackets";
+    public static final String SETTING_APRS_KEEP_DAYS = "aprsKeepPacketDays";
+    public static final String SETTING_APRS_KEEP_MESSAGES_DAYS = "aprsKeepMessageDays";
+    /** Whether the APRS page shows the chats instead of the packets. */
+    public static final String SETTING_APRS_SHOW_CHATS = "aprsShowChats";
+    public static final String SETTING_APRS_NOTIFY = "aprsNotifyMessages";
+    public static final String SETTING_APRS_NOTIFY_ASKED = "aprsNotifyAsked";
+    /** When chats began here: older messages do not count as unread. */
+    public static final String SETTING_APRS_CHATS_SINCE = "aprsChatsSince";
+    /** Followed by the callsign of the other station: the newest message seen there. */
+    public static final String SETTING_APRS_CHAT_READ_PREFIX = "aprsChatRead.";
     public static final String SETTING_APRS_RETRY_MESSAGES = "aprsRetryMessages";
     public static final String SETTING_CALLSIGN = "callsign";
     public static final String SETTING_STICKY_PTT = "stickyPTT";

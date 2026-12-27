@@ -74,6 +74,7 @@ public class AddEditMemoryActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) return;
         serviceConnector = new RadioServiceConnector(this);
         setContentView(R.layout.activity_add_edit_memory);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -282,7 +283,7 @@ public class AddEditMemoryActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         executor.shutdown();
-        serviceConnector.unbind();
+        if (serviceConnector != null) serviceConnector.unbind();
     }
 
     @SuppressWarnings({"java:S1172", "javasecurity:S6384"}) // Called from XML; this only sets a fixed result code.

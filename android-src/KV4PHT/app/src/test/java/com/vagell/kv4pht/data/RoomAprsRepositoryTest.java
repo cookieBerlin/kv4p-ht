@@ -476,7 +476,7 @@ public class RoomAprsRepositoryTest {
                     packets.add((AprsPacketEntity) args[0]);
                     return (long) packets.size();
                 });
-            AprsFeedRepository feed = new AprsFeedRepository(eventDao, task -> {
+            AprsFeedRepository feed = new AprsFeedRepository((filter, own, limit) -> null, task -> {
                 assertFalse(inTransaction);
                 feedRefreshes.add(task);
             }, () -> "VK3ME");
