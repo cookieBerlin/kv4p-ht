@@ -3,6 +3,10 @@
 Text for the *App Review Information → Notes* field in App Store Connect. The
 contact details are entered there and stay out of this repository.
 
+Paste what `scripts/app-review-notes.sh` prints (`make testflight` writes it to
+`.build/testflight/AppReviewNotes.txt`): it fills in `{{repository}}`, the address of the
+repository the build comes from ([ADR-0089](adr/0089-links-follow-the-building-repository.md)).
+
 ## Notes
 
 Pocket Ham controls the kv4p HT, an open source handheld amateur radio, over
@@ -14,7 +18,7 @@ the main screen, choose **Simulator** under **Radio** (on an iPhone, tap the cho
 radio first) and tap **Connect**. At the first start, enter any callsign, such as N0CALL, as
 transmitting is otherwise off. Tuning, receiving, transmitting, memories and APRS can then
 be used without hardware.
-Source code: https://github.com/cookieBerlin/kv4p-ht
+Source code: {{repository}}
 
 **Mute other apps (Mac):** if the user chooses this in the settings, the app uses a
 Core Audio tap to silence other apps while the radio receives or transmits. It requests

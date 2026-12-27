@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tag="${TAG:?sideload-publish: set TAG}"
 dist=.build/sideload/dist
-source_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/apps.json"
+source_url="$(../tools/repository-url.sh)/releases/download/$tag/apps.json"
 cat >.build/sideload/release-notes.md <<NOTES
 Pocket Ham for iPhone and iPad (iOS 27 or later), unsigned, for sideloading. Without iCloud sync.
 
