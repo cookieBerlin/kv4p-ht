@@ -49,6 +49,7 @@ public class AprsSchema11MigrationTest {
                 + " VALUES (1, 3, 5, 5, 'N0CALL', 0, 0, 0, 0, 0, 0, 0, 0)");
             database.execSQL("INSERT INTO aprs_feed (feed_key, event_id, sort_time_ms) VALUES ('event:1', 1, 5)");
             database.execSQL("INSERT INTO app_settings (name, value) VALUES ('callsign', 'N0CALL')");
+            database.execSQL("INSERT INTO app_settings (name, value) VALUES ('aprsDestinationFilter', 'mine')");
             database.setVersion(10);
         }
 
@@ -61,6 +62,9 @@ public class AprsSchema11MigrationTest {
         assertNull(database.aprsHistoryDao().flags(1));
         // Whoever has packets from before keeps them: the new time limit is for new users.
         assertEquals("0", database.appSettingDao().getByName(AppSetting.SETTING_APRS_KEEP_DAYS).value);
+        // "Only mine" is now "Only for me".
+        assertEquals(true, AprsListFilter.decode(database.appSettingDao()
+            .getByName(AppSetting.SETTING_APRS_LIST_FILTER).value).forMe);
         database.close();
     }
 }

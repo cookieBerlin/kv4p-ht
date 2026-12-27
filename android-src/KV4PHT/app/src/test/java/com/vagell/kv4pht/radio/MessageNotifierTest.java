@@ -54,6 +54,14 @@ public class MessageNotifierTest {
         assertEquals(2, shown());
     }
 
+    @Test public void openingAChatTakesAwayItsNotificationsOnly() {
+        MessageNotifier.show(context, message(5, "N2CALL", "N0CALL"), "N0CALL", true, false);
+        MessageNotifier.show(context, message(6, "N2CALL", "N0CALL"), "N0CALL", true, false);
+        MessageNotifier.show(context, message(7, "N4CALL", "N0CALL"), "N0CALL", true, false);
+        MessageNotifier.cancel(context, "N2CALL");
+        assertEquals(1, shown());
+    }
+
     @Test public void nothingWhileTheAppIsOnScreenOrSwitchedOffOrNotForMe() {
         MessageNotifier.show(context, message(1, "N2CALL", "N0CALL"), "N0CALL", true, true);
         MessageNotifier.show(context, message(2, "N2CALL", "N0CALL"), "N0CALL", false, false);

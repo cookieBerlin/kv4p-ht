@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -42,6 +43,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /** The tools of the APRS page: filter, export, history, distances and what a row offers. */
 final class AprsPage implements APRSAdapter.Rows {
@@ -69,9 +71,15 @@ final class AprsPage implements APRSAdapter.Rows {
         boolean canSend();
         /** Whether the APRS page is what the user sees. */
         boolean isOnScreen();
+        /** Whether the main screen is in front, on whatever page. */
+        boolean isAppInFront();
         void fillRecipient(String callsign);
         void requestLocation(Runnable granted);
         boolean listenOnly();
+        boolean isRadioConnected();
+        /** {@code done} learns on the main thread whether the message was taken. */
+        void sendMessage(String to, String text, Consumer<Boolean> done);
+        void sendMessageAgain(String to, String text, long replacedId);
     }
 
     private final Activity activity;
@@ -228,9 +236,47 @@ final class AprsPage implements APRSAdapter.Rows {
         return sheet;
     }
 
+    // Notifications
+
+    void onRadioConnected() {
+        chats.onRadioConnected();
+    }
+
+    void onNotificationsAnswered(int[] results) {
+        chats.onNotificationsAnswered(results);
+    }
+
     // Export
 
+    private static final String STATE_FORMAT = "aprsExportFormat";
+    private static final String STATE_FILTER = "aprsExportFilter";
+    private static final String STATE_OWN = "aprsExportCallsign";
+
+    /** What was chosen for the export; the system's screen may outlive this one. */
     private AprsExport exportFormat = AprsExport.CSV;
+    private AprsListFilter exportFilter = AprsListFilter.NONE;
+    private String exportOwn = "";
+
+    void save(Bundle state) {
+        state.putString(STATE_FORMAT, exportFormat.name());
+        state.putString(STATE_FILTER, exportFilter.encode());
+        state.putString(STATE_OWN, exportOwn);
+    }
+
+    void restore(Bundle state) {
+        if (state == null || state.getString(STATE_FORMAT) == null) return;
+        exportFormat = AprsExport.valueOf(state.getString(STATE_FORMAT));
+        exportFilter = AprsListFilter.decode(state.getString(STATE_FILTER));
+        exportOwn = state.getString(STATE_OWN, "");
+    }
+
+    AprsExport exportFormat() {
+        return exportFormat;
+    }
+
+    AprsListFilter exportFilter() {
+        return exportFilter;
+    }
 
     private void showMore(View anchor) {
         PopupMenu menu = new PopupMenu(activity, anchor);
@@ -259,6 +305,8 @@ final class AprsPage implements APRSAdapter.Rows {
     /** Asks where to save, with the system's own screen. */
     void startExport(AprsExport format) {
         exportFormat = format;
+        exportFilter = filter;
+        exportOwn = host.callsign();
         activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(format.mimeType)
@@ -269,8 +317,8 @@ final class AprsPage implements APRSAdapter.Rows {
         Uri target = data == null ? null : data.getData();
         if (resultCode != Activity.RESULT_OK || target == null) return;
         AprsExport format = exportFormat;
-        AprsListFilter chosen = filter;
-        String own = host.callsign();
+        AprsListFilter chosen = exportFilter;
+        String own = exportOwn;
         executor.execute(() -> {
             int message = R.string.aprs_exported;
             try (OutputStream out = activity.getContentResolver().openOutputStream(target, "wt")) {

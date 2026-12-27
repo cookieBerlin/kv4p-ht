@@ -61,6 +61,7 @@ import androidx.appcompat.widget.PopupMenu;
 import androidx.core.content.ContextCompat;
 import androidx.databinding.DataBindingUtil;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -281,6 +282,11 @@ public class MainActivity extends AppCompatActivity {
             .show());
         aprsRecyclerView.setAdapter(aprsAdapter);
         aprsPage = new AprsPage(this, new AprsHost(), viewModel.getAppDb(), aprsAdapter);
+        aprsPage.restore(savedInstanceState);
+        // Not from onResume or onPostResume: the screen does not count as resumed there yet.
+        getLifecycle().addObserver((LifecycleEventObserver) (owner, event) -> {
+            if (event == Lifecycle.Event.ON_RESUME) aprsPage.refresh();
+        });
         aprsRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -365,6 +371,7 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void radioConnected() {
                     hideSnackBar();
+                    if (aprsPage != null) aprsPage.onRadioConnected();
                     applySettings();
                     findViewById(R.id.pttButton).setClickable(true);
                     refreshRadioControls();
@@ -759,7 +766,12 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         startAndBindRadioAudioService();
-        if (aprsPage != null) aprsPage.refresh();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (aprsPage != null) aprsPage.save(outState);
     }
 
     @Override
@@ -1767,6 +1779,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AprsChatPage.REQUEST_NOTIFICATIONS && aprsPage != null) {
+            aprsPage.onNotificationsAnswered(grantResults);
+        }
         if (requestCode != REQUEST_ALL_PERMISSIONS) {
             return;
         }
@@ -2108,6 +2123,23 @@ public class MainActivity extends AppCompatActivity {
 
         @Override public boolean canSend() {
             return TransmitPermission.canSendOnAir(callsign, listenOnly);
+        }
+
+        @Override public boolean isAppInFront() {
+            return getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+        }
+
+        @Override public boolean isRadioConnected() {
+            return radioAudioService != null && radioAudioService.isRadioConnected();
+        }
+
+        @Override public void sendMessage(String to, String text, Consumer<Boolean> done) {
+            if (radioAudioService != null) radioAudioService.sendChatMessage(to, text, done);
+            else done.accept(false);
+        }
+
+        @Override public void sendMessageAgain(String to, String text, long replacedId) {
+            if (radioAudioService != null) radioAudioService.sendChatMessageAgain(to, text, replacedId);
         }
 
         @Override public boolean isOnScreen() {

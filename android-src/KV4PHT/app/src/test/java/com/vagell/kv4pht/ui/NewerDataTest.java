@@ -24,6 +24,11 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.android.controller.ServiceController;
+import org.robolectric.shadows.ShadowLooper;
+import com.vagell.kv4pht.R;
+import com.vagell.kv4pht.diagnostics.ReportActivity;
+import com.vagell.kv4pht.radio.RadioAudioService;
 
 /** Data of a newer version of the app is not opened, not changed and explained. */
 @RunWith(RobolectricTestRunner.class)
@@ -97,5 +102,24 @@ public class NewerDataTest {
         assertEquals(activity.getString(R.string.newer_data_message), text);
         assertTrue(text.contains("newer version"));
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    @Test public void theServiceAndTheProblemReportLeaveNewerDataAlone() throws Exception {
+        File file = database(1000);
+        Shadows.shadowOf(RuntimeEnvironment.getApplication())
+            .grantPermissions("com.vagell.kv4pht.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
+        ServiceController<RadioAudioService> service =
+            Robolectric.buildService(RadioAudioService.class).create().startCommand(0, 0);
+        Thread.sleep(700);
+        ActivityController<ReportActivity> report =
+            Robolectric.buildActivity(ReportActivity.class).create().start().resume().visible();
+        for (int i = 0; i < 20; i++) {
+            Thread.sleep(50);
+            ShadowLooper.idleMainLooper();
+        }
+        assertTrue(report.get().findViewById(R.id.shareReportButton).isEnabled());
+        assertTrue(Shadows.shadowOf(service.get()).isStoppedBySelf());
+        service.destroy();
+        assertUntouched(file);
     }
 }

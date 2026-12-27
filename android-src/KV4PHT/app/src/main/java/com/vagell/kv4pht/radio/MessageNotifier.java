@@ -4,6 +4,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import com.vagell.kv4pht.R;
@@ -19,6 +20,14 @@ public final class MessageNotifier {
 
     private MessageNotifier() { }
 
+    /** For a chat that is opened: what told of it has been seen. */
+    public static void cancel(Context context, String peer) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        for (StatusBarNotification shown : manager.getActiveNotifications()) {
+            if (peer.equals(shown.getTag())) manager.cancel(shown.getTag(), shown.getId());
+        }
+    }
+
     static void show(Context context, AprsEvent event, String own, boolean enabled, boolean onScreen) {
         if (!enabled || onScreen || event.getType() != AprsEvent.MESSAGE_TYPE
                 || !AprsCallsigns.isMessageTo(event.getFromCallsign(), event.getToCallsign(), own)
@@ -33,7 +42,7 @@ public final class MessageNotifier {
             .putExtra(EXTRA_PEER, sender)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        context.getSystemService(NotificationManager.class).notify(id,
+        context.getSystemService(NotificationManager.class).notify(sender, id,
             new NotificationCompat.Builder(context, RadioAudioService.MESSAGE_NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_chat_notification)
                 .setContentTitle(sender)

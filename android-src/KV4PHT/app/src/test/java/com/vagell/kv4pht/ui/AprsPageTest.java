@@ -2,8 +2,18 @@ package com.vagell.kv4pht.ui;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
 
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -20,12 +30,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 /** The filter notice, the rows and their actions on the APRS page. */
 @RunWith(RobolectricTestRunner.class)
@@ -34,6 +46,9 @@ public class AprsPageTest {
     private final List<String> filled = new ArrayList<>();
     private MainActivity activity;
     private APRSAdapter adapter;
+    private boolean connected;
+    private final List<String> sent = new ArrayList<>();
+    private Consumer<Boolean> answer;
     private AprsPage page;
     private boolean canSend = true;
     private boolean onScreen;
@@ -60,6 +75,19 @@ public class AprsPageTest {
                 filled.add(callsign);
             }
             @Override public void requestLocation(Runnable granted) { }
+            @Override public boolean isAppInFront() {
+                return onScreen;
+            }
+            @Override public boolean isRadioConnected() {
+                return connected;
+            }
+            @Override public void sendMessage(String to, String text, Consumer<Boolean> done) {
+                sent.add(to + " " + text);
+                answer = done;
+            }
+            @Override public void sendMessageAgain(String to, String text, long replacedId) {
+                sent.add("again " + replacedId);
+            }
             @Override public boolean listenOnly() {
                 return !canSend;
             }
@@ -159,5 +187,86 @@ public class AprsPageTest {
         canSend = true;
         page.refresh();
         assertEquals(activity.getString(R.string.aprs_chat_not_connected), text(R.id.aprsChatBlocked));
+    }
+
+    @Test public void theChatKeepsTheTextUntilItIsTaken() {
+        connected = true;
+        page.openChat("N2CALL");
+        EditText input = activity.findViewById(R.id.aprsChatInput);
+        input.setText("Hello");
+        activity.findViewById(R.id.aprsChatSend).performClick();
+        activity.findViewById(R.id.aprsChatSend).performClick();
+        assertEquals(Collections.singletonList("N2CALL Hello"), sent);
+        assertEquals("Hello", input.getText().toString());
+        answer.accept(false);
+        assertEquals("Hello", input.getText().toString());
+        activity.findViewById(R.id.aprsChatSend).performClick();
+        answer.accept(true);
+        assertEquals("", input.getText().toString());
+    }
+
+    @Test public void openingAChatTakesAwayItsNotification() {
+        NotificationManager manager = activity.getSystemService(NotificationManager.class);
+        manager.notify("N2CALL", 1, new Notification());
+        page.openChat("N2CALL");
+        assertEquals(1, shadowOf(manager).size());
+        onScreen = true;
+        page.refresh();
+        assertEquals(0, shadowOf(manager).size());
+    }
+
+    @Test public void aConnectingRadioAsksForNotificationsOnce() {
+        ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", 33);
+        try {
+            onScreen = true;
+            page.onRadioConnected();
+            assertNull(shadowOf(activity).getLastRequestedPermission());
+            page.applySettings(new HashMap<>());
+            assertEquals(Manifest.permission.POST_NOTIFICATIONS,
+                shadowOf(activity).getLastRequestedPermission().requestedPermissions[0]);
+            page.onNotificationsAnswered(new int[] {PackageManager.PERMISSION_DENIED});
+            activity.requestPermissions(new String[] {"none"}, 1);
+            page.onRadioConnected();
+            page.applySettings(new HashMap<>());
+            assertEquals("none", shadowOf(activity).getLastRequestedPermission().requestedPermissions[0]);
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", 32);
+        }
+    }
+
+    @Test public void theFilterAndItsClearButtonStandWithTheTools() {
+        View tools = activity.findViewById(R.id.aprsPacketTools);
+        assertSame(tools, activity.findViewById(R.id.aprsFilterNotice).getParent());
+        assertSame(activity.findViewById(R.id.aprsFilterNotice),
+            activity.findViewById(R.id.aprsClearFilter).getParent());
+    }
+
+    @Test public void anExportSurvivesTheScreenBeingMadeAgain() {
+        page.setFilter(new AprsListFilter("n2", Collections.emptySet(), false));
+        page.startExport(AprsExport.RAW);
+        Bundle state = new Bundle();
+        page.save(state);
+        page.setFilter(AprsListFilter.NONE);
+        page.startExport(AprsExport.CSV);
+        page.restore(state);
+        assertEquals(AprsExport.RAW, page.exportFormat());
+        assertEquals("N2", page.exportFilter().term());
+    }
+
+    @Test public void theUnreadCountCanBeReadOnTheDarkBackground() {
+        // The lightest colour of the background gradient.
+        double background = luminance(0xFF3E3C3B);
+        double text = luminance(activity.getColor(R.color.unread_text));
+        assertTrue((text + 0.05) / (background + 0.05) >= 4.5);
+    }
+
+    private static double luminance(int color) {
+        double[] weights = {0.2126, 0.7152, 0.0722};
+        double sum = 0;
+        for (int i = 0; i < 3; i++) {
+            double c = ((color >> (16 - 8 * i)) & 0xFF) / 255.0;
+            sum += weights[i] * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        }
+        return sum;
     }
 }

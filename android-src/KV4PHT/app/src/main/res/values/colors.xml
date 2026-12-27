@@ -21,4 +21,6 @@
     <color name="light_idle">#FF9E9E9E</color>
     <color name="light_rx">#FF4CD964</color>
     <color name="light_tx">#FFFF6B5E</color>
+    <!-- The accent, light enough to be read as small text on the dark background. -->
+    <color name="unread_text">#FFFF9E88</color>
 </resources>

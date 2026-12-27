@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 package com.vagell.kv4pht.data;
 
 import android.content.Context;
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 import java.io.File;
@@ -117,6 +118,18 @@ public abstract class AppDatabase extends RoomDatabase {
             return database.getVersion() > VERSION;
         } catch (SQLiteException e) {
             return false;
+        }
+    }
+
+    /** One setting of a file that must not be opened as this version's; empty if it cannot be read. */
+    public static String readSetting(Context context, String name) {
+        try (SQLiteDatabase database = SQLiteDatabase.openDatabase(context.getDatabasePath(NAME).getPath(),
+                null, SQLiteDatabase.OPEN_READONLY, damaged -> { });
+             Cursor found = database.rawQuery("SELECT value FROM app_settings WHERE name = ?",
+                 new String[] {name})) {
+            return found.moveToFirst() && found.getString(0) != null ? found.getString(0) : "";
+        } catch (SQLiteException e) {
+            return "";
         }
     }
 
