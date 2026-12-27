@@ -17,7 +17,8 @@ parity was only possible in one direction.
 - The Android app may be changed in this fork. The firmware stays identical to the
   original project and changes only by merging `upstream/main`.
 - Android sources that serve as the test oracle ([ADR-0004](0004-android-code-reuse.md),
-  `tools/test-vectors/oracle-sources.txt`) change only by merging `upstream/main`.
+  `tools/test-vectors/oracle-sources.txt`) change their behaviour only by merging
+  `upstream/main`. Accessors that leave the vectors unchanged may be added.
 
 ## Consequences
 

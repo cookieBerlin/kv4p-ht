@@ -25,8 +25,8 @@ These rules apply to all work on the Apple port (`apple-src/`, `docs/apple/`,
    original project; it changes only by merging `upstream/main`. The Android app
    (`android-src/`) may change to keep both apps at the same feature set
    ([ADR-0082](docs/apple/adr/0082-feature-parity-with-android.md)). Files listed in
-   `tools/test-vectors/oracle-sources.txt` are the test oracle: change them only by
-   merging `upstream/main`.
+   `tools/test-vectors/oracle-sources.txt` are the test oracle: their behaviour changes only
+   by merging `upstream/main`; at most add accessors that leave the vectors unchanged.
 2. **Test-driven development.** Red → Green → Refactor. Write a failing test first,
    then the minimum code to pass it, then refactor.
 3. **100 % test coverage** for all Swift packages, enforced by CI. Exclusions are
