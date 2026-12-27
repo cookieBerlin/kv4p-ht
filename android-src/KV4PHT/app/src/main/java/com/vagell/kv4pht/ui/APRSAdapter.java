@@ -32,6 +32,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -135,6 +136,25 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
             || "LR".equals(country) || "MM".equals(country);
     }
 
+    /** What the rows ask of the page. */
+    interface Rows {
+        void onOpen(AprsEvent event);
+        void onMore(View anchor, AprsEvent event);
+        /** How far away the station is, or null. */
+        String distance(AprsEvent event);
+    }
+
+    private Rows rows;
+    private AprsUnits units = AprsUnits.SYSTEM;
+
+    void setRows(Rows rows) {
+        this.rows = rows;
+    }
+
+    void setUnits(AprsUnits units) {
+        this.units = units;
+    }
+
     static final class DeliveryStatusStyle {
         final int drawable;
         final int description;
@@ -179,7 +199,13 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
                 itemView = LayoutInflater.from(parent.getContext()).inflate(R.layout.aprs_unknown, parent, false);
         }
 
-        return new APRSViewHolder(itemView);
+        LinearLayout row = new LinearLayout(parent.getContext());
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setLayoutParams(new RecyclerView.LayoutParams(
+            RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+        row.addView(itemView);
+        LayoutInflater.from(parent.getContext()).inflate(R.layout.aprs_row_footer, row, true);
+        return new APRSViewHolder(row);
     }
 
     public void setAprsFeed(List<AprsFeedRow> aprsFeed) {
@@ -212,6 +238,9 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
     @Override
     public void onBindViewHolder(@NonNull APRSViewHolder holder, int position) {
         final AprsEvent aprsEvent = aprsFeed.get(position).event;
+
+        holder.units = units;
+        bindFooter(holder, aprsFeed.get(position));
 
         // Some default values any message type can have
         holder.setFromCallsign(aprsEvent.getFromCallsign());
@@ -270,6 +299,27 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
         });
     }
 
+    private void bindFooter(APRSViewHolder holder, AprsFeedRow row) {
+        AprsEvent event = row.event;
+        ImageView stored = holder.itemView.findViewById(R.id.aprsStored);
+        stored.setImageResource(row.stored ? R.drawable.ic_stored : R.drawable.ic_not_stored);
+        stored.setContentDescription(holder.itemView.getContext().getString(
+            row.stored ? R.string.aprs_stored : R.string.aprs_not_stored));
+        TextView count = holder.itemView.findViewById(R.id.aprsCount);
+        count.setVisibility(event.getPacketCount() > 1 ? View.VISIBLE : View.GONE);
+        count.setText(holder.itemView.getContext().getString(R.string.aprs_times, event.getPacketCount()));
+        TextView distance = holder.itemView.findViewById(R.id.aprsDistance);
+        distance.setText(rows == null ? null : rows.distance(event));
+        holder.itemView.findViewById(R.id.aprsRowMore).setOnClickListener(v -> {
+            if (rows != null) rows.onMore(v, event);
+        });
+        View.OnClickListener open = v -> {
+            if (rows != null) rows.onOpen(event);
+        };
+        holder.itemView.setOnClickListener(open);
+        if (holder.textViewMsgBody != null) holder.textViewMsgBody.setOnClickListener(open);
+    }
+
     @Override
     public int getItemCount() {
         return aprsFeed.size();
@@ -302,6 +352,7 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
         TextView textViewRelayViaLabel;
         TextView textViewDigipeated;
         private ObjectAnimator syncAnimator;
+        AprsUnits units = AprsUnits.SYSTEM;
         private boolean syncAnimationDesired;
 
         public APRSViewHolder(@NonNull View itemView) {
@@ -389,19 +440,9 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
             if (null == textViewTemperature) {
                 return;
             }
-            Locale locale = displayLocale();
-            String temperatureUnit = LocalePreferences.getTemperatureUnit(locale);
-            double displayTemperature = temperature;
-            String unit = "°F";
-            if (LocalePreferences.TemperatureUnit.CELSIUS.equals(temperatureUnit)) {
-                displayTemperature = fahrenheitToCelsius(temperature);
-                unit = "°C";
-            } else if (LocalePreferences.TemperatureUnit.KELVIN.equals(temperatureUnit)) {
-                displayTemperature = fahrenheitToKelvin(temperature);
-                unit = "K";
-            }
-            textViewTemperature.setText(String.format(locale, "%.1f", displayTemperature));
-            if (textViewTemperatureUnit != null) textViewTemperatureUnit.setText(unit);
+            // The unit comes with the number.
+            textViewTemperature.setText(units.temperature(temperature, displayLocale()));
+            if (textViewTemperatureUnit != null) textViewTemperatureUnit.setText(null);
         }
 
         public void setHumidity(double humidity) {
@@ -419,31 +460,29 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
         }
 
         public void setRain(double rain) {
-            if (null == textViewRain) {
-                return;
-            }
-            textViewRain.setText(String.format(Locale.US, "%.1f", rain));
+            showAmount(textViewRain, rain, units.rain(rain, displayLocale()));
         }
 
         public void setSnow(double snow) {
-            if (null == textViewSnow) {
-                return;
-            }
-            textViewSnow.setText(String.format(Locale.US, "%.1f", snow));
+            showAmount(textViewSnow, snow, units.snow(snow, displayLocale()));
+        }
+
+        /** No rain or snow is no news; the unit comes with the number. */
+        private static void showAmount(TextView view, double amount, String text) {
+            if (view == null) return;
+            ViewGroup holder = (ViewGroup) view.getParent();
+            holder.setVisibility(amount > 0 ? View.VISIBLE : View.GONE);
+            view.setText(text);
+            View unit = holder.getChildAt(holder.indexOfChild(view) + 1);
+            if (unit != null) unit.setVisibility(View.GONE);
         }
 
         public void setWindForce(int windForce) {
             if (null == textViewWindForce) {
                 return;
             }
-            Locale locale = displayLocale();
-            boolean useMilesPerHour = usesMilesPerHour(locale);
-            double displaySpeed = useMilesPerHour ? windForce
-                : milesPerHourToKilometresPerHour(windForce);
-            textViewWindForce.setText(String.format(locale, "%.0f", displaySpeed));
-            if (textViewWindUnit != null) {
-                textViewWindUnit.setText(useMilesPerHour ? "mph" : "km/h");
-            }
+            textViewWindForce.setText(units.speed(windForce, displayLocale()));
+            if (textViewWindUnit != null) textViewWindUnit.setText(null);
         }
 
         private Locale displayLocale() {

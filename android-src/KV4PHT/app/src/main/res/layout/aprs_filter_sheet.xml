@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The whole filter in one panel, which stays open while several things change. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/medium_gray">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            style="@style/Widget.KV4PHT.Heading"
+            android:layout_marginTop="0dp"
+            android:text="@string/aprs_filter" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.KV4PHT.Field"
+            android:hint="@string/aprs_filter_callsign"
+            app:endIconMode="clear_text"
+            app:endIconTint="@color/primary"
+            app:helperText="@string/aprs_filter_callsign_help"
+            app:helperTextTextColor="@color/primary_deselected">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/aprsFilterCallsign"
+                style="@style/Widget.KV4PHT.FieldText"
+                android:inputType="textCapCharacters|textNoSuggestions"
+                android:maxLength="10" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <Switch
+            android:id="@+id/aprsFilterForMe"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/aprs_only_for_me"
+            android:textColor="@color/primary"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/aprsFilterForMeHelp"
+            style="@style/Widget.KV4PHT.Note"
+            android:text="@string/aprs_only_for_me_help" />
+
+        <TextView
+            style="@style/Widget.KV4PHT.Heading"
+            android:text="@string/aprs_filter_types" />
+
+        <LinearLayout
+            android:id="@+id/aprsFilterTypes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            style="@style/Widget.KV4PHT.Note"
+            android:text="@string/aprs_filter_types_help" />
+
+        <Button
+            android:id="@+id/aprsFilterReset"
+            style="@style/Widget.KV4PHT.Link"
+            android:text="@string/aprs_clear_filter" />
+    </LinearLayout>
+</ScrollView>

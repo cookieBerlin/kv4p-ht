@@ -26,6 +26,8 @@ public final class AprsFeedRow {
     public long sortTimeMs;
     public int eventCount;
     public AprsEvent event;
+    /** Whether the event stays when the app ends. */
+    public boolean stored = true;
 
     static AprsFeedRow fromRoom(RoomAprsFeedRow row) {
         AprsFeedRow result = new AprsFeedRow();

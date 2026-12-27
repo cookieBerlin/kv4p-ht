@@ -120,10 +120,7 @@
     <string name="freq_433_8000" translatable="false">433.8000</string>
     <string name="freq_439_1000" translatable="false">439.1000</string>
     <string name="aprs_my_position_icon">My position icon</string>
-    <string name="aprs_message_filter">Message filter</string>
     <string name="aprs_retry_send">Retry send</string>
-    <string name="aprs_show_all">Show all</string>
-    <string name="aprs_only_mine">Only mine</string>
     <string name="aprs_delivery_pending">Message awaiting acknowledgment</string>
     <string name="aprs_delivery_delivered">Message acknowledged</string>
     <string name="aprs_delivery_rejected">Message rejected</string>
@@ -425,7 +422,101 @@
     <string name="log_resume">Resume</string>
     <string name="log_copy">Copy shown lines</string>
     <string name="whats_new_all">All changes</string>
+    <string name="newer_data_title">Update the app</string>
+    <string name="newer_data_message">This data was written by a newer version of the app. Nothing has been changed or deleted. Install the newer version again to use it.</string>
+    <string name="aprs_filter">Filter</string>
+    <string name="aprs_clear_filter">Clear filter</string>
+    <string name="aprs_filter_summary">Filter: %1$s</string>
+    <string name="aprs_filter_callsign">Callsign</string>
+    <string name="aprs_filter_callsign_help">In the sender or the recipient, over everything stored.</string>
+    <string name="aprs_only_for_me">Only for me</string>
+    <string name="aprs_only_for_me_help">Messages from or to your callsign, with any SSID.</string>
+    <string name="aprs_needs_callsign">Set your callsign in the settings.</string>
+    <string name="aprs_filter_types">Types</string>
+    <string name="aprs_filter_types_help">None chosen: all types.</string>
+    <string name="aprs_type_messages">Messages</string>
+    <string name="aprs_type_positions">Positions</string>
+    <string name="aprs_type_objects">Objects</string>
+    <string name="aprs_type_weather">Weather</string>
+    <string name="aprs_type_status">Status</string>
+    <string name="aprs_type_capabilities">Capabilities</string>
+    <string name="aprs_type_other">Other</string>
+    <string name="aprs_exported">Exported.</string>
+    <string name="aprs_export_failed">The export could not be saved.</string>
+    <string name="aprs_load_more">Load more</string>
+    <string name="aprs_show_distances">Show distances</string>
+    <string name="aprs_empty">No APRS packets yet. Tune to the APRS frequency of your region, e.g. 144.800 or 144.390 MHz.</string>
+    <string name="aprs_empty_filtered">No packets fit the filter.</string>
+    <string name="aprs_stored">Stored</string>
+    <string name="aprs_not_stored">Not stored: goes when the app ends</string>
+    <string name="aprs_times">×%1$d</string>
+    <string name="aprs_more_for_packet">More for this packet</string>
+    <string name="aprs_reply">Reply</string>
+    <string name="aprs_units">Units</string>
+    <string name="aprs_units_system">System</string>
+    <string name="aprs_units_metric">Metric</string>
+    <string name="aprs_units_imperial">Imperial</string>
+    <string name="aprs_history">History</string>
+    <string name="aprs_keep_packets">Keep packets</string>
+    <string name="aprs_keep_packets_help">Off: new packets and chats end with the app.</string>
+    <string name="aprs_keep_for">Keep packets for</string>
+    <string name="aprs_keep_internet">Keep internet packets</string>
+    <string name="aprs_keep_internet_help">Packets only from APRS-IS can be many. Messages for you stay either way.</string>
+    <string name="aprs_keep_messages_for">Keep messages for</string>
+    <string name="aprs_days_1">1 day</string>
+    <string name="aprs_days_7">7 days</string>
+    <string name="aprs_days_30">30 days</string>
+    <string name="aprs_days_90">90 days</string>
+    <string name="aprs_days_365">1 year</string>
+    <string name="aprs_days_unlimited">Without limit</string>
+    <string name="aprs_stored_count">Stored packets: %1$d</string>
+    <string name="aprs_delete_all">Delete all packets…</string>
+    <string name="aprs_delete_all_title">Delete all packets?</string>
+    <string name="aprs_delete_all_message">This removes all packets of the list, also the stored ones and the chats.</string>
+    <string name="aprs_delete_stored_title">Delete the stored packets?</string>
+    <string name="aprs_delete_stored_message">New packets are no longer stored. The ones stored so far can stay or go now.</string>
+    <string name="aprs_keep_stored">Keep them</string>
+    <string-array name="aprs_compass">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
+    <string name="aprs_packets">Packets</string>
+    <string name="aprs_chats">Chats</string>
+    <string name="aprs_chats_count">Chats (%1$d)</string>
+    <string name="aprs_more">More</string>
+    <string name="aprs_export_csv_action">Export as CSV</string>
+    <string name="aprs_export_raw_action">Export raw packets</string>
+    <string name="aprs_new_chat">New chat</string>
+    <string name="aprs_new_chat_invalid">Enter a station callsign, e.g. N0CALL-7.</string>
+    <string name="aprs_start_chat">Start</string>
+    <string name="aprs_chats_not_kept">Keep packets is off, so chats end with the app.</string>
+    <string name="aprs_chats_empty">No chats yet.</string>
+    <string name="aprs_unread">Unread: %1$d</string>
+    <string name="aprs_chat_back">Back to the chats</string>
+    <string name="aprs_delete_chat">Delete chat…</string>
+    <string name="aprs_delete_chat_title">Delete this chat?</string>
+    <string name="aprs_delete_chat_message">This also removes its messages from the packets.</string>
+    <string name="aprs_delete_message_title">Delete this message?</string>
+    <string name="aprs_chat_messages_empty">No messages yet. Messages go over the radio. A station only on the internet gets them if an iGate passes them on.</string>
+    <string name="aprs_chat_hint">Message</string>
+    <string name="aprs_chat_send">Send</string>
+    <string name="aprs_chat_not_connected">The radio is not connected.</string>
+    <string name="aprs_sent">Sent</string>
+    <string name="aprs_send_again">Send again</string>
+    <string name="aprs_open_chat">Open chat</string>
+    <string name="aprs_notify">Notify about messages to me</string>
+    <string name="aprs_notify_blocked">Notifications are blocked for this app.</string>
+    <string name="aprs_notify_system_settings">Open system settings</string>
     <string name="settings_rejected">The radio rejected the settings. Tune again to retry.</string>
     <string name="ptt_unanswered">The radio did not start transmitting. Press PTT again.</string>
     <string name="ptt_waits_for_packet">An APRS packet is waiting for a clear channel. The radio transmits your voice after it.</string>
+    <string name="aprs_light_no_replies_text">APRS no auto</string>
+    <string name="aprs_repeater_pause">Automatic replies pause on repeater channels.</string>
+    <string name="digipeat_repeater_note">On repeater channels, automatic acknowledgements and digipeating pause.</string>
 </resources>

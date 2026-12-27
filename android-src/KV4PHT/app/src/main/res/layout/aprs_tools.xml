@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands above the packet list: older packets. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <Button
+        android:id="@+id/aprsLoadMore"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:layout_gravity="center_horizontal"
+        android:text="@string/aprs_load_more"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/aprsEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="8dp"
+        android:text="@string/aprs_empty"
+        android:textColor="@color/primary_deselected"
+        android:textSize="16sp"
+        android:visibility="gone" />
+</LinearLayout>

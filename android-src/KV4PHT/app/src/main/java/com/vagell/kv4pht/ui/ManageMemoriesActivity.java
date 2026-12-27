@@ -77,6 +77,7 @@ public class ManageMemoriesActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) return;
         setContentView(R.layout.activity_manage_memories);
         if (savedInstanceState != null) {
             group = savedInstanceState.getString(STATE_GROUP);

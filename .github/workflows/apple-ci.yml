@@ -88,6 +88,8 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Takes a few minutes; a test that hangs must not hold a runner for hours.
+    timeout-minutes: 30
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
