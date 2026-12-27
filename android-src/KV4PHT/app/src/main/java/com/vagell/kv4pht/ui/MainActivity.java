@@ -2139,6 +2139,9 @@ public class MainActivity extends AppCompatActivity {
             else done.accept(false);
         }
 
+        @Override public boolean isSimulator() {
+            return radioAudioService != null && radioAudioService.getSimulator().isConnected();
+        }
         @Override public void sendMessageAgain(String to, String text, long replacedId) {
             if (radioAudioService != null) radioAudioService.sendChatMessageAgain(to, text, replacedId);
         }

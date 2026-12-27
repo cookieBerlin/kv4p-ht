@@ -183,6 +183,58 @@ public class SimulatorServiceTest {
         });
     }
 
+    private long messages() {
+        return feed.stream().filter(row -> row.event.getType() == AprsEvent.MESSAGE_TYPE).count();
+    }
+
+    @Test public void whatTheSimulatorBroughtIsMarkedAndNotSentAgainForReal() throws Exception {
+        service.getSimulator().setAnswering(SimulatorStation.Answering.NONE, 10);
+        connect();
+        service.tuneToFreq("144.3900");
+        service.sendChatMessage("N1CALL", "Hello");
+        await("the message", () -> messages() == 1);
+        assertTrue(feed.get(0).simulated);
+
+        service.disconnectSimulator();
+        await("the message to fail", () -> !isSimulatorActive()
+            && event("N0CALL", AprsEvent.MESSAGE_TYPE).getDeliveryState() == AprsEvent.DELIVERY_FAILED);
+        List<String> errors = new ArrayList<>();
+        service.setCallbacks(new RadioAudioService.RadioAudioServiceCallbacks() {
+            @Override public void chatError(String text) {
+                errors.add(text);
+            }
+        });
+        service.sendChatMessageAgain("N1CALL", "Hello", feed.get(0).event.getId());
+        await("the refusal", () -> !errors.isEmpty());
+        assertEquals(1, messages());
+    }
+
+    @Test public void whatWasStartedForOneRadioIsDroppedOnAnother() throws Exception {
+        List<String> used = new ArrayList<>();
+        java.util.function.Consumer<String> late = service.onSameRadio(used::add);
+        late.accept("same");
+        connect();
+        late.accept("a position asked for before the switch");
+        assertEquals(List.of("same"), used);
+    }
+
+    @Test public void askingForAUsbRadioKeepsTheSimulatorUntilThatOneOpens() throws Exception {
+        connect();
+        service.connectUsb("/dev/bus/usb/none");
+        await("the failure", () -> state().getConnectionError() != null);
+        assertTrue(state().isSimulatorChosen());
+        assertTrue(isSimulatorActive());
+    }
+
+    @Test public void theNotificationSaysSimulatorFromTheStart() throws Exception {
+        connect();
+        android.app.Notification notification = Shadows.shadowOf(
+                service.getSystemService(android.app.NotificationManager.class))
+            .getAllNotifications().get(0);
+        assertEquals("kv4p HT – Simulator",
+            notification.extras.getString(android.app.Notification.EXTRA_TITLE));
+    }
+
     @Test public void aLostConnectionComesBackWhenTheUserAsks() throws Exception {
         connect();
         service.getSimulator().loseConnection();
@@ -244,9 +296,10 @@ public class SimulatorServiceTest {
             service.simulateAprsPacket(SimulatorPacket.POSITION);
             await("the received packet", () -> event("N1CALL", AprsEvent.POSITION_TYPE) != null);
             service.sendChatMessage("N1CALL", "Hello");
-            Thread.sleep(1500);
-
-            assertTrue(lines.toString(), lines.stream().noneMatch(line -> line.contains(">")));
+            await("the message to have gone through the simulator", () -> {
+                AprsEvent sent = event("N0CALL", AprsEvent.MESSAGE_TYPE);
+                return sent != null && sent.getDeliveryState() == AprsEvent.DELIVERY_DELIVERED;
+            });
 
             // The same link does carry what a real radio hears.
             service.disconnectSimulator();
@@ -257,6 +310,9 @@ public class SimulatorServiceTest {
                 ReflectionHelpers.ClassParameter.from(int.class, 0),
                 ReflectionHelpers.ClassParameter.from(int.class, ((byte[]) heard).length));
             await("the gated packet", () -> lines.stream().anyMatch(line -> line.startsWith("N1CALL>")));
+            // One queue feeds the server, so anything of the simulator would have arrived before this.
+            assertTrue(lines.toString(), lines.stream().filter(line -> line.contains(">")).count() == 1
+                && lines.stream().noneMatch(line -> line.contains("Test position") || line.contains("Hello")));
         }
     }
 }

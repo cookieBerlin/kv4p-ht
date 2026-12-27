@@ -64,6 +64,7 @@ final class AprsChatPage {
     private final MessagesAdapter messagesAdapter = new MessagesAdapter();
     private List<AprsEvent> events = Collections.emptyList();
     private Set<Long> resent = Collections.emptySet();
+    private Set<Long> simulated = Collections.emptySet();
     private List<AprsChats.Chat> chats = Collections.emptyList();
     private long baseline;
     private String peer;
@@ -161,8 +162,17 @@ final class AprsChatPage {
             AprsHistory history = new AprsHistory(database);
             List<AprsEvent> messages = history.messages(own);
             Set<Long> sentAgain = history.resentIds();
-            activity.runOnUiThread(() -> show(messages, sentAgain));
+            Set<Long> madeUp = history.simulatedIds();
+            activity.runOnUiThread(() -> {
+                simulated = madeUp;
+                show(messages, sentAgain);
+            });
         });
+    }
+
+    /** A failed message is sent again only the way it was sent: on air, or in the simulator. */
+    static boolean sameKindOfRadio(boolean simulatedMessage, boolean simulator) {
+        return simulatedMessage == simulator;
     }
 
     void show(List<AprsEvent> messages, Set<Long> sentAgain) {
@@ -434,9 +444,11 @@ final class AprsChatPage {
             bubble.setLayoutParams(params);
             row.<TextView>findViewById(R.id.aprsBubbleText).setText(event.getBody());
             int state = APRSAdapter.displayedDeliveryState(event.getDeliveryState(), retryMessages);
+            boolean madeUp = simulated.contains(event.getId());
+            String mark = madeUp ? activity.getString(R.string.simulator) + " · " : "";
             row.<TextView>findViewById(R.id.aprsBubbleMeta)
-                .setText(own ? activity.getString(stateText(state)) + " · " + time(event) : time(event));
-            bubble.setContentDescription((own ? activity.getString(stateText(state)) : peer) + ". "
+                .setText(mark + (own ? activity.getString(stateText(state)) + " · " + time(event) : time(event)));
+            bubble.setContentDescription(mark + (own ? activity.getString(stateText(state)) : peer) + ". "
                 + event.getBody() + ". " + time(event));
             bubble.setOnLongClickListener(v -> {
                 new MaterialAlertDialogBuilder(activity)
@@ -448,7 +460,7 @@ final class AprsChatPage {
                 return true;
             });
             View resend = row.findViewById(R.id.aprsBubbleResend);
-            boolean again = own && host.canSend() && connected()
+            boolean again = own && host.canSend() && connected() && sameKindOfRadio(madeUp, host.isSimulator())
                 && (state == AprsEvent.DELIVERY_FAILED || state == AprsEvent.DELIVERY_REJECTED);
             resend.setVisibility(again ? View.VISIBLE : View.GONE);
             resend.setOnClickListener(v -> host.sendMessageAgain(peer, event.getBody(), event.getId()));

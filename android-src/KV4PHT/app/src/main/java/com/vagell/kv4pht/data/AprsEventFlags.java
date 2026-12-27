@@ -26,4 +26,7 @@ public class AprsEventFlags {
     /** Sent again from a chat, which shows the new message instead. */
     @ColumnInfo(name = "resent", defaultValue = "0")
     public boolean resent;
+    /** Sent or received by the simulator, not on air. */
+    @ColumnInfo(name = "simulated", defaultValue = "0")
+    public boolean simulated;
 }

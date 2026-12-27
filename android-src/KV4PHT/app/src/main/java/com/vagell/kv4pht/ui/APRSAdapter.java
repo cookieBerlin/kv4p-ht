@@ -305,6 +305,8 @@ public class APRSAdapter extends RecyclerView.Adapter<APRSAdapter.APRSViewHolder
         stored.setImageResource(row.stored ? R.drawable.ic_stored : R.drawable.ic_not_stored);
         stored.setContentDescription(holder.itemView.getContext().getString(
             row.stored ? R.string.aprs_stored : R.string.aprs_not_stored));
+        holder.itemView.findViewById(R.id.aprsSimulated)
+            .setVisibility(row.simulated ? View.VISIBLE : View.GONE);
         TextView count = holder.itemView.findViewById(R.id.aprsCount);
         count.setVisibility(event.getPacketCount() > 1 ? View.VISIBLE : View.GONE);
         count.setText(holder.itemView.getContext().getString(R.string.aprs_times, event.getPacketCount()));

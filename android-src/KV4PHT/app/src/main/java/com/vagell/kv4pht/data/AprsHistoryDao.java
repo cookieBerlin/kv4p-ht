@@ -20,7 +20,7 @@ public interface AprsHistoryDao {
         + "AND (:forMe = 1 OR :allTypes = 1 OR e.type IN (:types)) ";
 
     String COLUMNS = "SELECT f.feed_key, f.sort_time_ms, f.event_count, "
-        + "IFNULL(x.unkept, 0) = 0 AS is_stored, e.* ";
+        + "IFNULL(x.unkept, 0) = 0 AS is_stored, IFNULL(x.simulated, 0) AS is_simulated, e.* ";
 
     /** The newest that fit, newest first; {@code -1} for no limit. */
     @Query(COLUMNS + FILTERED + "ORDER BY f.sort_time_ms DESC, e.id DESC LIMIT :limit")
@@ -83,6 +83,9 @@ public interface AprsHistoryDao {
 
     @Query("SELECT event_id FROM aprs_event_flags WHERE resent = 1")
     List<Long> resentIds();
+
+    @Query("SELECT event_id FROM aprs_event_flags WHERE simulated = 1")
+    List<Long> simulatedIds();
 
     @Query("SELECT COUNT(*) FROM aprs_events e LEFT JOIN aprs_event_flags x ON x.event_id = e.id "
         + "WHERE IFNULL(x.unkept, 0) = 0")

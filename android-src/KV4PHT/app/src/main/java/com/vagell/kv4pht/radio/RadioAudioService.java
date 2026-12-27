@@ -36,6 +36,7 @@ import android.content.pm.ServiceInfo;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
+import android.location.Location;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
@@ -366,6 +367,8 @@ public class RadioAudioService extends Service {
     private AprsController aprsController;
     /** Only touched on the APRS thread: what is received and sent now is made up, so it stays in the app. */
     private boolean aprsSimulated;
+    /** Counts the changes between the simulator and a real radio. */
+    private volatile int radioGeneration;
     private boolean digipeating;
     private boolean igating;
     private RoomAprsRepository aprsRepository;
@@ -878,6 +881,7 @@ public class RadioAudioService extends Service {
         aprsHistory = new AprsHistory(database);
         aprsFeedRepository = new AprsFeedRepository(aprsHistory::page, aprsExecutor, () -> station.callsign);
         aprsRepository = new RoomAprsRepository(database, aprsFeedRepository);
+        aprsHistory.markSimulatedWhile(() -> aprsSimulated);
         aprsRepository.setHistory(aprsHistory);
         return newAprsController();
     }
@@ -909,6 +913,7 @@ public class RadioAudioService extends Service {
      * simulator goes on air, and no real one is answered by the simulator.
      */
     private void setAprsSimulated(boolean simulated) {
+        radioGeneration++;
         executeAprs(() -> {
             aprsSimulated = simulated;
             if (aprsController == null) return;
@@ -916,6 +921,17 @@ public class RadioAudioService extends Service {
             // Also forgets the acknowledgements and repeats still queued for the other side.
             aprsController = newAprsController();
         });
+    }
+
+    /**
+     * What is asked for now and arrives later, such as a position, is dropped if the radio is meanwhile
+     * the simulator instead of a real one, or the other way round.
+     */
+    <T> Consumer<T> onSameRadio(Consumer<T> use) {
+        int asked = radioGeneration;
+        return value -> {
+            if (asked == radioGeneration) use.accept(value);
+        };
     }
 
     /** A test packet of the simulator, as if received on air; a message goes to the own callsign. */
@@ -1117,7 +1133,7 @@ public class RadioAudioService extends Service {
 
         return new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle("kv4p HT")
+                .setContentTitle(notificationTitle())
                 .setContentText("Starting up...")
                 .setContentIntent(pi)
                 .setDeleteIntent(pStopSelf)
@@ -1125,6 +1141,10 @@ public class RadioAudioService extends Service {
                 .setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // visible on lock screen
                 .build();
+    }
+
+    private String notificationTitle() {
+        return simulator.isConnected() ? getString(R.string.simulator_notification) : "kv4p HT";
     }
 
     private void updateForegroundNotification(String text) {
@@ -1135,7 +1155,7 @@ public class RadioAudioService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle(simulator.isConnected() ? getString(R.string.simulator_notification) : "kv4p HT")
+                .setContentTitle(notificationTitle())
                 .setContentText(text)
                 .setContentIntent(buildPendingIntent())
                 .setDeleteIntent(pStopSelf)
@@ -2415,6 +2435,7 @@ public class RadioAudioService extends Service {
         RadioTransport transport = simulator.open(getString(R.string.simulator));
         activeTransport.set(transport);
         transport.start(createTransportListener(transport));
+        updateForegroundNotification(getString(R.string.simulator_detail));
         scheduleConnectionStatePublish();
     }
 
@@ -2435,7 +2456,6 @@ public class RadioAudioService extends Service {
             suppressedBleAddresses.clear();
             suppressedBleLastSeen.clear();
             usbPermissionDeniedDeviceId = null;
-            simulator.choose(false);
             connectUsbInternal(deviceId);
         });
     }
@@ -2726,6 +2746,8 @@ public class RadioAudioService extends Service {
     private void openUsbDriver(UsbSerialDriver driver) {
         UsbDevice device = driver.getDevice();
         String deviceId = device.getDeviceName();
+        // Only now: until here, as while Android asks for permission, the simulator stays.
+        simulator.choose(false);
         RadioTransport current = activeTransport.get();
         if (current != null) {
             closePortAndReset();
@@ -2818,6 +2840,10 @@ public class RadioAudioService extends Service {
         connectingDeviceId = null;
         connectingLink = RadioLinkType.NONE;
         lastConnectionError = message;
+        if (simulator.isConnected()) {
+            scheduleConnectionStatePublish(); // Another radio failed; the simulator goes on.
+            return;
+        }
         radioMissing();
     }
 
@@ -4109,15 +4135,16 @@ public class RadioAudioService extends Service {
         }
         FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(this);
         CancellationToken token = new CancellationTokenSource().getToken();
-        locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token)
-            .addOnSuccessListener(location -> {
+        Consumer<Location> use = onSameRadio(location -> {
                 if (location != null) {
                     updateAprsIsFilterLocation(location.getLatitude(), location.getLongitude());
                     performPositionBeacon(location.getLatitude(), location.getLongitude());
                 } else {
                     callbacks.unknownLocation();
                 }
-            }).addOnFailureListener(e -> callbacks.unknownLocation());
+            });
+        locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token)
+            .addOnSuccessListener(use::accept).addOnFailureListener(e -> callbacks.unknownLocation());
     }
 
     private void performPositionBeacon(final double latitude, final double longitude) {
@@ -4177,7 +4204,9 @@ public class RadioAudioService extends Service {
             .latitude(beaconLatitude).longitude(beaconLongitude)
             .symbolTable('/').symbolCode(aprsPositionIcon.getCode())
             .messagingCapable(true).compressed(true).build();
+        final int asked = radioGeneration;
         executeAprs(() -> {
+            if (asked != radioGeneration) return;
             boolean accepted = false;
             try {
                 aprsBeaconTxOverrideMhz = txFrequency;
@@ -4229,8 +4258,18 @@ public class RadioAudioService extends Service {
             return;
         }
         final Long frequencyHz = activeTxFrequencyHz();
+        final int asked = radioGeneration;
         executeAprs(() -> {
             try {
+                // Not across a change of radio, and what was sent one way is not sent again the other.
+                if (asked != radioGeneration
+                        || replacedId != 0 && aprsHistory.simulatedIds().contains(replacedId) != aprsSimulated) {
+                    handler.post(() -> {
+                        callbacks.chatError(getString(R.string.aprs_message_not_accepted));
+                        done.accept(false);
+                    });
+                    return;
+                }
                 // A second tap on "Send again": the first has replaced the message already.
                 if (replacedId != 0 && aprsHistory.resentIds().contains(replacedId)) return;
                 boolean taken = aprsController.postMessage(targetCallsign, outText, frequencyHz);
