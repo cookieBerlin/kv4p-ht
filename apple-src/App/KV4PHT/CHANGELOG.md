@@ -23,6 +23,7 @@ own, with its version, build and date.
 - VHF and UHF radios each have their own beacon frequency.
 - The RX/TX light replaces the speaker symbol.
 - On repeater channels the app no longer acknowledges messages or digipeats by itself.
+- *Report a problem* opens the issue in the repository that builds this version.
 - **Push to talk** waits while a beacon goes out first, and the status says so.
 - The note about hidden memories stands at the end of the list; with very large text, **Scan** and **+** scroll with
   the list.
