@@ -279,4 +279,36 @@ struct RadioViewModelVFOTests {
             #expect(await KV4PTestSupport.eventually { await controller.tunes == [expected] })
         }
     }
+
+    @Test("connecting a radio of the other band or the simulator leaves the stored VFO")
+    func connectingKeeps() async {
+        var settings = AppSettings()
+        settings.vfoA = 145.55
+        let store = MemorySettingsStore(settings)
+        let controller = UnconfiguredController(.sa818UHF)
+        let model = RadioViewModel(makeController: { _, _ in controller }, serialDevices: { [] }, settings: store)
+        await model.connect()
+        #expect(await eventually(model) { $0.isReady })
+        #expect(await KV4PTestSupport.eventually { await controller.tunes == [435] })
+        #expect(store.settings.vfoA == 145.55)
+        let simulator = self.model(store)
+        await connect(simulator)
+        #expect(await tuned(simulator, 145.55) || store.settings.vfoA == 145.55)
+        #expect(store.settings.vfoA == 145.55)
+    }
+
+    @Test("the squelch cannot change while the radio transmits, also not for the app")
+    func squelchOnAir() async {
+        let controller = ScriptedController()
+        let model = RadioViewModel(makeController: { _, _ in controller }, serialDevices: { [] })
+        await model.connect()
+        #expect(await eventually(model) { $0.canChangeSquelch })
+        var onAir = ScriptedController.ready(2)
+        var radio = onAir.desired
+        radio.flags.insert(.txActive)
+        onAir.deviceState = DeviceState(radio: radio, radioModuleStatus: .found, mode: .tx)
+        controller.sent.yield(onAir)
+        #expect(await eventually(model) { $0.isOnAir })
+        #expect(!model.canChangeSquelch)
+    }
 }

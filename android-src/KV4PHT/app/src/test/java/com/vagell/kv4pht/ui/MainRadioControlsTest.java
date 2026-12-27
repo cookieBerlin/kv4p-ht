@@ -68,11 +68,13 @@ public class MainRadioControlsTest {
         final List<String> tones = new ArrayList<>();
         boolean sendingTone;
         boolean canSend = true;
+        boolean onRepeater;
         MainRadioControls controls;
 
         @Override public RadioMode getMode() { return mode; }
         @Override public boolean isRadioConnected() { return true; }
         @Override public boolean canSendOnAir() { return canSend; }
+        @Override public boolean isRepeaterChannel() { return onRepeater; }
         @Override public RadioModuleType getRadioType() { return RadioModuleType.VHF; }
         @Override public float getMinRadioFreq() { return 134f; }
         @Override public float getMaxRadioFreq() { return 174f; }
@@ -350,5 +352,15 @@ public class MainRadioControlsTest {
 
         // The service refuses the tone itself too, see TransmitBlockingTest.
         assertEquals(View.GONE, activity.findViewById(R.id.toneButton).getVisibility());
+    }
+
+    @Test public void onARepeaterTheAprsLightSaysThatAutomaticRepliesPause() {
+        service.onRepeater = true;
+        load(AppSetting.SETTING_DIGIPEAT_PACKETS, "true");
+
+        TextView light = activity.findViewById(R.id.aprsIndicator);
+        assertEquals(activity.getString(R.string.aprs_light_no_replies_text), light.getText().toString());
+        assertTrue(light.getContentDescription().toString()
+            .contains(activity.getString(R.string.aprs_repeater_pause)));
     }
 }

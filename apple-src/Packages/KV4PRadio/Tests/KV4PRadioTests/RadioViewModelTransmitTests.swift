@@ -75,7 +75,8 @@ struct RadioViewModelTransmitTests {
         await Task.yield()
         #expect(setup.model.squelch == 2)
         await setup.model.releasePTT()
-        #expect(setup.model.canChangeSquelch)
+        // Once the radio reports that it no longer transmits.
+        #expect(await RadioViewModelTests.eventually(setup.model) { $0.canChangeSquelch })
     }
 
     @Test("holding PTT transmits until it is released")

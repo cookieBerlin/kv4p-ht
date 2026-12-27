@@ -112,6 +112,7 @@ public final class RadioViewModel {
             case .serial, .simulator: break
             }
             refreshConnections()
+            followSimulator()
             saveSettings()
         }
     }
@@ -532,13 +533,15 @@ public final class RadioViewModel {
     public var beaconAccuracy = BeaconAccuracy.exact {
         didSet { saveSettings() }
     }
-    /// MHz, if the user chose a beacon frequency; `beaconChoice` says what counts.
-    public var beaconFrequency: Float? {
+    /// Where the beacon goes with a VHF radio and with a UHF radio.
+    public var beaconChoiceVHF = BeaconChoice.standard {
         didSet { saveSettings() }
     }
-    /// The user chose to beacon on the tuned channel.
-    public var isBeaconOnTunedChannel = false {
-        didSet { saveSettings() }
+    public var beaconChoiceUHF = BeaconChoice.standard {
+        didSet {
+            saveSettings()
+            updateBeaconSession()
+        }
     }
     /// The user has not yet seen that beacons without a choice now go out on 144.800 MHz (ADR-0085).
     public private(set) var isBeaconNoticeDue = false
@@ -674,7 +677,10 @@ public final class RadioViewModel {
     /// Restoring the settings, which must not save them again.
     private var isRestoring = false
     private var controller: (any RadioControlling)?
-    private var connection: Connection?
+    private var connection: Connection? {
+        didSet { followSimulator() }
+    }
+    private var wasSimulatorInUse = false
     private var observer: Task<Void, Never>?
     /// The frequency shown when the field is reset.
     private var frequency: Float?
@@ -822,8 +828,8 @@ public final class RadioViewModel {
         settings.isBeaconEnabled = isBeaconEnabled
         settings.beaconSymbol = beaconSymbol
         settings.beaconAccuracy = beaconAccuracy
-        settings.beaconFrequency = beaconFrequency
-        settings.isBeaconOnTunedChannel = isBeaconOnTunedChannel
+        settings.beaconChoiceVHF = beaconChoiceVHF
+        settings.beaconChoiceUHF = beaconChoiceUHF
         settings.isBeaconNoticeSeen = isBeaconNoticeSeen
         settings.vfoA = vfoA
         settings.vfoB = vfoB
@@ -885,7 +891,9 @@ public final class RadioViewModel {
         vfoB = settings.vfoB
         activeVFO = settings.activeVFO
         // Only who beacons without a choice sees the notice; anyone else never will.
-        isBeaconNoticeDue = !settings.isBeaconNoticeSeen && settings.isBeaconEnabled && beaconChoice == .standard
+        isBeaconNoticeDue =
+            !settings.isBeaconNoticeSeen && settings.isBeaconEnabled && beaconChoiceVHF == .standard
+            && beaconChoiceUHF == .standard
         isBeaconNoticeSeen = !isBeaconNoticeDue
         isDigipeatingEnabled = settings.isDigipeatingEnabled
         isIGateEnabled = settings.isIGateEnabled
@@ -909,8 +917,8 @@ public final class RadioViewModel {
         accessToneWaitMs = settings.accessToneWaitMs
         beaconSymbol = settings.beaconSymbol
         beaconAccuracy = settings.beaconAccuracy
-        beaconFrequency = settings.beaconFrequency
-        isBeaconOnTunedChannel = settings.isBeaconOnTunedChannel
+        beaconChoiceVHF = settings.beaconChoiceVHF
+        beaconChoiceUHF = settings.beaconChoiceUHF
         beaconIntervalMinutes = settings.beaconIntervalMinutes
         self[.main].filter = settings.aprsListFilter
         self[.packetsPage].filter = settings.aprsPageFilter
@@ -1576,7 +1584,6 @@ public final class RadioViewModel {
         if !wasReady, isReady, !snapshot.desired.flags.contains(.radioConfigValid) {
             Task { await tune(to: vfoFrequency(activeVFO)) }
         }
-        rememberVFO()
         // The access tone keeps the microphone closed, so nothing of other apps goes on air.
         let isUsingMicrophone = isTransmitting && !snapshot.isSendingAccessTone
         otherAudio?.update(isBusy: isUsingMicrophone || (isReceiving && squelch > 0))
@@ -1687,6 +1694,18 @@ public final class RadioViewModel {
     /// `AprsRfFrequencyPolicy.toHz`: via the decimal text of the `Float`, so 144.8 is 144 800 000 Hz.
     static func hertz(_ megahertz: Float) -> Int64 {
         Int64((strtod(megahertz.description, nil) * 1_000_000).rounded())
+    }
+
+    /// A tuned channel with different transmit and receive frequencies, as for a repeater (ADR-0088).
+    private var isOnRepeaterChannel: Bool {
+        let desired = snapshot.desired
+        return isReady && desired.flags.contains(.radioConfigValid) && desired.freqTx != desired.freqRx
+    }
+
+    /// What the APRS indicator says, to VoiceOver and as its help.
+    public var aprsIndicatorText: String? {
+        guard let spoken = aprsIndicator?.spoken else { return nil }
+        return isOnRepeaterChannel ? "\(spoken). Automatic replies pause on repeater channels." : spoken
     }
 
     private static let listenOnlyText = "Listen only: this app does not transmit."
@@ -1904,6 +1923,7 @@ public final class RadioViewModel {
     private func updateBeaconSession() {
         let isWanted =
             isAPRSEnabled && isBackgroundBeaconEnabled && isBeaconEnabled && canSendOnAir && isReady
+            && !isBeaconFrequencyMissing
             && !isDenied(.location)
         if isWanted, !isBeaconSessionRunning, isAppActive, let backgroundLocation {
             backgroundLocation.start()
@@ -2400,6 +2420,10 @@ public final class RadioViewModel {
 
     /// `ServiceAprsCallbacks.submitAprsIs`.
     private func gateAPRS(_ request: APRSInternetRequest) -> Bool {
+        guard !isSimulatorInUse else {
+            noteAPRSBlock("the simulator stays off APRS-IS")
+            return false
+        }
         guard let internet, !callsign.isEmpty else {
             noteAPRSBlock("no internet link or callsign")
             return false
@@ -2418,6 +2442,20 @@ public final class RadioViewModel {
         lastAPRSBlock = reason
     }
 
+    /// What the simulator makes up, and what is written to it, stays in the app.
+    private var isSimulatorInUse: Bool {
+        connection == .simulator || selectedConnection == .simulator
+    }
+
+    /// The simulator begins or ends: nothing of one side is sent on the other.
+    private func followSimulator() {
+        guard isSimulatorInUse != wasSimulatorInUse else { return }
+        wasSimulatorInUse = isSimulatorInUse
+        aprs.abandonPendingTransmissions()
+        updateInternet()
+        showAPRS()
+    }
+
     /// `updateAprsIsConnection`: connected while the iGate or the feed is on; sending only for the iGate.
     private func updateInternet() {
         let active = isIGateEnabled || isInternetFeedEnabled
@@ -2425,7 +2463,7 @@ public final class RadioViewModel {
             APRSISSettings(
                 isEnabled: isAPRSEnabled && active && !callsign.isEmpty,
                 isReceiveEnabled: isInternetFeedEnabled,
-                isTransmitEnabled: isIGateEnabled,
+                isTransmitEnabled: isIGateEnabled && !isSimulatorInUse,
                 callsign: callsign,
                 latitude: internetLocation?.latitude,
                 longitude: internetLocation?.longitude
@@ -2514,6 +2552,12 @@ public final class RadioViewModel {
             noteAPRSBlock("listen only or no callsign")
             return .never
         }
+        // ADR-0088: on a repeater channel nothing goes out by itself, and nothing is kept for later.
+        let isAutomatic = request.purpose == .acknowledgement || request.purpose == .digipeatedPacket
+        if isAutomatic, isOnRepeaterChannel {
+            noteAPRSBlock("automatic replies pause on repeater channels")
+            return .never
+        }
         guard isReady, !isTransmitting, !isScanning, let controller, let firmware = snapshot.firmware else {
             noteAPRSBlock("the radio is not ready, transmitting or scanning")
             return .later
@@ -2523,6 +2567,11 @@ public final class RadioViewModel {
         if reliable, let requested = request.frequencyHz, requested != selected {
             noteAPRSBlock("the frequency has changed since the message was written")
             return .never  // the app does not retune to the original frequency
+        }
+        // It waited a second: not on the channel it was heard on, if another one is tuned by now (ADR-0088).
+        if request.purpose == .acknowledgement, let requested = request.frequencyHz, requested != selected {
+            noteAPRSBlock("the frequency has changed since the message was heard")
+            return .never
         }
         let requested = request.purpose == .positionBeacon ? beaconOverride.map(Self.hertz) : request.frequencyHz
         let hertz: Int64
@@ -2589,44 +2638,28 @@ public final class RadioViewModel {
     static let beaconFrequencyMissingText =
         "No beacon frequency is chosen for UHF. Position beacons stay off until you choose one."
 
-    public var beaconChoice: BeaconChoice {
-        get {
-            if isBeaconOnTunedChannel { return .tuned }
-            return beaconFrequency.map(BeaconChoice.fixed) ?? .standard
-        }
-        set {
-            switch newValue {
-            case .standard: beaconFrequency = nil
-            case .tuned: beaconFrequency = nil
-            case .fixed(let frequency): beaconFrequency = frequency
-            }
-            isBeaconOnTunedChannel = newValue == .tuned
-        }
-    }
-
     private enum BeaconChannel {
         case tuned, frequency(Float)
     }
 
-    /// Where the beacon goes with the connected radio; `nil` if nowhere. A frequency of the other band counts as no
-    /// choice.
-    private var beaconChannel: BeaconChannel? {
-        let module = snapshot.firmware?.moduleType
-        switch beaconChoice {
-        case .tuned: return .tuned
-        case .fixed(let frequency) where module?.frequencyRange.contains(frequency) ?? true:
-            return .frequency(frequency)
-        case .fixed, .standard:
-            return module == .sa818UHF ? nil : .frequency(Self.standardBeaconFrequency)
+    /// Where the beacon goes with a radio of `module`; `nil` if nowhere.
+    private func beaconChannel(of module: RFModuleType) -> BeaconChannel? {
+        switch module == .sa818UHF ? beaconChoiceUHF : beaconChoiceVHF {
+        case .tuned: .tuned
+        case .fixed(let frequency): .frequency(frequency)
+        case .standard: module == .sa818UHF ? nil : .frequency(Self.standardBeaconFrequency)
         }
     }
+
+    /// With the connected radio, and as with a VHF radio before one is known.
+    private var beaconChannel: BeaconChannel? { beaconChannel(of: snapshot.firmware?.moduleType ?? .sa818VHF) }
 
     /// A UHF radio without a chosen beacon frequency sends no beacon.
     public var isBeaconFrequencyMissing: Bool { beaconChannel == nil }
 
-    /// What to know about the choice, below it.
-    public var beaconFrequencyNote: String? {
-        switch beaconChannel {
+    /// What to know about the choice for `module`, below it.
+    public func beaconNote(_ module: RFModuleType) -> String? {
+        switch beaconChannel(of: module) {
         case .none: Self.beaconFrequencyMissingText
         case .tuned: "Beacons go out on the tuned channel, which may be a repeater."
         case .frequency: nil
@@ -2634,23 +2667,17 @@ public final class RadioViewModel {
     }
 
     /// The name of the choice without a choice.
-    public var beaconDefaultText: String {
-        snapshot.firmware?.moduleType == .sa818UHF
-            ? "Not set (off)" : "Default (\(shown(Self.standardBeaconFrequency)) MHz)"
+    public func beaconDefaultText(_ module: RFModuleType) -> String {
+        module == .sa818UHF ? "Not set (off)" : "Default (\(shown(Self.standardBeaconFrequency)) MHz)"
     }
 
-    /// The frequencies of the connected radio's band, of both before one is known, and the chosen one.
-    public var beaconFrequencyOptions: [Float] {
-        var options =
-            switch snapshot.firmware?.moduleType {
-            case .sa818VHF: AppSettings.beaconFrequencyOptions
-            case .sa818UHF: AppSettings.uhfBeaconFrequencyOptions
-            case nil: AppSettings.beaconFrequencyOptions + AppSettings.uhfBeaconFrequencyOptions
-            }
-        if let beaconFrequency, !options.contains(beaconFrequency) {
-            options.append(beaconFrequency)
-        }
-        return options
+    /// The frequencies offered for `module`, and the chosen one.
+    public func beaconOptions(_ module: RFModuleType) -> [Float] {
+        let options =
+            module == .sa818UHF ? AppSettings.uhfBeaconFrequencyOptions : AppSettings.beaconFrequencyOptions
+        let choice = module == .sa818UHF ? beaconChoiceUHF : beaconChoiceVHF
+        guard case .fixed(let chosen) = choice, !options.contains(chosen) else { return options }
+        return options + [chosen]
     }
 
     public func dismissBeaconNotice() {
@@ -2727,15 +2754,8 @@ public final class RadioViewModel {
         await tune(to: target)
     }
 
-    /// The simplex frequency the radio is on belongs to the active VFO, however it got there. Not before the radio has
-    /// the frequency the app asked for.
-    private func rememberVFO() {
-        guard isReady, !isScanning, askedFrequency == nil, waitingStep == nil, snapshot.desired.memoryId < 0,
-            snapshot.desired.flags.contains(.radioConfigValid)
-        else { return }
-        store(snapshot.desired.freqRx, in: activeVFO)
-    }
-
+    /// What the operator tunes by hand belongs to the active VFO; what a radio reports does not, so that connecting a
+    /// radio of the other band or the simulator leaves it.
     private func store(_ frequency: Float, in vfo: VFO) {
         guard frequency != (vfo == .a ? vfoA : vfoB) else { return }
         if vfo == .a {
@@ -3087,6 +3107,7 @@ public final class RadioViewModel {
         waitingStep = nil
         frequency = entered
         frequencyText = shown(entered)
+        store(entered, in: activeVFO)
         await tune(to: entered)
     }
 
@@ -3109,6 +3130,7 @@ public final class RadioViewModel {
         message = nil
         frequency = stepped
         frequencyText = shown(stepped)
+        store(stepped, in: activeVFO)
         if snapshot.isInSync || snapshot.isRejected {
             await tune(to: stepped)
         } else {
@@ -3150,7 +3172,7 @@ public final class RadioViewModel {
     }
 
     /// Transmitting makes no use of the squelch, and a scan works with its own.
-    public var canChangeSquelch: Bool { isReady && !isTransmitting && !isScanning }
+    public var canChangeSquelch: Bool { isReady && !isTransmitting && !isOnAir && !isScanning }
 
     /// A change on the S-meter, or by VoiceOver; only while the squelch can change.
     public func changeSquelch(to level: Int) {

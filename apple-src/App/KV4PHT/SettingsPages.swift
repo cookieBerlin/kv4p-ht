@@ -357,6 +357,25 @@ struct APRSSettings: View {
         }
     }
 
+    /// The choice for one band and what to know about it.
+    @ViewBuilder private func beaconPicker(
+        _ title: LocalizedStringKey,
+        selection: Binding<BeaconChoice>,
+        module: RFModuleType
+    ) -> some View {
+        Picker(title, selection: selection) {
+            Text(model.beaconDefaultText(module)).tag(BeaconChoice.standard)
+            Text("Current frequency").tag(BeaconChoice.tuned)
+            ForEach(model.beaconOptions(module), id: \.self) { frequency in
+                Text(model.shown(frequency) + " MHz").tag(BeaconChoice.fixed(frequency))
+            }
+        }
+        .explained(ControlHelp.beaconFrequency)
+        if let note = model.beaconNote(module) {
+            Text(note).font(.footnote).foregroundStyle(Color.strongOrange)
+        }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -391,17 +410,8 @@ struct APRSSettings: View {
                     ForEach(BeaconAccuracy.allCases, id: \.self) { Text($0.label) }
                 }
                 .explained(ControlHelp.accuracy)
-                Picker("Beacon on", selection: $model.beaconChoice) {
-                    Text(model.beaconDefaultText).tag(BeaconChoice.standard)
-                    Text("Current frequency").tag(BeaconChoice.tuned)
-                    ForEach(model.beaconFrequencyOptions, id: \.self) { frequency in
-                        Text(model.shown(frequency) + " MHz").tag(BeaconChoice.fixed(frequency))
-                    }
-                }
-                .explained(ControlHelp.beaconFrequency)
-                if let note = model.beaconFrequencyNote {
-                    Text(note).font(.footnote).foregroundStyle(Color.strongOrange)
-                }
+                beaconPicker("VHF beacon on", selection: $model.beaconChoiceVHF, module: .sa818VHF)
+                beaconPicker("UHF beacon on", selection: $model.beaconChoiceUHF, module: .sa818UHF)
             } header: {
                 Text("Position beacon").foregroundStyle(Color.strongSecondary)
             }

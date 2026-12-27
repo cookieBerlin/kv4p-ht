@@ -564,4 +564,7 @@
         <item>Reject</item>
         <item>No answer</item>
     </string-array>
+    <string name="aprs_light_no_replies_text">APRS no auto</string>
+    <string name="aprs_repeater_pause">Automatic replies pause on repeater channels.</string>
+    <string name="digipeat_repeater_note">On repeater channels, automatic acknowledgements and digipeating pause.</string>
 </resources>

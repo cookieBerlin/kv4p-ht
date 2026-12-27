@@ -82,7 +82,9 @@ enum ControlHelp {
     static let packetNotStored = "Not stored: this packet goes when the app ends."
     static let keepInternetPackets =
         "Also keeps packets only from the internet, which can be many. Messages to or from you always stay."
-    static let digipeat = "Sends on packets addressed to WIDE1-1 or your callsign, so they reach further."
+    static let digipeat =
+        "Sends on packets addressed to WIDE1-1 or your callsign, so they reach further. On repeater channels, "
+        + "digipeating and automatic acknowledgements pause."
     static let iGate = "Passes the packets you receive on to the APRS-IS internet network."
     static let internetFeed = "Adds packets from the APRS-IS internet network near your position to the list."
 }

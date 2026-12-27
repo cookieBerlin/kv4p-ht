@@ -521,4 +521,7 @@
         <item>拒绝</item>
         <item>不回应</item>
     </string-array>
+    <string name="aprs_light_no_replies_text">APRS 不自动</string>
+    <string name="aprs_repeater_pause">在中继信道上暂停自动回复。</string>
+    <string name="digipeat_repeater_note">在中继信道上，自动确认回执和数字中继会暂停。</string>
 </resources>

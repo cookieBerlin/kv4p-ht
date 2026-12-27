@@ -17,7 +17,7 @@ struct AppSettingsTests {
         #expect(!settings.isBeaconEnabled)
         #expect(settings.beaconSymbol == .phone)
         #expect(settings.beaconAccuracy == .exact)
-        #expect(settings.beaconFrequency == nil)
+        #expect(settings.beaconChoiceVHF == .standard && settings.beaconChoiceUHF == .standard)
         #expect(!settings.isDigipeatingEnabled)
         #expect(!settings.isIGateEnabled)
         #expect(!settings.isInternetFeedEnabled)
@@ -32,11 +32,11 @@ struct AppSettingsTests {
         settings.callsign = "N0CALL"
         settings.micGain = .high
         settings.beaconSymbol = .car
-        settings.beaconFrequency = 144.39
+        settings.beaconChoiceVHF = .fixed(144.39)
         settings.aprsListFilter = APRSListFilter(isForMe: true)
         settings.txLimits.max2m = 146
         settings.selectedGroup = "Repeaters"
-        settings.isBeaconOnTunedChannel = true
+        settings.beaconChoiceUHF = .tuned
         settings.vfoA = 145.55
         settings.vfoB = 146.52
         settings.activeVFO = .b

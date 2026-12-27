@@ -66,7 +66,7 @@ struct RadioViewModelSettingsTests {
         settings.isBeaconEnabled = true
         settings.beaconSymbol = .car
         settings.beaconAccuracy = .within1000m
-        settings.beaconFrequency = 144.39
+        settings.beaconChoiceVHF = .fixed(144.39)
         settings.isDigipeatingEnabled = true
         settings.txLimits.max2m = 146
         settings.selectedGroup = "Repeaters"
@@ -77,7 +77,7 @@ struct RadioViewModelSettingsTests {
         #expect(model.isBeaconEnabled)
         #expect(model.beaconSymbol == .car)
         #expect(model.beaconAccuracy == .within1000m)
-        #expect(model.beaconFrequency == 144.39)
+        #expect(model.beaconChoiceVHF == .fixed(144.39))
         #expect(model.isDigipeatingEnabled)
         #expect(model.txLimits.max2m == 146)
         #expect(model.selectedGroup == "Repeaters")
@@ -92,7 +92,7 @@ struct RadioViewModelSettingsTests {
         model.isStickyPTT = true
         model.beaconSymbol = .house
         model.beaconAccuracy = .within1000m
-        model.beaconFrequency = 145.175
+        model.beaconChoiceVHF = .fixed(145.175)
         model.isDigipeatingEnabled = true
         model.isIGateEnabled = true
         model.isInternetFeedEnabled = true
@@ -134,11 +134,11 @@ struct RadioViewModelSettingsTests {
         await model.applyFrequency()
         #expect(await RadioViewModelTests.eventually(model) { $0.canTransmit && $0.snapshot.isInSync })
         model.callsign = "N0CALL"
-        model.beaconFrequency = 144.39
+        model.beaconChoiceVHF = .fixed(144.39)
         model.isBeaconEnabled = true
         #expect(await eventually { await simulator.value?.simulator.transmittedPackets.count == 1 })
         #expect(await simulator.value?.simulator.transmittedPackets.first?.channel?.freqTx == 144.39)
-        model.beaconChoice = .tuned
+        model.beaconChoiceVHF = .tuned
         time.advance(by: RadioViewModel.beaconIntervalMs)
         #expect(await eventually { await simulator.value?.simulator.transmittedPackets.count == 2 })
         #expect(await simulator.value?.simulator.transmittedPackets.last?.channel?.freqTx == 146.52)

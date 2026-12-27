@@ -66,7 +66,8 @@ struct ProblemReportTests {
     @Test("an issue is prepared on the project's page, without the log")
     func issue() throws {
         let url = try #require(ProblemReport.issueURL(environment: Self.environment, firmware: "15"))
-        #expect(url.absoluteString.hasPrefix(AboutInfo.sourceAddress + "/issues/new?"))
+        #expect(AboutInfo.issueAddress == "https://github.com/maggo1404/kv4p-ht/issues/new")
+        #expect(url.absoluteString.hasPrefix(AboutInfo.issueAddress + "?"))
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let body = items.first { $0.name == "body" }?.value ?? ""
         #expect(body.contains("1.2 (3)"))

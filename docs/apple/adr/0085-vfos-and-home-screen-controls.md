@@ -12,7 +12,8 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 ## Decision
 
 - **VFO A and B** are kept on each device, like the chosen radio and tuning ([ADR-0051](0051-settings-sync.md)):
-  they describe what this radio is doing, not what the operator prefers. They are not synced.
+  they describe what this radio is doing, not what the operator prefers. They are not synced. Only what the operator
+  types or steps changes the active VFO, so that connecting a radio of the other band or the simulator leaves it.
 - **One header** on iPhone, iPad and Mac: the VFO or memory name with the lights, the frequency with − and +, the
   S-meter, then the VFO buttons and the squelch menu. On an iPhone on its side, these stand beside the S-meter.
 - **− and +** step the VFO by the raster, or go through the memories of the shown group
@@ -20,9 +21,13 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 - **A squelch menu** in addition to the mark on the S-meter ([ADR-0050](0050-draggable-squelch-mark.md)): the drag
   stays, but it is hard to discover. The menu takes little room.
 - **Lights** have a symbol and a word each, never the colour alone. The RX/TX light replaces the squelch symbol.
-- **Beacon frequency:** no choice means 144.800 MHz on VHF and no beacon on UHF. *Current frequency* is a choice of
-  its own, so that stored settings without the marker no longer send on the tuned channel; a one-time notice tells
-  users who had the beacon on.
+- **Beacon frequency:** VHF and UHF each have a choice of their own, stored and synced apart, as on Android. No choice
+  means 144.800 MHz on VHF and no beacon on UHF. *Current frequency* is an explicit choice; earlier versions stored
+  it as no frequency, so those settings no longer send on the tuned channel, and a one-time notice tells users who had
+  the beacon on.
+- **The single frequency of earlier versions** goes to the band it belongs to. Their synced value, which another
+  device may still write, only fills a band without a choice while the cloud has none of the new ones; the app never
+  writes it, so earlier versions cannot undo a choice and do not learn of new ones.
 - **A packet waiting for a free channel** keeps the firmware from keying, without a time limit. While one may be
   waiting (a packet off the tuned channel, until the radio reported its transmission, at most 2 minutes), PTT and
   the access tone wait 10 s instead of 2 s and the app shows **WAIT**.
@@ -32,5 +37,6 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 - The header is one line taller on a phone held upright.
 - On a busy APRS channel, PTT can still give up; only the firmware can change that
   ([proposals](../../firmware-todo.md)).
-- If the report of the packet's transmission is lost, **WAIT** may show during a later PTT; the transmission is not
-  affected.
+- If the report of the packet's transmission is lost or the radio drops it, the next PTT waits longer for the radio
+  than needed. Once the radio reports that it transmits for the PTT (with the PTT's state applied), it counts as on
+  air.
