@@ -136,7 +136,9 @@ struct PacketWaitingTests {
     @Test("a packet the radio never sends no longer counts after 2 min")
     func dropped() async throws {
         let setup = try await Setup()
+        let sleepers = setup.clock.sleeperCount
         try await setup.controller.transmitAX25(Self.frame, frequency: 144.8)
+        await setup.clock.waitForSleepers(sleepers + 1)  // the timer that forgets the packet
         await setup.pass(.seconds(121))
         #expect(await !setup.controller.snapshot.isPacketWaiting)
     }
