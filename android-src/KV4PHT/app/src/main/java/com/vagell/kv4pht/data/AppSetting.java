@@ -48,6 +48,12 @@ public class AppSetting {
     public static final String SETTING_APRS_IGATE = "aprsIgate";
     public static final String SETTING_APRS_IS_DISPLAY = "aprsIsDisplay";
     public static final String SETTING_REPEATERBOOK_API_TOKEN = "repeaterbookApiToken";
+    public static final String SETTING_VFO_A_FREQUENCY = "vfoAFrequency";
+    public static final String SETTING_VFO_B_FREQUENCY = "vfoBFrequency";
+    public static final String SETTING_VFO_ACTIVE = "vfoActive";
+    public static final String SETTING_ACCESS_TONE_HZ = "accessToneHz";
+    public static final String SETTING_ACCESS_TONE_LENGTH_MS = "accessToneLengthMs";
+    public static final String SETTING_ACCESS_TONE_WAIT_MS = "accessToneWaitMs";
 
     public AppSetting(@NonNull String name, String value) {
         this.name = name;

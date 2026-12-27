@@ -214,6 +214,9 @@ public class RadioAudioService extends Service {
     private short codec2PendingInput;
     private final AtomicReference<AudioRecord> audioRecord = new AtomicReference<>();
     private volatile boolean voiceCaptureActive;
+    private volatile boolean sendingAccessTone;
+    private volatile int accessToneSequence;
+    private AudioTrack accessToneTrack;
     private boolean bluetoothCaptureNegotiating;
     private final AtomicInteger voiceCaptureSession = new AtomicInteger();
     private volatile boolean bluetoothCaptureRouteActive;
@@ -284,7 +287,7 @@ public class RadioAudioService extends Service {
 
     // === Radio State ===
     @Getter
-    private @NonNull RadioMode mode = RadioMode.STARTUP;
+    private volatile @NonNull RadioMode mode = RadioMode.STARTUP;
     private @NonNull String callsign = "";
     @Getter
     private @NonNull String activeFrequencyStr = "";
@@ -356,6 +359,7 @@ public class RadioAudioService extends Service {
         default void sentAprsBeacon(double latitude, double longitude, String frequencyStr, boolean wasSwitch) {}
         default void unknownLocation() {}
         default void beaconFrequencyMissing() {}
+        default void accessToneEnded(AccessToneSession.Result result) {}
         default void aprsPacketActivity() {}
         default void forcedPttStart() {}
         default void forcedPttEnd() {}
@@ -1271,12 +1275,125 @@ public class RadioAudioService extends Service {
 
     public void endPtt() {
         if (mode == RadioMode.TX) {
+            endAccessTone();
             stopVoiceCapture();
             setMode(RadioMode.RX);
             audioTrackVolume = 0.0f;
             Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
             radioModule.pttUp();
             callbacks.txEnded();
+        }
+    }
+
+    /**
+     * Keys the radio and sends {@code tone} instead of the microphone; it stops by itself after the
+     * tone. {@link #stopAccessTone()} ends it early.
+     */
+    public boolean startAccessTone(AccessTone tone) {
+        if (hostToEsp32 == null || mode != RadioMode.RX || !isTxAllowed() || freeDv2400bEnabled) {
+            return false;
+        }
+        synchronized (this) {
+            txAudioEncoder.reset();
+            pendingTxAudioBytes = 0;
+        }
+        final int sequence = ++accessToneSequence;
+        sendingAccessTone = true;
+        setMode(RadioMode.TX);
+        callbacks.sMeterUpdate(0);
+        setTxRunAwayTimer();
+        audioTrackVolume = 0.0f;
+        Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        radioModule.pttDown();
+        callbacks.txStarted();
+        new Thread(() -> runAccessTone(tone, sequence), "Access tone").start();
+        return true;
+    }
+
+    public boolean isSendingAccessTone() {
+        return sendingAccessTone;
+    }
+
+    public void stopAccessTone() {
+        if (sendingAccessTone) {
+            endPtt();
+            callbacks.accessToneEnded(AccessToneSession.Result.STOPPED);
+        }
+    }
+
+    private void endAccessTone() {
+        if (!sendingAccessTone) return;
+        sendingAccessTone = false;
+        accessToneSequence++;
+        discardPendingTxAudio();
+        if (accessToneTrack != null) {
+            accessToneTrack.release();
+            accessToneTrack = null;
+        }
+    }
+
+    private void runAccessTone(AccessTone tone, int sequence) {
+        AccessToneSession.Radio radio = new AccessToneSession.Radio() {
+            @Override public boolean isTransmitting() {
+                return radioModule.isDeviceTxActive();
+            }
+
+            @Override public boolean isKeyed() {
+                return accessToneSequence == sequence && mode == RadioMode.TX;
+            }
+
+            @Override public void send(short[] block) {
+                sendAudioToESP32(block, false);
+            }
+
+            @Override public void toneStarted(short[] samples) {
+                handler.post(() -> {
+                    if (accessToneSequence == sequence) playAccessToneOnDevice(samples);
+                });
+            }
+        };
+        AccessToneSession.Clock clock = new AccessToneSession.Clock() {
+            @Override public long nanoTime() {
+                return System.nanoTime();
+            }
+
+            @Override public void sleepUntil(long deadline) throws InterruptedException {
+                TimeUnit.NANOSECONDS.sleep(deadline - System.nanoTime());
+            }
+        };
+        try {
+            AccessToneSession.Result result = new AccessToneSession(radio, clock).run(tone);
+            handler.post(() -> {
+                if (accessToneSequence != sequence) return;
+                endPtt();
+                callbacks.accessToneEnded(result);
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Lets the operator hear the tone, without the fade-in of received audio. */
+    private void playAccessToneOnDevice(short[] samples) {
+        short[] quiet = AccessTone.forDevice(samples);
+        try {
+            accessToneTrack = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build())
+                .setAudioFormat(new AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(AUDIO_SAMPLE_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build())
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(quiet.length * 2)
+                .build();
+            accessToneTrack.write(quiet, 0, quiet.length);
+            accessToneTrack.play();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not play the access tone on the device", e);
         }
     }
 
@@ -3090,7 +3207,7 @@ public class RadioAudioService extends Service {
                 sendFreeDvAudio(sender, samples);
                 return;
             }
-            if (!dataMode) {
+            if (!dataMode && !sendingAccessTone) {
                 applyMicGain(samples, AUDIO_FRAME_SAMPLES);
             }
             RadioTransport transport = activeTransport.get();

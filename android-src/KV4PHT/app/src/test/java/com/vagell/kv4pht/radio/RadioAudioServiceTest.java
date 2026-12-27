@@ -1384,6 +1384,39 @@ public class RadioAudioServiceTest {
         release.invoke(service);
     }
 
+    @Test public void accessToneKeysTheRadioAndReleasingStopsIt() throws Exception {
+        connectSender();
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("146.5200");
+        List<AccessToneSession.Result> results = new ArrayList<>();
+        service.setCallbacks(new RadioAudioService.RadioAudioServiceCallbacks() {
+            @Override public void accessToneEnded(AccessToneSession.Result result) { results.add(result); }
+        });
+
+        assertTrue(service.startAccessTone(new AccessTone(1750, 1000, 200)));
+        assertEquals(RadioMode.TX, service.getMode());
+        assertTrue(service.isSendingAccessTone());
+        service.stopAccessTone();
+
+        assertEquals(RadioMode.RX, service.getMode());
+        assertFalse(service.isSendingAccessTone());
+        assertEquals(List.of(AccessToneSession.Result.STOPPED), results);
+    }
+
+    @Test public void accessToneNeedsAnAllowedFrequency() throws Exception {
+        connectSender();
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("150.0000");
+        assertFalse(service.startAccessTone(new AccessTone(1750, 1000, 200)));
+        assertEquals(RadioMode.RX, service.getMode());
+    }
+
+    private void connectSender() throws Exception {
+        Field sender = RadioAudioService.class.getDeclaredField("hostToEsp32");
+        sender.setAccessible(true);
+        sender.set(service, new Protocol.Sender(frame -> { }, false));
+    }
+
     private void selectBand(Protocol.RfModuleType band, float min, float max) {
         service.handleHello(Protocol.Hello.builder().version(Protocol.FirmwareVersion.builder()
             .moduleType(band).minRadioFreq(min).maxRadioFreq(max).build()).build());
