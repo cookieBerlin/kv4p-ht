@@ -28,8 +28,8 @@
 
 ### Changed
 
-- The permission for notifications is asked when you first open the chats or switch them on, no
-  longer at the start.
+- The permission for notifications is asked once when a radio connects, or when you first open the
+  chats or switch notifications on, no longer at the start.
 - APRS: the *Message filter* setting is now *Only for me* in the filter of the list.
 - APRS: on a new installation, packets are kept for 30 days unless you choose otherwise; if you
   already have packets, they stay without limit. New packets only from the internet are not kept

@@ -19,7 +19,7 @@
         android:id="@+id/aprsChatRowUnread"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="@color/accent"
+        android:textColor="@color/unread_text"
         android:textSize="14sp" />
 
     <TextView

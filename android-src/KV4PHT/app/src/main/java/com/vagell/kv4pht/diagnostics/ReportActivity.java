@@ -65,10 +65,18 @@ public class ReportActivity extends AppCompatActivity {
 
     private String build() {
         DiagnosticStore store = DiagnosticLog.store();
+        return ProblemReport.text(DiagnosticLog.system(), store.lastFirmware(), store.crashes(),
+            store.log(LOG_CHARS), callsign());
+    }
+
+    /** To take it out of the report. Data of a newer version of the app is only read. */
+    private String callsign() {
+        if (AppDatabase.isFromNewerVersion(this)) {
+            return AppDatabase.readSetting(this, AppSetting.SETTING_CALLSIGN);
+        }
         AppSetting callsign = AppDatabase.getInstance(getApplicationContext()).appSettingDao()
             .getByName(AppSetting.SETTING_CALLSIGN);
-        return ProblemReport.text(DiagnosticLog.system(), store.lastFirmware(), store.crashes(),
-            store.log(LOG_CHARS), callsign == null || callsign.value == null ? "" : callsign.value);
+        return callsign == null || callsign.value == null ? "" : callsign.value;
     }
 
     void show(String text) {

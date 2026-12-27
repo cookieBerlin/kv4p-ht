@@ -25,6 +25,9 @@ Work packages for operator feedback and for the same feature set in both apps
   UHF module has no default: the beacon stays off until a frequency is chosen, and the app
   says so. *Current frequency* stays available but warns that beacons then go out on the
   tuned channel, which may be a repeater. An explicitly stored choice is never changed.
+- **Repeater channels:** no automatic acknowledgements and no digipeating while transmit and
+  receive frequencies differ ([ADR-0088](adr/0088-no-automatic-aprs-on-repeaters.md)).
+- **Problem reports** open a GitHub issue at the fork.
 - **Repeater access tone:** as in [ADR-0045](adr/0045-repeater-access-tone.md).
 
 ## Wave 1: foundation and feedback
@@ -42,8 +45,8 @@ Work packages for operator feedback and for the same feature set in both apps
 |---|---|---|
 | ✅ | A1 | Listen-only mode and callsign question |
 | ✅ | A2 | Memories: kind, comment, position, own access tone, sorting, DARC and RepeaterBook CSV import |
-| ⬜ | A3 | APRS: packet filter, search, export, history limits, distance, units |
-| ⬜ | A4 | APRS chats with unread count and notifications |
+| ✅ | A3 | APRS: packet filter, search, export, history limits, distance, units |
+| ✅ | A4 | APRS chats with unread count and notifications |
 | ⬜ | A5 | Map with memories and APRS stations |
 | ⬜ | A6 | Simulator as a choice of radio |
 | ✅ | A7 | Log and problem report, *What's new*, pages that can be switched off |

@@ -33,7 +33,7 @@ import com.vagell.kv4pht.data.AprsCallsigns;
 import com.vagell.kv4pht.data.AprsChats;
 import com.vagell.kv4pht.data.AprsHistory;
 import com.vagell.kv4pht.data.AprsHistorySettings;
-import com.vagell.kv4pht.radio.RadioAudioService;
+import com.vagell.kv4pht.radio.MessageNotifier;
 import io.github.dkaukov.aprs.AprsEvent;
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -73,6 +73,10 @@ final class AprsChatPage {
     private boolean retryMessages = true;
     private boolean notify = true;
     private boolean notifyAsked;
+    private boolean settingsKnown;
+    /** A radio has connected and the question about notifications has not been put yet. */
+    private boolean connectionPending;
+    private boolean sending;
 
     AprsChatPage(Activity activity, AprsPage.Host host, AppDatabase database, ExecutorService executor) {
         this.activity = activity;
@@ -117,7 +121,8 @@ final class AprsChatPage {
         keepPackets = history.keepPackets;
         retryMessages = !Boolean.toString(false).equals(settings.get(AppSetting.SETTING_APRS_RETRY_MESSAGES));
         notify = !Boolean.toString(false).equals(settings.get(AppSetting.SETTING_APRS_NOTIFY));
-        notifyAsked = Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_NOTIFY_ASKED));
+        // Never back to false: the answer may still be on its way into the settings.
+        notifyAsked |= Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_NOTIFY_ASKED));
         showChats = Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_SHOW_CHATS));
         for (Map.Entry<String, String> setting : settings.entrySet()) {
             if (setting.getKey().startsWith(AppSetting.SETTING_APRS_CHAT_READ_PREFIX)) {
@@ -132,6 +137,7 @@ final class AprsChatPage {
         } else if (since != null) {
             baseline = parse(since);
         }
+        settingsKnown = true;
         render();
         reload();
     }
@@ -168,20 +174,39 @@ final class AprsChatPage {
     private void choose(boolean chosen) {
         showChats = chosen;
         save(AppSetting.SETTING_APRS_SHOW_CHATS, Boolean.toString(chosen));
-        if (chosen) askForNotificationsOnce();
+        if (chosen && notify) askForNotificationsOnce();
         render();
     }
 
-    /** The first time chats are used, and only while notifications are wanted. */
+    /** Also for the notification of the service, so whether messages are announced does not matter. */
+    void onRadioConnected() {
+        connectionPending = true;
+    }
+
+    private void askAfterConnecting() {
+        // Only once it is known whether it was asked before, and while the question can be seen.
+        if (!connectionPending || !settingsKnown || !host.isAppInFront()) return;
+        connectionPending = false;
+        askForNotificationsOnce();
+    }
+
     private void askForNotificationsOnce() {
-        if (!notify || notifyAsked || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+        if (notifyAsked || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
                 || activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED) {
             return;
         }
         notifyAsked = true;
-        save(AppSetting.SETTING_APRS_NOTIFY_ASKED, Boolean.toString(true));
         activity.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+    }
+
+    /** No results: the question was cut off by another one and is put again another time. */
+    void onNotificationsAnswered(int[] results) {
+        if (results.length == 0) {
+            notifyAsked = false;
+        } else {
+            save(AppSetting.SETTING_APRS_NOTIFY_ASKED, Boolean.toString(true));
+        }
     }
 
     /** Shows the chat with a station, or the list of chats. */
@@ -197,8 +222,7 @@ final class AprsChatPage {
     }
 
     private boolean connected() {
-        RadioAudioService service = host.service();
-        return service != null && service.isRadioConnected();
+        return host.isRadioConnected();
     }
 
     private AprsChats.Chat openChat() {
@@ -209,6 +233,7 @@ final class AprsChatPage {
     }
 
     void render() {
+        askAfterConnecting();
         chats = AprsChats.of(events, resent, host.callsign(), readUntil, baseline);
         markRead();
         MaterialButtonToggleGroup toggle = activity.findViewById(R.id.aprsModeToggle);
@@ -270,6 +295,7 @@ final class AprsChatPage {
     /** A chat is read only while it is on screen. */
     private void markRead() {
         if (!showChats || peer == null || !host.isOnScreen()) return;
+        MessageNotifier.cancel(activity, peer);
         for (AprsChats.Chat chat : chats) {
             if (chat.peer.equals(peer) && chat.unread > 0) {
                 long newest = chat.last().getFirstSeenMs();
@@ -300,8 +326,16 @@ final class AprsChatPage {
             render();
             return;
         }
-        host.service().sendChatMessage(peer, text);
-        input().setText("");
+        if (sending) return;
+        sending = true;
+        String to = peer;
+        host.sendMessage(to, text, taken -> {
+            sending = false;
+            // What was refused stays to be sent later, and so does what was typed meanwhile.
+            if (!taken || !text.equals(String.valueOf(drafts.get(to)).trim())) return;
+            drafts.remove(to);
+            if (to.equals(peer)) input().setText("");
+        });
     }
 
     AlertDialog askForNewChat() {
@@ -417,8 +451,7 @@ final class AprsChatPage {
             boolean again = own && host.canSend() && connected()
                 && (state == AprsEvent.DELIVERY_FAILED || state == AprsEvent.DELIVERY_REJECTED);
             resend.setVisibility(again ? View.VISIBLE : View.GONE);
-            resend.setOnClickListener(v ->
-                host.service().sendChatMessageAgain(peer, event.getBody(), event.getId()));
+            resend.setOnClickListener(v -> host.sendMessageAgain(peer, event.getBody(), event.getId()));
         }
 
         private int dp(int value) {

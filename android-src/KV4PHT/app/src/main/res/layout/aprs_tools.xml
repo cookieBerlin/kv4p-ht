@@ -1,35 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What stands above the packet list: what the filter leaves out, and older packets. -->
+<!-- What stands above the packet list: older packets. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
-
-    <LinearLayout
-        android:id="@+id/aprsFilterNotice"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/aprsFilterSummary"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@color/primary"
-            android:textSize="14sp" />
-
-        <ImageButton
-            android:id="@+id/aprsClearFilter"
-            style="@style/Widget.KV4PHT.ToolIcon"
-            android:contentDescription="@string/aprs_clear_filter"
-            android:src="@drawable/ic_close_filter"
-            android:tooltipText="@string/aprs_clear_filter" />
-    </LinearLayout>
 
     <Button
         android:id="@+id/aprsLoadMore"
