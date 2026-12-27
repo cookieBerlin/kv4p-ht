@@ -95,4 +95,15 @@ public class AprsPositionsTest {
             "N1CALL>APRS,TCPIP*:;OBJECT   _111111z4903.50N/07201.75W-Test object");
         assertTrue(AprsPositions.read(database, 0, 10).get(0).removed);
     }
+
+    /** A position of a station, for tests of the map page. */
+    public static void storePosition(AppDatabase database, String from, long seenMs) {
+        AprsEventEntity event = new AprsEventEntity();
+        event.type = AprsEvent.POSITION_TYPE;
+        event.fromCallsign = from;
+        event.positionLat = 49.5;
+        event.positionLong = -72;
+        event.lastSeenMs = seenMs;
+        database.aprsEventDao().insert(event);
+    }
 }
