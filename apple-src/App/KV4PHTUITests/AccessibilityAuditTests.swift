@@ -138,8 +138,11 @@ final class AccessibilityAuditTests: XCTestCase {
             let element = app.descendants(matching: .any)[identifier].firstMatch
             if !element.waitForExistence(timeout: 5) {
                 record("A11Y \(size) memories: no \(identifier)")
-            } else if !window.contains(element.frame) {
-                record("A11Y \(size) memories: \(identifier) at \(element.frame) is cut off by the window \(window)")
+            } else if !window.insetBy(dx: 0, dy: 4).contains(element.frame) {
+                // With room to spare: cut off or not, an element at the very edge passes `contains`.
+                record(
+                    "A11Y \(size) memories: \(identifier) at \(element.frame) is at the edge of the window \(window)"
+                )
             }
         }
     }
