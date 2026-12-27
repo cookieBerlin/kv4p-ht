@@ -391,13 +391,17 @@ struct APRSSettings: View {
                     ForEach(BeaconAccuracy.allCases, id: \.self) { Text($0.label) }
                 }
                 .explained(ControlHelp.accuracy)
-                Picker("Beacon on", selection: $model.beaconFrequency) {
-                    Text("Current frequency").tag(Float?.none)
-                    ForEach(AppSettings.beaconFrequencyOptions, id: \.self) { frequency in
-                        Text(model.shown(frequency) + " MHz").tag(Float?.some(frequency))
+                Picker("Beacon on", selection: $model.beaconChoice) {
+                    Text(model.beaconDefaultText).tag(BeaconChoice.standard)
+                    Text("Current frequency").tag(BeaconChoice.tuned)
+                    ForEach(model.beaconFrequencyOptions, id: \.self) { frequency in
+                        Text(model.shown(frequency) + " MHz").tag(BeaconChoice.fixed(frequency))
                     }
                 }
                 .explained(ControlHelp.beaconFrequency)
+                if let note = model.beaconFrequencyNote {
+                    Text(note).font(.footnote).foregroundStyle(Color.strongOrange)
+                }
             } header: {
                 Text("Position beacon").foregroundStyle(Color.strongSecondary)
             }

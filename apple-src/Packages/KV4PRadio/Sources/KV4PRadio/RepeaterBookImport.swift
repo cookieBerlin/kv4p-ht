@@ -29,13 +29,14 @@ public enum RepeaterBookImport {
             let frequency = Double(columns[0]) ?? 0
             guard Double(range.lowerBound) <= frequency, frequency <= Double(range.upperBound) else { return nil }
             let offset = Double(columns[2]) ?? 0
+            let offsetKHz = RepeaterImport.offsetKHz(offset)
             let call = columns[isUS ? 7 : 5]
             let location = columns[isUS ? 4 : 6].replacing("\n", with: " ")
             return ChannelMemory(
                 name: "\(call) • \(location)",
                 frequency: HamFrequency.safe(Float(frequency), in: range),
-                offset: offset < 0 ? .down : offset > 0 ? .up : .none,
-                offsetKHz: abs(Int(offset * 1000)),
+                offset: offsetKHz == nil ? .none : offset < 0 ? .down : offset > 0 ? .up : .none,
+                offsetKHz: abs(offsetKHz ?? 0),
                 txTone: CTCSS.normalize(columns[3]),
                 group: group,
                 kind: .repeater

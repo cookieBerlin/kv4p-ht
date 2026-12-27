@@ -66,6 +66,12 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isSendingAccessTone = false
     /// How often a PTT was ended because the radio did not start to transmit.
     public var unansweredPTTs = 0
+    /// A packet on another channel than the tuned one waits for a free channel or goes out. The radio cannot take PTT
+    /// until it has gone.
+    public var isPacketWaiting = false
+    /// The radio could not apply the desired state (`lastError`). Its applied sequence merely lagging behind is not
+    /// that. It stays so while the same state is sent again.
+    public var isRejected = false
     /// Counts the snapshots of one controller, so a reader can drop stale ones.
     public var revision = 0
 
@@ -78,10 +84,6 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isBoardConfigurationMissing: Bool {
         firmware?.features.isSuperset(of: [.nvsStatus, .nvsMissing]) == true
     }
-
-    /// The radio could not apply the desired state (`lastError`). Its applied sequence merely lagging behind is not
-    /// that.
-    public var isRejected: Bool { status == .ready && !isInSync && (deviceState?.lastError ?? 0) != 0 }
 
     /// S-meter bars, see `SMeter`.
     public var sMeter: Int { SMeter.value(rssi: deviceState?.latestRssi ?? 0) }
@@ -115,6 +117,12 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     public static var accessToneOnAirTimeout: Duration { .seconds(2) }
     /// How long the radio has to report that it transmits, before PTT ends.
     public static var pttOnAirTimeout: Duration { .seconds(2) }
+    /// The same while a packet waits (`isPacketWaiting`). On a free channel the firmware needs a few seconds for it:
+    /// retuning, its random channel access, the TX delay and the packet itself. On a busy channel it waits without a
+    /// limit.
+    public static var packetOnAirTimeout: Duration { .seconds(10) }
+    /// After this time a packet that was never seen to go out no longer counts, e.g. one the radio dropped.
+    public static var packetLifetime: Duration { .seconds(120) }
     /// A short wait for room in the window is normal; one this long is worth a line in the log.
     public static var stallLogDelay: Duration { .seconds(2) }
 
@@ -144,6 +152,11 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     private var runawayTimer: Task<Void, Never>?
     private var onAirTimer: Task<Void, Never>?
     private var unansweredPTTs = 0
+    private var isPacketWaiting = false
+    private var isPacketOnAir = false
+    private var packetTimer: Task<Void, Never>?
+    /// The sequence number of the desired state the radio rejected last.
+    private var rejectedSequence: UInt32?
     /// Numbers sessions, so that work suspended in an ended one does not go on.
     private var session = 0
     /// The memories being scanned; `nil` while not scanning.
@@ -232,6 +245,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     public func connect() async {
         session += 1
+        forgetRadio()
         unreadableFrames = 0
         didLogSendFailure = false
         didLogDroppedVoice = false
@@ -266,6 +280,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     public func disconnect() async {
         session += 1
+        forgetRadio()
         helloTimer?.cancel()
         await transport.disconnect()
         rxAudio?.reset()
@@ -509,6 +524,51 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         } catch {
             throw .invalidPacket
         }
+        // On the tuned channel the radio keys at once (`ax25OverrideMatchesActiveChannel`).
+        let isOnTunedChannel = [desired.freqTx, desired.freqRx].allSatisfy { abs($0 - frequency) < 0.0001 }
+        if !isOnTunedChannel {
+            awaitPacket()
+        }
+    }
+
+    /// What only counts for the radio of one session.
+    private func forgetRadio() {
+        rejectedSequence = nil
+        isPacketWaiting = false
+        isPacketOnAir = false
+        packetTimer?.cancel()
+    }
+
+    private func awaitPacket() {
+        isPacketWaiting = true
+        isPacketOnAir = false
+        packetTimer?.cancel()
+        let clock = clock
+        packetTimer = Task { [weak self] in
+            guard (try? await clock.sleep(for: Self.packetLifetime)) != nil else { return }  // cancelled
+            await self?.endPacket()
+        }
+        publish(snapshot.status)
+    }
+
+    private func endPacket() {
+        isPacketWaiting = false
+        isPacketOnAir = false
+        packetTimer?.cancel()
+        publish(snapshot.status)
+    }
+
+    /// The radio reports TX for the packet as for PTT: the first transmission after it was queued is the packet's.
+    private func follow(transmitting: Bool) {
+        if isPacketWaiting {
+            if transmitting {
+                isPacketOnAir = true
+            } else if isPacketOnAir {
+                endPacket()
+            }
+        } else if transmitting {
+            onAirTimer?.cancel()
+        }
     }
 
     // MARK: Transmit
@@ -545,8 +605,9 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             }
         }
         let clock = clock
+        let onAirTimeout = isPacketWaiting ? Self.packetOnAirTimeout : Self.pttOnAirTimeout
         onAirTimer = Task { [weak self] in
-            guard (try? await clock.sleep(for: Self.pttOnAirTimeout)) != nil else { return }  // cancelled
+            guard (try? await clock.sleep(for: onAirTimeout)) != nil else { return }  // cancelled
             await self?.onAirTimedOut(transmission: current)
         }
         runawayTimer = Task { [weak self] in
@@ -585,8 +646,9 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let period = Duration.seconds(Double(blockSize) / Double(KV4P.audioSampleRate))
         var deadline = clock.now
         var waited = Duration.zero
-        while desiredState.deviceState?.radio.flags.contains(.txActive) != true {
-            guard waited < Self.accessToneOnAirTimeout else {
+        let onAirTimeout = isPacketWaiting ? Self.packetOnAirTimeout : Self.accessToneOnAirTimeout
+        while isPacketWaiting || desiredState.deviceState?.radio.flags.contains(.txActive) != true {
+            guard waited < onAirTimeout else {
                 stopTransmitting()
                 return .radioNotTransmitting
             }
@@ -702,9 +764,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             case .command(.deviceState, let payload):
                 if let state = try? DeviceState(decoding: payload) {
                     desiredState.update(state)
-                    if state.radio.flags.contains(.txActive) {
-                        onAirTimer?.cancel()
-                    }
+                    follow(transmitting: state.radio.flags.contains(.txActive))
                     applyTXRule()
                     flush()
                     checkScan()
@@ -895,6 +955,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     private func fail(_ failure: RadioFailure) {
         session += 1
+        forgetRadio()
         helloTimer?.cancel()
         rxAudio?.reset()
         endTransmission()
@@ -918,6 +979,11 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             revision: snapshot.revision
         )
         next.unansweredPTTs = unansweredPTTs
+        next.isPacketWaiting = isPacketWaiting
+        if !next.isInSync, (next.deviceState?.lastError ?? 0) != 0 {
+            rejectedSequence = next.desired.sequence
+        }
+        next.isRejected = status == .ready && !next.isInSync && rejectedSequence == next.desired.sequence
         guard next != snapshot else { return }
         if next.isRejected, !snapshot.isRejected {
             diagnostics?.log(.error, .connection, "The radio rejected the settings")

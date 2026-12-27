@@ -60,8 +60,7 @@ public enum DARCImport {
             let input = column(.input)
             if input.caseInsensitiveCompare("Beacon") == .orderedSame {
                 memory.kind = .beacon
-            } else if let input = number(input) {
-                let kHz = Int(((input - frequency) * 1000).rounded())
+            } else if let input = number(input), let kHz = RepeaterImport.offsetKHz(input - frequency) {
                 memory.offset = kHz < 0 ? .down : kHz > 0 ? .up : .none
                 memory.offsetKHz = abs(kHz)
             }

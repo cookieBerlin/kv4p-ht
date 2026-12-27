@@ -126,6 +126,8 @@ public struct Faults: Equatable, Sendable {
     public var dropsWindowUpdates = false
     /// The SA818 answers at boot but not afterwards, so the next radio command stalls the firmware.
     public var radioModuleStopsResponding = false
+    /// The channel of a packet stays busy, so that it waits in the radio.
+    public var holdsPackets = false
     /// Over Bluetooth, the firmware offers no BLE service, so that the connection fails as with a real radio.
     public var hasNoBluetoothService = false
 
