@@ -255,4 +255,26 @@ public class MapContentTest {
         assertTrue(tiny.left + tiny.right <= 120 && tiny.top + tiny.bottom <= 120);
         assertTrue(tiny.top > 0 && tiny.bottom > 0);
     }
+
+    /** Across the date line the library counts on past 180 or below -180. */
+    @Test public void whatIsInViewIsComparedAroundTheWorld() {
+        MapContent.Frame east = MapContent.Frame.shown(-10, 170, 10, 190);
+        assertTrue(east.contains(0, -175));
+        assertTrue(east.contains(0, 175));
+        assertFalse(east.contains(0, -160));
+        assertFalse(east.contains(0, 160));
+        MapContent.Frame west = MapContent.Frame.shown(-10, -190, 10, -170);
+        assertTrue(west.contains(0, 175));
+        assertTrue(west.contains(0, -175));
+        assertFalse(west.contains(0, 160));
+        MapContent.Frame world = MapContent.Frame.shown(-10, -250, 10, 250);
+        assertTrue(world.contains(0, 0));
+        assertTrue(world.contains(0, -180));
+        MapContent.Frame normal = MapContent.Frame.shown(40, -80, 50, -70);
+        assertTrue(normal.contains(45, -75));
+        assertFalse(normal.contains(45, -60));
+        assertFalse(normal.contains(60, -75));
+        // The margin for a short pan reaches across the line too.
+        assertTrue(MapContent.Frame.shown(-10, 160, 10, 178).widened().contains(0, -179));
+    }
 }

@@ -67,7 +67,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -686,9 +685,7 @@ final class MapPage {
     /** What can be seen and a little around it, so that a short pan shows its markers at once. */
     private MapContent.Frame viewport() {
         MapContent.Frame visible = engine.visible();
-        if (visible == null) return null;
-        return MapContent.Frame.around(Arrays.asList(new double[] {visible.south, visible.west},
-            new double[] {visible.north, visible.east}));
+        return visible == null ? null : visible.widened();
     }
 
     private static boolean inView(MapContent.Frame viewport, double latitude, double longitude) {

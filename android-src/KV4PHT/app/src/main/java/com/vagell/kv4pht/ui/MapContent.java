@@ -112,9 +112,26 @@ final class MapContent {
             this.east = within(east, -180 + SMALLEST, 180);
         }
 
-        /** The frame a map shows, as the library says it. */
+        /**
+         * The frame a map shows, as the library says it: across the date line its longitudes go past 180 or
+         * below -180, so they are kept as they are.
+         */
         static Frame shown(double south, double west, double north, double east) {
-            return new Frame(south, west, north, east);
+            return new Frame(south, west, north, east, true);
+        }
+
+        private Frame(double south, double west, double north, double east, boolean asShown) {
+            this.south = south;
+            this.west = west;
+            this.north = north;
+            this.east = east;
+        }
+
+        /** With the margin around it. */
+        Frame widened() {
+            double latitudes = (north - south) * MARGIN;
+            double longitudes = (east - west) * MARGIN;
+            return shown(south - latitudes, west - longitudes, north + latitudes, east + longitudes);
         }
 
         /** Each edge within the projection, and the two apart: the library refuses bounds of no height. */
@@ -122,8 +139,11 @@ final class MapContent {
             return Math.max(lowest, Math.min(highest, value));
         }
 
+        /** Longitudes count around the world, so that -175 is within 170 to 190. */
         boolean contains(double latitude, double longitude) {
-            return latitude >= south && latitude <= north && longitude >= west && longitude <= east;
+            if (latitude < south || latitude > north) return false;
+            double fromWest = ((longitude - west) % 360 + 360) % 360;
+            return east - west >= 360 || fromWest <= east - west;
         }
 
         /** Latitude and longitude each; null without any, so the map keeps its own. */
