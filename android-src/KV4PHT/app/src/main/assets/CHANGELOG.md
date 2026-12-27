@@ -4,6 +4,9 @@
 
 ### Added
 
+- A *Map* page with your memories and the APRS stations heard, or both as a list by distance. Before
+  the first map from OpenStreetMap is loaded, the app says what its server learns and asks. It can be
+  switched off under *Settings*, *Pages*.
 - Two VFOs, A and B: switch between them, each keeps its own frequency.
 - Up and down buttons that step through memories or frequencies.
 - Squelch on the home screen.
@@ -28,6 +31,7 @@
 
 ### Changed
 
+- The download is larger, about 17 MB more, for the map.
 - The permission for notifications is asked once when a radio connects, or when you first open the
   chats or switch notifications on, no longer at the start.
 - APRS: the *Message filter* setting is now *Only for me* in the filter of the list.
