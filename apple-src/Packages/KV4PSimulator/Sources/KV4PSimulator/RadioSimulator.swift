@@ -20,8 +20,7 @@ public struct TransmittedPacket: Equatable, Sendable {
 /// carrier's voice frames replace the RX audio, and a signal without them keeps the squelch closed.
 ///
 /// Not simulated yet: the FreeDV modem itself, the AX.25 TX scheduler (accepted
-/// packets are recorded in `transmittedPackets`), the physical PTT buttons and the time the SA818 takes to apply a
-/// configuration.
+/// packets are recorded in `transmittedPackets`) and the time the SA818 takes to apply a configuration.
 public struct RadioSimulator: Sendable {
     public let scenario: Scenario
     public private(set) var now = Duration.zero
@@ -62,6 +61,8 @@ public struct RadioSimulator: Sendable {
     /// The next of the carrier's voice frames.
     private var voiceFrameIndex = 0
     private var noise = NoiseGenerator()
+    /// The physical buttons that are down.
+    private var buttons: StateFlags = []
 
     /// Boots the device at time zero.
     public init(scenario: Scenario = Scenario()) {
@@ -82,7 +83,7 @@ public struct RadioSimulator: Sendable {
         if !scenario.isFirmware19 {
             radio.sequence = desired.sequence
         }
-        radio.flags = desired.flags.union(sessionFlags)
+        radio.flags = desired.flags.union(sessionFlags).union(buttons)
         if !isSignalOpen, !isSquelchOverridden {
             radio.flags.insert(.squelched)
         }
@@ -155,6 +156,21 @@ public struct RadioSimulator: Sendable {
         step(to: time) { simulator in
             if simulator.carrier != carrier {
                 simulator.carrier = carrier
+                simulator.stateDirty = true
+            }
+            return []
+        }
+    }
+
+    /// The physical buttons of the radio go down or up; firmware before 19 reports the first only.
+    public mutating func setPhysicalButtons(first: Bool, second: Bool, at time: Duration) -> [UInt8] {
+        step(to: time) { simulator in
+            var down: StateFlags = first ? .physicalPTTDown : []
+            if second, simulator.scenario.isFirmware19 {
+                down.insert(.physicalPTT2Down)
+            }
+            if simulator.buttons != down {
+                simulator.buttons = down
                 simulator.stateDirty = true
             }
             return []

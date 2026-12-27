@@ -91,6 +91,7 @@ final class AccessibilityAuditTests: XCTestCase {
 
     private func auditThePages(textSize: String?) throws {
         let size = launch(textSize: textSize)
+        checkHeaderIsInWindow(size: size)
         try audit("\(size) memories")
         app.showPage("Packets")
         try audit("\(size) packets")
@@ -128,6 +129,22 @@ final class AccessibilityAuditTests: XCTestCase {
         list?.tapOrClick()
         try audit("\(size) map list")
         report("\(size) pages")
+    }
+
+    /// The audit does not see what is cut off at an edge of the screen, so the top of the header is checked here.
+    private func checkHeaderIsInWindow(size: String) {
+        let window = app.windows.firstMatch.frame
+        for identifier in ["vfo-a", "vfo-b", "radio-indicator"] {
+            let element = app.descendants(matching: .any)[identifier].firstMatch
+            if !element.waitForExistence(timeout: 5) {
+                record("A11Y \(size) memories: no \(identifier)")
+            } else if !window.insetBy(dx: 0, dy: 4).contains(element.frame) {
+                // With room to spare: cut off or not, an element at the very edge passes `contains`.
+                record(
+                    "A11Y \(size) memories: \(identifier) at \(element.frame) is at the edge of the window \(window)"
+                )
+            }
+        }
     }
 
     /// The list of the settings itself with the first half, About and What's New with the last.

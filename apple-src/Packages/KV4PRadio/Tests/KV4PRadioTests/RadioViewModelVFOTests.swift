@@ -311,4 +311,18 @@ struct RadioViewModelVFOTests {
         #expect(await eventually(model) { $0.isOnAir })
         #expect(!model.canChangeSquelch)
     }
+
+    @Test("a radio on another frequency than the stored VFO shows neither VFO")
+    func otherFrequency() async {
+        var settings = AppSettings()
+        settings.vfoA = 145.55
+        let store = MemorySettingsStore(settings)
+        let model = self.model(store)
+        await connect(model)
+        #expect(await eventually(model) { $0.snapshot.desired.flags.contains(.radioConfigValid) })
+        #expect(model.shownVFO == nil)
+        #expect(model.tuningTitle == "Simplex")
+        await model.selectVFO(.a)
+        #expect(model.shownVFO == .a)
+    }
 }

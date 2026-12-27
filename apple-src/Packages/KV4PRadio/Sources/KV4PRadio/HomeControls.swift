@@ -72,3 +72,17 @@ public enum BeaconChoice: Hashable, Codable, Sendable {
     /// A frequency in MHz.
     case fixed(Float)
 }
+
+/// What a physical button of the radio does (`PhysicalButtonSetting`): PTT and Open squelch last while it is held,
+/// Beacon sends one at each press.
+public enum ButtonAction: String, Codable, CaseIterable, Sendable {
+    case ptt, openSquelch, beacon
+
+    public var title: String {
+        switch self {
+        case .ptt: "PTT"
+        case .openSquelch: "Open squelch"
+        case .beacon: "Beacon"
+        }
+    }
+}

@@ -9,20 +9,26 @@ struct MemoriesView: View {
     @State private var editing: ChannelMemory?
     @State private var deleting: [ChannelMemory]?
     @Environment(\.dynamicTypeSize) private var textSize
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var sizeClass
+        @Environment(\.verticalBarEdge) private var barEdge
+    #endif
+
+    /// On the short outer screen of a foldable iPhone, with the accessibility text sizes, the controls and the note
+    /// leave no room between the header and PTT, so they scroll with the memories.
+    private var scrollsWithList: Bool {
+        #if os(iOS)
+            textSize.isAccessibilitySize && sizeClass == .compact && barEdge != nil
+        #else
+            false
+        #endif
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            controls
+            if !scrollsWithList { controls }
             list
-            if let hidden = model.hiddenMemoriesText {
-                Text(hidden)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(Color.strongSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-            }
+            if !scrollsWithList { hiddenNote }
         }
         .sheet(item: $editing) { memory in
             NavigationStack {
@@ -32,6 +38,28 @@ struct MemoriesView: View {
             }
         }
         .confirmsDeletion(of: $deleting, model: model)
+    }
+
+    @ViewBuilder private var hiddenNote: some View {
+        if let hidden = model.hiddenMemoriesText {
+            Text(hidden)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.strongSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+        }
+    }
+
+    /// A row of the list that is no memory.
+    private func plainRow(_ content: some View) -> some View {
+        Section {
+            content
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .selectionDisabled()
+        }
     }
 
     /// The group shown and what acts on the memories, above the list; in two rows with the accessibility text sizes.
@@ -85,6 +113,7 @@ struct MemoriesView: View {
 
     private var list: some View {
         List(selection: Binding(get: { model.activeMemoryId }, set: { id in tune(id) })) {
+            if scrollsWithList { plainRow(controls) }
             Section {
                 ForEach(model.visibleMemories) { memory in
                     HStack {
@@ -136,6 +165,7 @@ struct MemoriesView: View {
                     }
                 }
             }
+            if scrollsWithList, model.hiddenMemoriesText != nil { plainRow(hiddenNote) }
         }
         .macName("Memories")
     }

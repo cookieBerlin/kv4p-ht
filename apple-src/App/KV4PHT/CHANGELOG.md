@@ -16,6 +16,8 @@ own, with its version, build and date.
   square or your location, ready for the CSV import.
 - VFO A and B on the home screen, kept on each device. 🖥 ⌘1 and ⌘2 select them, ⌥⌘↑ and ⌥⌘↓ go up and down.
 - RX/TX and APRS lights, and a Squelch choice beside the S-meter.
+- The buttons on the radio work: each can be PTT, Open squelch or Beacon (*Settings → Transmit*). Open squelch and
+  the second button need firmware 19.
 
 ### Changed
 

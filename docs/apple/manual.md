@@ -112,6 +112,20 @@ The first time you connect, the app asks for access to the microphone and your l
 (📱 and for notifications), and over Bluetooth for Bluetooth. You can use it with any of
 them denied: the functions that need one say so and offer **Open Settings**.
 
+### Buttons on the radio
+
+*Settings → Transmit* sets what **Physical button 1** and **Physical button 2** of the radio do. Both are PTT until
+you choose otherwise, and the choice stays on this device.
+
+| Action | What the button does |
+|---|---|
+| **PTT** | Transmits while you hold it, also with sticky PTT on. The rules of the PTT on screen apply: no callsign, *listen only* or a frequency outside your limits, and nothing is sent. It does nothing during a scan; a press during the access tone counts after you release the button. |
+| **Open squelch** | Keeps the squelch open while you hold it. |
+| **Beacon** | Sends your position once at each press, on the beacon frequency. APRS must be on; otherwise the app says what is missing. |
+
+A lost connection releases the buttons, so a transmission ends. With firmware 17 the app only sees button 1, and
+*Open squelch* does not work; both need firmware 19.
+
 ## Connecting the radio
 
 <img src="site/img/screens/iphone-settings-light.webp" width="250" alt="The settings of an iPhone, with the connection on top">
@@ -170,7 +184,8 @@ disconnect yourself:
 ## Receiving
 
 - **VFO A and B:** two frequencies of your own. **A** or **B** tunes to it, also from a memory or a scan, and the
-  button of the VFO the radio is on is filled and has a check mark. What you type or step changes this VFO only; a memory leaves both as
+  button of the VFO the radio is on is filled and has a check mark; neither is, while the radio is on another
+  frequency, such as one it kept from another app. What you type or step changes this VFO only; a memory leaves both as
   they are. They are kept on this device and not synced. Without a stored one, a VFO starts at 144.000 MHz (UHF:
   435.000 MHz). 🖥 **VFO A** ⌘1 and **VFO B** ⌘2 are in the *Radio* menu.
 - **Up and down:** on a VFO, **+** and **−** step by one channel (12.5 or 25 kHz) and stop at the limits of the radio.
@@ -569,7 +584,7 @@ the simulator is the chosen radio, its page follows in a group of its own.
 | **Station** | Your callsign, listen only |
 | **Pages** | Which parts of the app there are: APRS and the map |
 | **Radio** | Bandwidth, squelch, tones, high power, voice mode, audio filters, frequency limits, firmware |
-| **Transmit** | Sticky PTT, mic gain boost, repeater access tone |
+| **Transmit** | Sticky PTT, mic gain boost, buttons on the radio, repeater access tone |
 | **Audio** | 📱 The volume on an iPhone, and what other apps do while the radio is busy |
 | **APRS** | Packets, position beacon, units, history, digipeating, iGate, APRS-IS feed |
 | **Memories** | Groups and memories: sort, edit, import |

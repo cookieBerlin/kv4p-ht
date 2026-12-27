@@ -234,3 +234,10 @@ the APRS symbols from the [aprs.fi symbols index](https://github.com/hessu/aprs-
 (CC BY-SA 4.0) and the list of radios from the
 [APRS device identification database](https://github.com/aprsorg/aprs-deviceid) (CC BY-SA 2.0), which it
 names there.
+
+### The buttons on the radio do nothing, or only one works
+
+The app drives them, so the radio must be connected and the app running. Check their actions in *Settings →
+Transmit*. **PTT** needs your callsign, *listen only* off and a frequency inside your limits. Button 2 and **Open
+squelch** need firmware 19 or later.
+

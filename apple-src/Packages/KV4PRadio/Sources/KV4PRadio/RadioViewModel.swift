@@ -163,6 +163,25 @@ public final class RadioViewModel {
     public var micGain = MicGain.none {
         didSet { saveSettings() }
     }
+    public var buttonAction1 = ButtonAction.ptt {
+        didSet { buttonActionChanged() }
+    }
+    public var buttonAction2 = ButtonAction.ptt {
+        didSet { buttonActionChanged() }
+    }
+    /// The physical buttons as the radio reported them last.
+    private var buttonsDown = ButtonsDown()
+    /// The buttons that were down when the radio became ready; each counts again after its release.
+    private var heldButtons = ButtonsDown()
+    private var hasSeededButtons = false
+    /// Tells the transmission of one button press from that of the next.
+    private var buttonPTTPress = 0
+    private var isSquelchButtonDown = false
+    /// The transmission is the one a button started, which its release ends.
+    private var isButtonPTT = false
+    /// A button went down during an access tone; it counts again after its release.
+    private var isButtonPTTIgnored = false
+
     /// A PTT press starts transmitting, the next one ends it (Android "Sticky PTT").
     public var isStickyPTT = false {
         didSet { saveSettings() }
@@ -834,6 +853,8 @@ public final class RadioViewModel {
         settings.vfoA = vfoA
         settings.vfoB = vfoB
         settings.activeVFO = activeVFO
+        settings.buttonAction1 = buttonAction1
+        settings.buttonAction2 = buttonAction2
         settings.beaconIntervalMinutes = beaconIntervalMinutes
         settings.isBackgroundBeaconEnabled = isBackgroundBeaconEnabled
         settings.isDigipeatingEnabled = isDigipeatingEnabled
@@ -890,6 +911,8 @@ public final class RadioViewModel {
         vfoA = settings.vfoA
         vfoB = settings.vfoB
         activeVFO = settings.activeVFO
+        buttonAction1 = settings.buttonAction1
+        buttonAction2 = settings.buttonAction2
         // Only who beacons without a choice sees the notice; anyone else never will.
         isBeaconNoticeDue =
             !settings.isBeaconNoticeSeen && settings.isBeaconEnabled && beaconChoiceVHF == .standard
@@ -1488,6 +1511,12 @@ public final class RadioViewModel {
         connection = nil
         stopSignalRamp()
         snapshot = Self.disconnected
+        buttonsDown = ButtonsDown()
+        isSquelchButtonDown = false
+        isButtonPTT = false
+        isButtonPTTIgnored = false
+        heldButtons = ButtonsDown()
+        hasSeededButtons = false
         updateBeaconSession()
     }
 
@@ -1580,10 +1609,18 @@ public final class RadioViewModel {
             waitingStep = nil
             Task { await tune(to: step) }
         }
+        // A VFO that stores nothing yet takes the frequency the radio is on.
+        let desired = snapshot.desired
+        if !wasReady, isReady, desired.flags.contains(.radioConfigValid), desired.memoryId < 0,
+            (activeVFO == .a ? vfoA : vfoB) == nil
+        {
+            store(desired.freqRx, in: activeVFO)
+        }
         // A radio that was never tuned starts on the active VFO.
         if !wasReady, isReady, !snapshot.desired.flags.contains(.radioConfigValid) {
             Task { await tune(to: vfoFrequency(activeVFO)) }
         }
+        followButtons()
         // The access tone keeps the microphone closed, so nothing of other apps goes on air.
         let isUsingMicrophone = isTransmitting && !snapshot.isSendingAccessTone
         otherAudio?.update(isBusy: isUsingMicrophone || (isReceiving && squelch > 0))
@@ -2602,33 +2639,146 @@ public final class RadioViewModel {
         if isStickyPTT, isTransmitting {
             await controller.stopTransmitting()
         } else if canSendOnAir {
-            isPTTHeld = true
-            await otherAudio?.readyToTransmit()
-            if isPTTHeld {
-                await controller.setMicGain(micGain)
-                do {
-                    try await controller.startTransmitting()
-                } catch {
-                    refreshPermissions()
-                    diagnostics?.log(.info, .transmit, "PTT refused: \(error)")
-                    if isDenied(.microphone) {
-                        message = Permission.microphone.deniedMessage
-                    } else if error != .transmitNotAllowed {
-                        message = Self.message(for: error)
-                    }
-                }
-            }
+            await key(controller)
         }
         show(await controller.snapshot)
         otherAudio?.endKeying()
     }
 
+    /// Whether PTT was asked of the radio without a refusal.
+    @discardableResult
+    private func key(_ controller: any RadioControlling) async -> Bool {
+        isPTTHeld = true
+        await otherAudio?.readyToTransmit()
+        guard isPTTHeld else { return false }
+        await controller.setMicGain(micGain)
+        do {
+            try await controller.startTransmitting()
+            return true
+        } catch {
+            refreshPermissions()
+            diagnostics?.log(.info, .transmit, "PTT refused: \(error)")
+            if isDenied(.microphone) {
+                message = Permission.microphone.deniedMessage
+            } else if error != .transmitNotAllowed {
+                message = Self.message(for: error)
+            }
+            return false
+        }
+    }
+
     /// `MainActivity.handlePttRelease`: ends the transmission unless PTT is sticky.
     public func releasePTT() async {
-        guard !isStickyPTT, let controller else { return }
+        guard !isStickyPTT else { return }
+        await unkey()
+    }
+
+    private func unkey() async {
+        guard let controller else { return }
         isPTTHeld = false
         await controller.stopTransmitting()
         show(await controller.snapshot)
+    }
+
+    // MARK: Physical buttons
+
+    private struct ButtonsDown: Equatable {
+        var first = false
+        var second = false
+    }
+
+    /// What the radio's buttons cannot do with the connected firmware.
+    public var physicalButtonNote: String? {
+        guard let firmware = snapshot.firmware, firmware.version < Hello.firstNamedVersion else { return nil }
+        return "Firmware \(firmware.version) reports button 1 only, as PTT or Beacon. "
+            + "Button 2 and Open squelch need firmware \(Hello.firstNamedVersion)."
+    }
+
+    private func buttonActionChanged() {
+        saveSettings()
+        applyButtons(pressed: ButtonsDown())
+    }
+
+    /// Without a ready radio no button is down, so that a lost link releases them.
+    private func followButtons() {
+        let flags = isReady ? snapshot.deviceState?.radio.flags ?? [] : []
+        var down = ButtonsDown(first: flags.contains(.physicalPTTDown), second: flags.contains(.physicalPTT2Down))
+        if !isReady {
+            hasSeededButtons = false
+            heldButtons = ButtonsDown()
+        } else if !hasSeededButtons, snapshot.deviceState != nil {
+            // `seedFromDeviceState`: what is down already was not pressed for this session.
+            hasSeededButtons = true
+            heldButtons = down
+        }
+        heldButtons.first = heldButtons.first && down.first
+        heldButtons.second = heldButtons.second && down.second
+        down.first = down.first && !heldButtons.first
+        down.second = down.second && !heldButtons.second
+        guard down != buttonsDown else { return }
+        let pressed = ButtonsDown(
+            first: down.first && !buttonsDown.first,
+            second: down.second && !buttonsDown.second
+        )
+        buttonsDown = down
+        applyButtons(pressed: pressed)
+    }
+
+    private func isDown(_ action: ButtonAction, in buttons: ButtonsDown) -> Bool {
+        (buttons.first && buttonAction1 == action) || (buttons.second && buttonAction2 == action)
+    }
+
+    /// `RadioAudioService.handlePhysicalButtons`: held, not sticky, and not during a scan or an access tone.
+    private func applyButtons(pressed: ButtonsDown) {
+        guard let controller else { return }
+        let isOpen = isDown(.openSquelch, in: buttonsDown)
+        if isOpen != isSquelchButtonDown {
+            isSquelchButtonDown = isOpen
+            Task { await controller.update { $0.setSquelchOpenOverride(isOpen) } }
+        }
+        if isDown(.beacon, in: pressed) {
+            Task { await sendBeaconNow() }
+        }
+        let isPTTDown = isDown(.ptt, in: buttonsDown)
+        isButtonPTTIgnored = isPTTDown && (isButtonPTTIgnored || snapshot.isSendingAccessTone)
+        if isPTTDown, !isButtonPTTIgnored, !isButtonPTT, isReady, canSendOnAir, !isTransmitting, !isScanning {
+            isButtonPTT = true
+            buttonPTTPress += 1
+            let press = buttonPTTPress
+            Task {
+                // A refused press holds nothing, so its release leaves what else transmits.
+                if await !key(controller), press == buttonPTTPress {
+                    isButtonPTT = false
+                }
+                show(await controller.snapshot)
+                otherAudio?.endKeying()
+            }
+        } else if !isPTTDown, isButtonPTT {
+            isButtonPTT = false
+            Task { await unkey() }
+        }
+    }
+
+    /// `MainActivity.singleBeaconButtonClicked`: one beacon now, or why not.
+    private func sendBeaconNow() async {
+        guard isAPRSEnabled else { return say("APRS is off.") }
+        guard !isListenOnly else { return say(Self.listenOnlyText) }
+        guard !callsign.isEmpty else { return say("Set your callsign to beacon your position.") }
+        guard let firmware = snapshot.firmware, let location, !isTransmitting, !isOnAir, !isScanning else { return }
+        guard let channel = beaconChannel else { return say(Self.beaconFrequencyMissingText) }
+        let frequency =
+            switch channel {
+            case .tuned: snapshot.desired.freqTx
+            case .frequency(let frequency): frequency
+            }
+        guard txLimits.band(for: firmware.moduleType).allows(frequency, bandwidth: snapshot.desired.bandwidth) else {
+            return say("The beacon frequency is outside your TX limits.")
+        }
+        await beacon(from: location, on: channel)
+    }
+
+    private func say(_ text: String) {
+        message = text
     }
 
     // MARK: Beacon frequency
@@ -2729,11 +2879,17 @@ public final class RadioViewModel {
     }
 
     /// The VFO the radio is on; `nil` on a memory.
-    public var shownVFO: VFO? { activeMemoryId == nil ? activeVFO : nil }
+    public var shownVFO: VFO? {
+        guard activeMemoryId == nil else { return nil }
+        // A radio can be on a frequency the active VFO does not store, such as one it kept from another app.
+        let desired = snapshot.desired
+        let isTuned = isReady && desired.flags.contains(.radioConfigValid)
+        return !isTuned || frequency == vfoFrequency(activeVFO) ? activeVFO : nil
+    }
 
     /// The name of the memory or the VFO the radio is on.
     public var tuningTitle: String {
-        activeMemoryId == nil ? activeVFO.name : activeMemoryName ?? "Memory"
+        activeMemoryId == nil ? shownVFO?.name ?? "Simplex" : activeMemoryName ?? "Memory"
     }
 
     public var canSelectVFO: Bool { isReady && !isTransmitting && !isOnAir }

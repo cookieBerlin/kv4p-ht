@@ -367,7 +367,10 @@ enum PageSymbol {
                 // The header belongs to the memories; the other pages reach to the top (ADR-0074). It stands outside the
                 // pages, so that it stays in place while they move.
                 if page == .memories {
+                    // With the status bar at the side, nothing is free above the header, and the VFO buttons,
+                    // which reach beyond their line, would stand on the edge.
                     RadioHeader(model: model)
+                        .padding(.top, barEdge != nil && sideInsets.top == 0 ? 8 : 0)
                     Divider()
                 }
                 // A scroll view rather than a paged `TabView`: that one wraps each page in a controller of its own, and
