@@ -505,7 +505,7 @@ public final class RadioViewModel {
         isPTTHeld = false
         Task {
             await controller.stopTransmitting()
-            show(await controller.snapshot)
+            await showLatest(of: controller)
         }
     }
     /// Logged in to APRS-IS.
@@ -1575,6 +1575,14 @@ public final class RadioViewModel {
         "\(firmware.version), module \(firmware.moduleType), radio \(firmware.radioModuleStatus)"
     }
 
+    /// Shows what `controller` has now, unless the radio was disconnected or another one connected meanwhile, which
+    /// its snapshot would hide: the new one reports only changes.
+    private func showLatest(of controller: any RadioControlling) async {
+        let latest = await controller.snapshot
+        guard self.controller === controller else { return }
+        show(latest)
+    }
+
     private func show(_ snapshot: RadioSnapshot) {
         guard snapshot.revision >= self.snapshot.revision else { return }  // already showing a newer one
         logChanges(to: snapshot)
@@ -1697,7 +1705,7 @@ public final class RadioViewModel {
             audioOutput?.stop()
             await startAudio()
         }
-        show(await controller.snapshot)
+        await showLatest(of: controller)
     }
 
     // MARK: APRS
@@ -2641,7 +2649,7 @@ public final class RadioViewModel {
         } else if canSendOnAir {
             await key(controller)
         }
-        show(await controller.snapshot)
+        await showLatest(of: controller)
         otherAudio?.endKeying()
     }
 
@@ -2677,7 +2685,7 @@ public final class RadioViewModel {
         guard let controller else { return }
         isPTTHeld = false
         await controller.stopTransmitting()
-        show(await controller.snapshot)
+        await showLatest(of: controller)
     }
 
     // MARK: Physical buttons
@@ -2750,7 +2758,7 @@ public final class RadioViewModel {
                 if await !key(controller), press == buttonPTTPress {
                     isButtonPTT = false
                 }
-                show(await controller.snapshot)
+                await showLatest(of: controller)
                 otherAudio?.endKeying()
             }
         } else if !isPTTDown, isButtonPTT {
@@ -2983,14 +2991,14 @@ public final class RadioViewModel {
         } catch {
             if error != .transmitNotAllowed { message = Self.message(for: error) }
         }
-        show(await controller.snapshot)
+        await showLatest(of: controller)
     }
 
     /// A tone that is still going out ends at once; a finished one has nothing left to end.
     public func releaseAccessTone() async {
         guard let controller else { return }
         await controller.stopTransmitting()
-        show(await controller.snapshot)
+        await showLatest(of: controller)
     }
 
     // MARK: Memories
@@ -3177,7 +3185,7 @@ public final class RadioViewModel {
         } catch {
             diagnostics?.log(.info, .connection, "Tuning refused: \(error)")
         }
-        show(await controller.snapshot)
+        await showLatest(of: controller)
     }
 
     /// Starts scanning the visible memories, or stops.
@@ -3192,7 +3200,7 @@ public final class RadioViewModel {
                 diagnostics?.log(.info, .connection, "Scan refused: \(error)")
             }
         }
-        show(await controller.snapshot)
+        await showLatest(of: controller)
     }
 
     /// RepeaterBook's search around a city or grid square, for the band of the connected radio (ADR-0091).
@@ -3314,10 +3322,7 @@ public final class RadioViewModel {
             askedFrequency = nil
             diagnostics?.log(.info, .connection, "Tuning refused: \(error)")
         }
-        let latest = await controller.snapshot
-        // A disconnect meanwhile leaves nothing of this radio to show.
-        guard self.controller === controller else { return }
-        show(latest)
+        await showLatest(of: controller)
     }
 
     /// 25 kHz instead of 12.5 kHz.
