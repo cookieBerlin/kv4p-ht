@@ -130,6 +130,27 @@ struct PhysicalButtonTests {
         await setup.model.disconnect()
     }
 
+    @Test("connecting again at once after a lost link shows the new radio", arguments: [true, false])
+    func reconnectAtOnce(byButton: Bool) async {
+        for _ in 0..<10 {
+            let setup = Setup()
+            await setup.connect()
+            if byButton {
+                await setup.buttons(true)
+            } else {
+                await setup.model.pressPTT()
+            }
+            #expect(await transmits(setup))
+            await setup.simulator.value?.loseConnection()
+            #expect(await RadioViewModelTests.eventually(setup.model) { !$0.isReady })
+            let release = Task { await setup.model.releasePTT() }
+            await setup.model.connect()
+            await release.value
+            #expect(await RadioViewModelTests.eventually(setup.model) { $0.isReady })
+            await setup.model.disconnect()
+        }
+    }
+
     @Test("releasing a button leaves the PTT of the screen")
     func screenPTT() async {
         let setup = Setup()

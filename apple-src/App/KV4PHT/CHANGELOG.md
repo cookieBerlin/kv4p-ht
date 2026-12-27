@@ -40,6 +40,7 @@ own, with its version, build and date.
 
 ### Fixed
 
+- Connecting again right after the radio was lost while transmitting no longer shows it as disconnected.
 - Packets and messages of the simulator no longer go to APRS-IS or out over a real radio later.
 - Importing a repeater list with a broken offset no longer crashes the app.
 
