@@ -62,6 +62,9 @@ public struct AboutInfo: Sendable {
     /// The project, where the source code of every version is published.
     public static let sourceAddress = "https://github.com/cookieBerlin/kv4p-ht"
 
+    /// Where problem reports are opened; the source code stays where `sourceAddress` says.
+    public static let issueAddress = "https://github.com/maggo1404/kv4p-ht/issues/new"
+
     /// The app first; then what it contains, then what it ports.
     public static let components = [
         Component(

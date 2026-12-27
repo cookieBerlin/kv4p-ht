@@ -35,14 +35,14 @@ struct BackgroundBeaconTests {
         let store = MemorySettingsStore()
         let model: RadioViewModel
 
-        init(hasBackgroundLimit: Bool = true) {
+        init(hasBackgroundLimit: Bool = true, scenario: Scenario = .ble) {
             let simulator = simulator
             let time = time
             location.set(GeoPoint(latitude: 49, longitude: -72))
             model = RadioViewModel(
                 makeController: { _, rxAudio in
                     let clock = ManualClock()
-                    let transport = SimulatorTransport(simulator: RadioSimulator(scenario: .ble), clock: clock)
+                    let transport = SimulatorTransport(simulator: RadioSimulator(scenario: scenario), clock: clock)
                     simulator.value = transport
                     return RadioController(transport: transport, clock: clock, rxAudio: rxAudio)
                 },
@@ -57,10 +57,10 @@ struct BackgroundBeaconTests {
             )
         }
 
-        func connect() async {
+        func connect(_ frequency: String = "144.8") async {
             await model.connect()
             #expect(await RadioViewModelTests.eventually(model) { $0.isReady && $0.snapshot.isInSync })
-            model.frequencyText = "144.8"
+            model.frequencyText = frequency
             await model.applyFrequency()
             #expect(await RadioViewModelTests.eventually(model) { $0.canTransmit && $0.snapshot.isInSync })
             model.callsign = "N0CALL"
@@ -84,6 +84,20 @@ struct BackgroundBeaconTests {
         func settle() async {
             try? await Task.sleep(for: .milliseconds(60))
         }
+    }
+
+    @Test("a UHF radio without a beacon frequency runs no session")
+    func noFrequency() async {
+        var scenario = Scenario.ble
+        scenario.moduleType = .sa818UHF
+        let setup = Setup(scenario: scenario)
+        setup.model.isBeaconEnabled = true
+        await setup.connect("433.5")
+        #expect(!setup.session.isRunning)
+        setup.model.beaconChoiceUHF = .fixed(432.5)
+        #expect(setup.session.isRunning)
+        setup.model.beaconChoiceUHF = .standard
+        #expect(!setup.session.isRunning)
     }
 
     @Test("the session runs only with the beacon on, a radio and everything allowed")

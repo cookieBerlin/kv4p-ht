@@ -12,17 +12,12 @@ struct MemoriesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            controls
-            list
-            if let hidden = model.hiddenMemoriesText {
-                Text(hidden)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(Color.strongSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
+            // With the accessibility text sizes, what stands above the list scrolls with it, so that the memories
+            // keep their room.
+            if !textSize.isAccessibilitySize {
+                controls
             }
+            list
         }
         .sheet(item: $editing) { memory in
             NavigationStack {
@@ -85,6 +80,11 @@ struct MemoriesView: View {
 
     private var list: some View {
         List(selection: Binding(get: { model.activeMemoryId }, set: { id in tune(id) })) {
+            if textSize.isAccessibilitySize {
+                Section {
+                    controls
+                }
+            }
             Section {
                 ForEach(model.visibleMemories) { memory in
                     HStack {
@@ -134,6 +134,13 @@ struct MemoriesView: View {
                         Button("Delete", role: .destructive) { deleting = [memory] }
                         Button("Edit…") { editing = memory }
                     }
+                }
+            } footer: {
+                if let hidden = model.hiddenMemoriesText {
+                    Text(hidden)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Color.strongSecondary)
                 }
             }
         }

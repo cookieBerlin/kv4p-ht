@@ -144,6 +144,9 @@ under *Connection*, together with the state of the connection:
   2 s (the default), also with a reply after the time set in *Reply after*, by rejecting it, or not at all, which lets
   a message fail to try *Send again*. A long *Reply after* gives time to put the app in the background and see the
   notification. These take effect at once.
+  Nothing of the simulator goes to APRS-IS: while it is chosen, the iGate passes nothing on; the feed is still received.
+  A message that waits for its acknowledgement when you change between the simulator and a radio counts as not
+  delivered and is not repeated.
 
 **Connect at start**, on by default, connects to the radio chosen last when the app starts: 📱 in ⚙ **Settings**
 under *Connection*, otherwise under *Radio*. It does so only for a radio you chose, or the simulator, not for
@@ -206,7 +209,8 @@ disconnect yourself:
   while the radio transmits, otherwise an empty circle and **RX/TX**. An hourglass and **WAIT** mean that a packet
   goes out before your voice (see *Transmitting*). The radio mutes the audio itself while the squelch is closed.
 - **APRS light:** shown with APRS switched on. **APRS off** while neither the position beacon nor digipeating is on,
-  **APRS** with a filled circle while one is, and a short flash for each packet received or sent meanwhile.
+  **APRS** with a filled circle while one is, and a short flash for each packet received or sent meanwhile. On a
+  repeater channel, its help and VoiceOver add that automatic replies pause (see *APRS*).
 - **Volume:** the slider in the header (📱 on an iPhone, in ⚙ **Settings** under *Audio*) sets the playback volume in the app; the
   Mac's own volume applies on top. The audio plays on the current output device
   and moves along when you plug in headphones.
@@ -413,7 +417,11 @@ write, such as *Connect the radio to send.*
   Tuning to another frequency ends the repeats (*not delivered*), as in the
   Android app.
 - Numbered messages to your callsign are acknowledged automatically after one
-  second.
+  second, but not on a repeater channel.
+- **Repeater channels:** while the tuned channel transmits on another frequency than it receives on, the app sends
+  nothing by itself: no acknowledgements and no digipeating. They are not sent later; the sender repeats its message,
+  which is acknowledged once you are on a simplex channel. What you write, its repeats and beacons on their own
+  frequency still go out. A repeater saved with two equal frequencies is not recognised.
 - `|`, `~` and `{` are sent as spaces; text and number together are limited to
   67 characters.
 
@@ -461,10 +469,11 @@ minutes, as long as the radio is connected and receiving. Choose the symbol
 others see (phone, car, house, …) and, under *Position accuracy*, round the position
 to about 50, 100, 500 or 1000 m. While the beacon is on, the APRS list says so. Your own beacons appear in the list.
 
-**Beacon frequency:** *Beacon on* sets where beacons go. Without a choice, a VHF radio sends on **144.800 MHz**, the
-APRS frequency of most of the world. Other regions use others, for example 144.390 MHz in North America. A UHF
-radio has no default: its beacons stay off until you choose a frequency, and the app says so. *Current frequency*
-sends on the tuned channel, which may be a repeater; the settings warn about it. The radio returns to your channel
+**Beacon frequency:** *VHF beacon on* and *UHF beacon on* set where beacons go with a VHF and with a UHF radio; each
+keeps its own choice. Without a choice, a VHF radio sends on **144.800 MHz**, the APRS frequency of most of the
+world. Other regions use others, for example 144.390 MHz in North America. A UHF radio has no default: its beacons
+stay off until you choose a frequency, and the app says so. *Current frequency* sends on the tuned channel, which may
+be a repeater; the settings warn about it. The radio returns to your channel
 after the beacon. A beacon waits while you transmit or scan, and your TX frequency limits apply.
 
 If you had the beacon on without a chosen frequency in an earlier version, beacons used the tuned channel. They now
@@ -473,7 +482,7 @@ use 144.800 MHz, and a notice says so once.
 **Digipeat** turns the Mac into a fill-in digipeater: packets whose next hop is
 `WIDE1-1` or your callsign are repeated once, with your callsign in the path.
 This transmits without you pressing anything; only turn it on where a
-digipeater is useful.
+digipeater is useful. It pauses while you are on a repeater channel.
 
 **APRS-IS** (internet, needs your callsign):
 
@@ -570,7 +579,7 @@ no position for it. Both switches stay on this device.
 📱 The [sideloaded app](#sideloading-on-iphone-and-ipad) has no iCloud sync, and says so in this place.
 
 **iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
-tone, the APRS symbol, position accuracy, beacon frequency (also *Current frequency*) and interval, the units and the
+tone, the APRS symbol, position accuracy, VHF and UHF beacon frequencies (also *Current frequency*) and interval, the units and the
 frequency limits to your other iPhones, iPads and Macs with the same Apple ID. A change can take a
 while to arrive. The radio, the memory group, other audio, mic gain, listen only and the
 VFOs and the
