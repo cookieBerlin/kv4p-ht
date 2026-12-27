@@ -35,6 +35,9 @@ enum Composition {
     private static var cloudKitFailures: Task<Void, Never>?
     private static var notificationOpener: NotificationOpener?
 
+    /// The sideloaded app has no iCloud, so nothing of it is created there (ADR-0083).
+    static let iCloud = ICloudAvailability(info: Bundle.main.infoDictionary)
+
     /// Started with this, the app shows placeholder content on the simulator and keeps nothing (ADR-0062).
     static let demoArgument = "-uitest-demo"
     private static let demoSuite = "uitest-demo"
@@ -72,7 +75,7 @@ enum Composition {
         LaunchTrace.appCodeStarts()
         defer { LaunchTrace.appCodeEnds() }
         diagnostics.log(.info, .app, "Started: \(appVersion) on \(ProblemReport.Environment.current.system)")
-        cloudKitFailures = CloudKitSyncEvents.logFailures(to: diagnostics)
+        cloudKitFailures = iCloud.ifAvailable { CloudKitSyncEvents.logFailures(to: diagnostics) }
         // Each part on its own, to see in the log which one holds up the first frame (LaunchTrace).
         let audioOutput = LaunchTrace.measure("audio output") { AVAudioEngineOutput(diagnostics: diagnostics) }
         let audioSession = LaunchTrace.measure("audio session") { Self.audioSession() }
@@ -91,7 +94,9 @@ enum Composition {
         let firmware = LaunchTrace.measure("firmware") { firmwareFlasher() }
         let aprsHistory = LaunchTrace.measure("APRS history") { Self.aprsHistory() }
         let settings = LaunchTrace.measure("settings") { settingsStore() }
-        let syncedSettings = LaunchTrace.measure("synced settings") { UbiquitousSettingsStore() }
+        let syncedSettings = LaunchTrace.measure("synced settings") {
+            iCloud.ifAvailable { UbiquitousSettingsStore() }
+        }
         let bluetoothScanner = LaunchTrace.measure("Bluetooth") { BLEScanner { CoreBluetoothCentral() } }
         let model = LaunchTrace.measure("view model") {
             RadioViewModel(
@@ -213,12 +218,14 @@ enum Composition {
     }
 
     /// The memories live in the app's Application Support folder; without it the app runs without memories. They sync
-    /// if the user wants that at this start (ADR-0052); if the store does not open with iCloud, it does without.
+    /// if the build has iCloud and the user wants that at this start (ADR-0052); if the store does not open with
+    /// iCloud, it does without.
     private static func memoryRepository() -> (any MemoryRepository)? {
         let folder = URL.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "Memories.store")
-        let syncs = AppSettings(data: UserDefaultsSettingsStore().load()).isSettingsSyncEnabled
+        let syncs = iCloud.syncsMemories(
+            userWants: AppSettings(data: UserDefaultsSettingsStore().load()).isSettingsSyncEnabled)
         do {
             return try SwiftDataMemoryRepository(storeURL: url, syncs: syncs)
         } catch {

@@ -7,6 +7,8 @@ PRODUCT_NAME = KV4PHT
 CURRENT_PROJECT_VERSION = 1
 // Set by scripts/release-testflight.sh; empty in a local build (ADR-0037).
 KV4P_COMMIT =
+// Whether the app may use iCloud; Sideload.xcconfig turns it off (ADR-0083). Read by the app from its Info.plist.
+KV4P_ICLOUD = YES
 
 SDKROOT = auto
 SUPPORTED_PLATFORMS = macosx iphoneos iphonesimulator
