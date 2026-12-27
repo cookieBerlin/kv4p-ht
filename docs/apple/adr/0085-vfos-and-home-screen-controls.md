@@ -14,6 +14,8 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 - **VFO A and B** are kept on each device, like the chosen radio and tuning ([ADR-0051](0051-settings-sync.md)):
   they describe what this radio is doing, not what the operator prefers. They are not synced. Only what the operator
   types or steps changes the active VFO, so that connecting a radio of the other band or the simulator leaves it.
+  A VFO that stores nothing takes the frequency of a connected radio. While the radio is on another frequency than
+  the active VFO stores, neither VFO shows as chosen.
 - **One header** on iPhone, iPad and Mac, with no more lines than before: the VFO buttons with the memory name and
   the lights, the frequency with − and +, and the S-meter with the squelch. A line more left too little room on an
   iPhone on its side. In a wide window, the lights stand in the volume line, as the column is too narrow for them

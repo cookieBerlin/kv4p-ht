@@ -170,7 +170,8 @@ disconnect yourself:
 ## Receiving
 
 - **VFO A and B:** two frequencies of your own. **A** or **B** tunes to it, also from a memory or a scan, and the
-  button of the VFO the radio is on is filled and has a check mark. What you type or step changes this VFO only; a memory leaves both as
+  button of the VFO the radio is on is filled and has a check mark; neither is, while the radio is on another
+  frequency, such as one it kept from another app. What you type or step changes this VFO only; a memory leaves both as
   they are. They are kept on this device and not synced. Without a stored one, a VFO starts at 144.000 MHz (UHF:
   435.000 MHz). 🖥 **VFO A** ⌘1 and **VFO B** ⌘2 are in the *Radio* menu.
 - **Up and down:** on a VFO, **+** and **−** step by one channel (12.5 or 25 kHz) and stop at the limits of the radio.

@@ -1580,6 +1580,13 @@ public final class RadioViewModel {
             waitingStep = nil
             Task { await tune(to: step) }
         }
+        // A VFO that stores nothing yet takes the frequency the radio is on.
+        let desired = snapshot.desired
+        if !wasReady, isReady, desired.flags.contains(.radioConfigValid), desired.memoryId < 0,
+            (activeVFO == .a ? vfoA : vfoB) == nil
+        {
+            store(desired.freqRx, in: activeVFO)
+        }
         // A radio that was never tuned starts on the active VFO.
         if !wasReady, isReady, !snapshot.desired.flags.contains(.radioConfigValid) {
             Task { await tune(to: vfoFrequency(activeVFO)) }
@@ -2729,11 +2736,17 @@ public final class RadioViewModel {
     }
 
     /// The VFO the radio is on; `nil` on a memory.
-    public var shownVFO: VFO? { activeMemoryId == nil ? activeVFO : nil }
+    public var shownVFO: VFO? {
+        guard activeMemoryId == nil else { return nil }
+        // A radio can be on a frequency the active VFO does not store, such as one it kept from another app.
+        let desired = snapshot.desired
+        let isTuned = isReady && desired.flags.contains(.radioConfigValid)
+        return !isTuned || (frequency ?? desired.freqRx) == vfoFrequency(activeVFO) ? activeVFO : nil
+    }
 
     /// The name of the memory or the VFO the radio is on.
     public var tuningTitle: String {
-        activeMemoryId == nil ? activeVFO.name : activeMemoryName ?? "Memory"
+        activeMemoryId == nil ? shownVFO?.name ?? "Simplex" : activeMemoryName ?? "Memory"
     }
 
     public var canSelectVFO: Bool { isReady && !isTransmitting && !isOnAir }
