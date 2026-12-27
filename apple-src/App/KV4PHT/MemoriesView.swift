@@ -68,21 +68,11 @@ struct MemoriesView: View {
 
     /// The group shown and what acts on the memories, above the list; in two rows with the accessibility text sizes.
     private var controls: some View {
-        Group {
-            if textSize.isAccessibilitySize {
-                VStack(alignment: .leading) {
-                    groupChoice
-                    HStack {
-                        Spacer()
-                        actions
-                    }
-                }
-            } else {
-                HStack {
-                    groupChoice
-                    Spacer()
-                    actions
-                }
+        AdaptiveStack {
+            groupChoice
+            HStack {
+                Spacer()
+                actions
             }
         }
         .padding(.horizontal)
@@ -173,6 +163,11 @@ struct MemoriesView: View {
             }
             if noteScrollsWithList, model.hiddenMemoriesText != nil { plainRow(hiddenNote) }
         }
+        #if os(iOS)
+            // The controls bring room of their own.
+            .contentMargins(.top, scrollsWithList ? 0 : nil, for: .scrollContent)
+            .listSectionSpacing(scrollsWithList ? ListSectionSpacing.compact : .default)
+        #endif
         .macName("Memories")
     }
 
