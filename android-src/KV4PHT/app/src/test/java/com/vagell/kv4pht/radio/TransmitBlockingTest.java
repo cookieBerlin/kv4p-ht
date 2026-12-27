@@ -470,6 +470,14 @@ public class TransmitBlockingTest {
         ShadowLooper.idleMainLooper();
     }
 
+    @Test public void anAcknowledgementDoesNotFollowItsMessageToAnotherFrequency() throws Exception {
+        AprsController controller = awaitingAcknowledgement();
+        service.tuneToFreq("144.8000");
+        tickLater(controller);
+
+        assertTrue(onAir.isEmpty());
+    }
+
     @Test public void aWaitingAcknowledgementGoesOut() throws Exception {
         tickLater(awaitingAcknowledgement());
 

@@ -945,6 +945,12 @@ public class RadioAudioService extends Service {
                 // The app does not automatically retune to the original message frequency.
                 return AprsController.RfTransmission.builder().retryAllowed(false).build();
             }
+            // An acknowledgement keeps the frequency it was heard on, maybe a repeater input.
+            if (purpose == AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT
+                    && requestedFrequencyHz != null && selectedTxHz != null
+                    && Math.abs(requestedFrequencyHz - selectedTxHz) > 500) {
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
             Long targetHz = requestedFrequencyHz;
             if (purpose == AprsController.RfTransmissionPurpose.POSITION_BEACON
                     && aprsBeaconTxOverrideMhz != null) {
@@ -4143,7 +4149,6 @@ public class RadioAudioService extends Service {
     }
 
     // Radio transport and TX safety belong to the service, not its APRS callback adapter.
-    @SuppressWarnings("java:S3398")
     /** Transmit and receive differ, as tuned or as the radio still has it (ADR-0088). */
     public boolean isRepeaterChannel() {
         RadioModuleController radio = radioModule;
@@ -4161,6 +4166,7 @@ public class RadioAudioService extends Service {
         return radioModule != null && radioModule.getDesiredTxFrequency() > 0 && !isRepeaterChannel();
     }
 
+    @SuppressWarnings("java:S3398")
     private boolean txAX25PacketOnFrequency(Packet ax25Packet, float txFrequency) {
         // The radio sends such a frame also while its TX flag is clear, so the app must not.
         if (!aprsEnabled || !canSendOnAir()) {
