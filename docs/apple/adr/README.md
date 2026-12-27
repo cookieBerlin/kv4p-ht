@@ -91,3 +91,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0085](0085-vfos-and-home-screen-controls.md) | VFOs and home screen controls | Proposed |
 | [0086](0086-one-changelog-per-app.md) | One changelog per app | Proposed |
 | [0088](0088-no-automatic-aprs-on-repeaters.md) | No automatic APRS transmissions on repeater channels | Accepted |
+| [0091](0091-repeaterbook-search-in-the-browser.md) | The Apple app searches RepeaterBook in the browser | Proposed |
