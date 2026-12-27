@@ -297,7 +297,7 @@
     <string name="station_warning">Without a callsign, nothing goes out. Enter one, or choose Listen only.</string>
     <string name="station_title">Who is on air?</string>
     <string name="station_licence_note">Transmitting needs an amateur radio licence. Without one, choose Listen only.</string>
-    <string name="station_choices">Continue: the app can transmit under this callsign.\nListen only: the app does not transmit. You can change both later in the settings.</string>
+    <string name="station_choices">Both can be changed in the settings.</string>
     <string name="station_continue">Continue</string>
     <string name="no_callsign">No callsign</string>
     <string name="no_transmit_listen_only">Listen only: this app does not transmit.</string>
@@ -308,4 +308,12 @@
     <string name="aprs_page_help">Off, the app receives and sends no APRS at all, and hides the APRS chat and settings. Your APRS settings are kept.</string>
     <string name="whats_new">What\'s new</string>
     <string name="report_problem">Report a problem</string>
+    <string name="report_explanation">This is the whole report. Your callsign is replaced. Nothing leaves this device until you share it.</string>
+    <string name="share_report">Share report</string>
+    <string name="delete_log">Delete log and crash reports</string>
+    <string name="report_failed">The report could not be written.</string>
+    <string name="crash_title">The app ended unexpectedly</string>
+    <string name="crash_message">Do you want to look at the report and send it?</string>
+    <string name="crash_report">Show report</string>
+    <string name="crash_not_now">Not now</string>
 </resources>

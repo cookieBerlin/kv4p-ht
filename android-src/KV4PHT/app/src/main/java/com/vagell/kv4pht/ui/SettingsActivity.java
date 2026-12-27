@@ -56,6 +56,7 @@ import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.radio.AccessTone;
 import com.vagell.kv4pht.radio.BeaconFrequency;
+import com.vagell.kv4pht.diagnostics.ReportActivity;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.TransmitPermission;
 import com.vagell.kv4pht.repeaterbook.RepeaterBookTokenStore;
@@ -776,6 +777,14 @@ public class SettingsActivity extends AppCompatActivity {
     private void setCallsign(String callsign) {
         saveAppSettingAsync(AppSetting.SETTING_CALLSIGN, callsign);
         applyStation();
+    }
+
+    public void whatsNewClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, ChangelogActivity.class));
+    }
+
+    public void reportProblemClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, ReportActivity.class));
     }
 
     private void setListenOnly(boolean listenOnly) {

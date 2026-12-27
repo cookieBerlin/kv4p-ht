@@ -257,7 +257,7 @@
     <string name="station_warning">没有呼号时不会发射任何信号。请输入呼号，或选择仅收听。</string>
     <string name="station_title">由谁发射？</string>
     <string name="station_licence_note">发射需要业余无线电执照。没有执照请选择仅收听。</string>
-    <string name="station_choices">继续：应用可以用此呼号发射。\n仅收听：应用不发射。两者以后都可在设置中更改。</string>
+    <string name="station_choices">两者以后都可在设置中更改。</string>
     <string name="station_continue">继续</string>
     <string name="no_callsign">未设置呼号</string>
     <string name="no_transmit_listen_only">仅收听：本应用不发射。</string>
@@ -268,4 +268,12 @@
     <string name="aprs_page_help">关闭后，应用完全不收发 APRS，并隐藏 APRS 聊天和设置。APRS 设置会保留。</string>
     <string name="whats_new">更新内容</string>
     <string name="report_problem">报告问题</string>
+    <string name="report_explanation">这是完整的报告。你的呼号已被替换。分享之前不会有任何内容离开本设备。</string>
+    <string name="share_report">分享报告</string>
+    <string name="delete_log">删除日志和崩溃报告</string>
+    <string name="report_failed">无法写入报告。</string>
+    <string name="crash_title">应用意外退出</string>
+    <string name="crash_message">要查看报告并发送吗？</string>
+    <string name="crash_report">查看报告</string>
+    <string name="crash_not_now">暂不</string>
 </resources>

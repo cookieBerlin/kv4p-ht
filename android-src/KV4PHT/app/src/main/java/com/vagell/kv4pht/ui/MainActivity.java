@@ -313,6 +313,7 @@ public class MainActivity extends AppCompatActivity {
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         ContextCompat.registerReceiver(this, serviceShutdownReceiver, new IntentFilter(RadioAudioService.ACTION_SERVICE_STOPPING), ContextCompat.RECEIVER_NOT_EXPORTED);
         viewModel.loadDataAsync(this::applySettings);
+        CrashQuestion.askAfterCrash(this);
     }
 
     final MainActivity context = this;

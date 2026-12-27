@@ -69,6 +69,7 @@ import com.google.android.gms.tasks.CancellationTokenSource;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
+import com.vagell.kv4pht.diagnostics.DiagnosticLog;
 import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
 import io.github.dkaukov.aprs.AprsController;
@@ -504,7 +505,13 @@ public class RadioAudioService extends Service {
      * through a state that would allow more than either.
      */
     public void setStation(@NonNull String callsign, boolean listenOnly) {
-        this.callsign = TransmitPermission.cleanCallsign(callsign);
+        String cleanedCallsign = TransmitPermission.cleanCallsign(callsign);
+        if (cleanedCallsign.isEmpty() != this.callsign.isEmpty() || listenOnly != this.listenOnly) {
+            // Whether there is a callsign, never which.
+            DiagnosticLog.log("station", "callsign set: " + !cleanedCallsign.isEmpty()
+                + ", listen only: " + listenOnly);
+        }
+        this.callsign = cleanedCallsign;
         this.listenOnly = listenOnly;
         applyTransmitPermission();
         updateAprsIsConnection();
@@ -545,6 +552,9 @@ public class RadioAudioService extends Service {
 
     /** APRS switched off as a whole (ADR-0066): nothing is received or sent; settings wait. */
     public void setAprsEnabled(boolean enabled) {
+        if (enabled != aprsEnabled) {
+            DiagnosticLog.log("aprs", enabled ? "switched on" : "switched off");
+        }
         aprsEnabled = enabled;
         updateAprsIsConnection();
     }
@@ -611,6 +621,7 @@ public class RadioAudioService extends Service {
                 Log.w(TAG, "Firmware flashing requires USB serial; current transport is not flash-capable.");
                 return;
             }
+            DiagnosticLog.log("radio", "firmware flashing");
             radioModule.stop();
             if (audioTrack != null) {
                 audioTrack.stop();
@@ -1326,6 +1337,7 @@ public class RadioAudioService extends Service {
         txTimeoutHandler = () -> {
             if (RadioMode.TX.equals(getMode())) {
                 Log.d(TAG, "Warning: runaway TX timeout reached, PTT stopped.");
+                DiagnosticLog.log("tx", "ended by its time limit");
                 endPtt();
             }
         };
@@ -1348,13 +1360,17 @@ public class RadioAudioService extends Service {
             setMode(RadioMode.TX);
             callbacks.sMeterUpdate(0);
             setTxRunAwayTimer();
+            DiagnosticLog.log("tx", "PTT");
             audioTrackVolume = 0.0f;
             Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
             if (!startVoiceCapture(false)) {
+                DiagnosticLog.log("tx", "microphone did not start");
                 endPtt();
             }
         } else {
             Log.w(TAG, "Attempted to start PTT when not allowed", new Throwable());
+            DiagnosticLog.log("tx", "PTT refused: mode " + mode + ", may send " + canSendOnAir()
+                + ", frequency allowed " + isTxAllowed());
         }
     }
 
@@ -1386,6 +1402,7 @@ public class RadioAudioService extends Service {
         setTxRunAwayTimer();
         audioTrackVolume = 0.0f;
         Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        DiagnosticLog.log("tx", "access tone");
         radioModule.pttDown();
         // A TX state reported before this is left over from an earlier transmission.
         final int keyed = radioModule.getDesiredSequence();
@@ -2452,6 +2469,7 @@ public class RadioAudioService extends Service {
     }
 
     private void failConnection(String message) {
+        DiagnosticLog.log("connection", message);
         connectingDeviceId = null;
         connectingLink = RadioLinkType.NONE;
         lastConnectionError = message;
@@ -2929,6 +2947,7 @@ public class RadioAudioService extends Service {
     private void validateHello(int handshakeId, Optional<Protocol.Hello> hello) {
         if (!hello.isPresent()) {
             Log.e(TAG, handshakeLog(handshakeId, "HELLO missing valid Hello payload; firmware upgrade required"));
+            DiagnosticLog.log("connection", "HELLO without a readable payload");
             markActiveFirmwareStatus(FirmwareStatus.OUTDATED);
             callbacks.incorrectFirmware(0);
             setMode(RadioMode.BAD_FIRMWARE);
@@ -2938,6 +2957,10 @@ public class RadioAudioService extends Service {
         Protocol.Hello helloPayload = hello.get();
         Protocol.FirmwareVersion version = helloPayload.getVersion();
         Log.d(TAG, handshakeLog(handshakeId, "hello=" + helloPayload));
+        String firmware = version.getVer() + ", " + version.getModuleType();
+        DiagnosticLog.log("connection", "HELLO, firmware " + firmware
+            + ", module " + version.getRadioModuleStatus());
+        DiagnosticLog.rememberFirmware(firmware);
 
         // Our firmware is not backwards or forwards compatible, so ensure radio has
         // the exact required firmware version for this app version.
@@ -2990,6 +3013,7 @@ public class RadioAudioService extends Service {
     private void notifyRadioMissing() {
         if (!radioMissingNotified) {
             radioMissingNotified = true;
+            DiagnosticLog.log("connection", "no radio");
             callbacks.radioMissing(); // Notify UI only on transition into missing state
         }
     }
@@ -3417,10 +3441,13 @@ public class RadioAudioService extends Service {
             case COMMAND_DEBUG_CRASHDUMP:
             case COMMAND_DEBUG_ERROR:
                 Log.e(FIRMWARE_TAG, firmwareString(param, offset, len));
+                DiagnosticLog.log(cmd == RcvCommand.COMMAND_DEBUG_CRASHDUMP ? "radio crash" : "firmware error",
+                    firmwareString(param, offset, len));
                 break;
 
             case COMMAND_DEBUG_WARN:
                 Log.w(FIRMWARE_TAG, firmwareString(param, offset, len));
+                DiagnosticLog.log("firmware warning", firmwareString(param, offset, len));
                 break;
 
             case COMMAND_DEBUG_TRACE:
@@ -3658,6 +3685,7 @@ public class RadioAudioService extends Service {
     public void sendPositionBeacon() {
         if (!aprsEnabled || !canSendOnAir()) {
             Log.d(TAG, "Skipping position beacon: transmitting or APRS is off.");
+            DiagnosticLog.log("aprs", "beacon skipped: transmitting or APRS is off.");
             return;
         }
         // Beaconing while scanning is intentionally skipped.
@@ -3666,24 +3694,29 @@ public class RadioAudioService extends Service {
         // channel access. Keep scan/beacon interaction simple for now.
         if (getMode() == RadioMode.SCAN) {
             Log.d(TAG, "Skipping position beacon: scanning is active.");
+            DiagnosticLog.log("aprs", "beacon skipped: scanning is active.");
             return;
         }
         if (!isRadioConnected()) {
             Log.d(TAG, "Skipping position beacon: radio disconnected.");
+            DiagnosticLog.log("aprs", "beacon skipped: radio disconnected.");
             return;
         }
 
         if (!AprsRfFrequencyPolicy.allowsMode(getMode())) {
             Log.d(TAG, "Skipping position beacon: mode does not allow this beacon frequency.");
+            DiagnosticLog.log("aprs", "beacon skipped: mode does not allow this beacon frequency.");
             return;
         }
         if (isBeaconFrequencyMissing()) {
             Log.d(TAG, "Skipping position beacon: no beacon frequency chosen.");
+            DiagnosticLog.log("aprs", "beacon skipped: no beacon frequency chosen.");
             callbacks.beaconFrequencyMissing();
             return;
         }
         if (!canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
+            DiagnosticLog.log("aprs", "beacon skipped: beacon frequency is not permitted for TX.");
             return;
         }
 
@@ -3708,6 +3741,7 @@ public class RadioAudioService extends Service {
     private void performPositionBeacon(final double latitude, final double longitude) {
         if (!aprsEnabled || !canSendOnAir() || !canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
+            DiagnosticLog.log("aprs", "beacon skipped: beacon frequency is not permitted for TX.");
             return;
         }
         String beaconFrequencySetting = selectedAprsBeaconFrequency();
@@ -3751,6 +3785,7 @@ public class RadioAudioService extends Service {
                                     final String beaconFrequency) {
         if (!AprsRfFrequencyPolicy.allowsMode(getMode())) {
             Log.d(TAG, "Skipping position beacon because mode does not allow this beacon frequency");
+            DiagnosticLog.log("aprs", "beacon skipped: mode does not allow this beacon frequency");
             return;
         }
         final boolean isApprox = aprsPositionAccuracy == APRS_POSITION_APPROX;

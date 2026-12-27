@@ -99,42 +99,6 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:accessibilityHeading="true"
-                    android:fontFamily="@font/jost"
-                    android:text="@string/pages"
-                    android:textColor="@color/primary_deselected"
-                    android:textSize="16sp" />
-
-                <!-- One switch per part of the app that can go; the map adds its own when it comes. -->
-                <LinearLayout
-                    android:id="@+id/pagesSection"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <Switch
-                        android:id="@+id/aprsPageSwitch"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:minHeight="48dp"
-                        android:text="@string/aprs"
-                        android:textColor="@color/primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/jost"
-                        android:text="@string/aprs_page_help"
-                        android:textColor="@color/primary_deselected"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
                     android:fontFamily="@font/jost"
                     android:text="@string/squelch"
                     android:textColor="@color/primary_deselected"
@@ -343,6 +307,42 @@
                         android:textAlignment="viewEnd"
                         android:padding="0dp" />
 
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:accessibilityHeading="true"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/pages"
+                    android:textColor="@color/primary_deselected"
+                    android:textSize="16sp" />
+
+                <!-- One switch per part of the app that can go; the map adds its own when it comes. -->
+                <LinearLayout
+                    android:id="@+id/pagesSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <Switch
+                        android:id="@+id/aprsPageSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:minHeight="48dp"
+                        android:text="@string/aprs"
+                        android:textColor="@color/primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/jost"
+                        android:text="@string/aprs_page_help"
+                        android:textColor="@color/primary_deselected"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -1138,6 +1138,18 @@
                         android:textColor="@color/primary"
                         android:textSize="18dp"
                         android:layout_gravity="center_vertical" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/whatsNewButton"
+                        style="@style/Widget.KV4PHT.Link"
+                        android:onClick="whatsNewClicked"
+                        android:text="@string/whats_new" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/reportProblemButton"
+                        style="@style/Widget.KV4PHT.Link"
+                        android:onClick="reportProblemClicked"
+                        android:text="@string/report_problem" />
                 </LinearLayout>
 
             </LinearLayout>
