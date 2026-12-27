@@ -65,7 +65,8 @@ struct RepeaterBookSearchTests {
     @Test(
         "a position that is none is no search",
         arguments: [
-            (Double.nan, 0.0), (0.0, Double.nan), (0.0, 0.0), (-0.01, 0.02), (Double.infinity, 0.0), (90.1, 0.0), (0.0, 180.1), (1e300, 1e300),
+            (Double.nan, 0.0), (0.0, Double.nan), (0.0, 0.0), (-0.01, 0.02), (Double.infinity, 0.0), (90.1, 0.0),
+            (0.0, 180.1), (1e300, 1e300),
         ]
     )
     func brokenPosition(latitude: Double, longitude: Double) {
