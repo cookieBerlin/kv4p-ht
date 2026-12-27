@@ -218,4 +218,41 @@ public class MapContentTest {
         assertEquals(-85, world.south, 1e-9);
         assertEquals(180, world.east, 1e-9);
     }
+
+    private static void assertDrawable(double[]... places) {
+        MapContent.Frame frame = MapContent.Frame.around(Arrays.asList(places));
+        String bounds = frame.south + " " + frame.west + " " + frame.north + " " + frame.east;
+        assertTrue(bounds, frame.south >= -85 && frame.south < frame.north && frame.north <= 85);
+        assertTrue(bounds, frame.west >= -180 && frame.west < frame.east && frame.east <= 180);
+    }
+
+    /** The library refuses bounds whose north is not above their south. */
+    @Test public void theFrameStaysDrawableAtThePolesTheDateLineAndForOnePlace() {
+        assertDrawable(new double[] {89, 10});
+        assertDrawable(new double[] {-89, 10});
+        assertDrawable(new double[] {90, 180}, new double[] {86, 180});
+        assertDrawable(new double[] {-90, -180});
+        assertDrawable(new double[] {89, 0}, new double[] {-89, 0});
+        assertDrawable(new double[] {10, 179.9}, new double[] {10, -179.9});
+        assertDrawable(new double[] {49, -72});
+        assertDrawable(new double[] {49, -72}, new double[] {49, -72});
+    }
+
+    @Test public void aPlaceThatIsNoNumberFramesNothing() {
+        assertNull(MapContent.Frame.around(Arrays.asList(new double[] {Double.NaN, 0})));
+        assertDrawable(new double[] {Double.NaN, 0}, new double[] {1, Double.POSITIVE_INFINITY}, new double[] {1, 2});
+    }
+
+    /** The controls float over the map: the outermost markers and their names must not end up behind them. */
+    @Test public void theFramingKeepsClearOfTheControlsAndNames() {
+        MapContent.Insets upright = MapContent.Insets.of(false, 360, 700);
+        assertTrue(upright.top >= 52 + 16);
+        assertTrue(upright.bottom >= 20 + 3 * 56 + 34);
+        assertTrue(upright.left >= 70 && upright.right >= 70);
+        MapContent.Insets low = MapContent.Insets.of(true, 640, 300);
+        assertTrue(low.bottom >= 20 + 56 + 34 || low.top + low.bottom == 180);
+        MapContent.Insets tiny = MapContent.Insets.of(false, 200, 200);
+        assertTrue(tiny.left + tiny.right <= 120 && tiny.top + tiny.bottom <= 120);
+        assertTrue(tiny.top > 0 && tiny.bottom > 0);
+    }
 }

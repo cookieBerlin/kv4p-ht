@@ -71,6 +71,9 @@ public class MapPageTest {
         final List<MapContent.Frame> frames = new ArrayList<>();
         final List<String> calls = new ArrayList<>();
         double zoom = 8;
+        MapContent.Frame visible;
+        MapContent.Insets insets;
+        int drawn;
 
         FakeEngine(Context context) {
             view = new View(context);
@@ -84,12 +87,17 @@ public class MapPageTest {
         }
         @Override public void setMarkers(List<Marker> shown) {
             markers = shown;
+            drawn++;
         }
-        @Override public void frame(MapContent.Frame frame) {
+        @Override public void frame(MapContent.Frame frame, MapContent.Insets clear) {
             frames.add(frame);
+            insets = clear;
         }
         @Override public void centre(double latitude, double longitude) {
             calls.add("centre " + latitude + " " + longitude);
+        }
+        @Override public MapContent.Frame visible() {
+            return visible;
         }
         @Override public double zoom() {
             return zoom;
@@ -291,7 +299,7 @@ public class MapPageTest {
         engine = null;
         show();
         station("N1CALL", 49.3);
-        engine.listener.onZoomChanged(14);
+        engine.listener.onCameraIdle(14);
         assertEquals(Arrays.asList("memory:1", "memory:2", "station:N1CALL"), engine.ids());
         assertFalse(engine.frames.isEmpty());
         int framed = engine.frames.size();
@@ -306,7 +314,7 @@ public class MapPageTest {
         settings(AppSetting.SETTING_MAP_TILES, "true");
         show();
         station("N1CALL", 49.1001);
-        engine.listener.onZoomChanged(3);
+        engine.listener.onCameraIdle(3);
         assertEquals(1, engine.markers.size());
         int framed = engine.frames.size();
         engine.listener.onTap(engine.markers.get(0).id);
@@ -316,7 +324,7 @@ public class MapPageTest {
     @Test public void aTapOnAMemoryShowsItAndTunesOnlyWithARadio() {
         settings(AppSetting.SETTING_MAP_TILES, "true");
         show();
-        engine.listener.onZoomChanged(14);
+        engine.listener.onCameraIdle(14);
         engine.listener.onTap("memory:1");
         assertEquals(View.VISIBLE, view(R.id.mapCard).getVisibility());
         assertEquals("Hill repeater", text(R.id.mapCardTitle));
@@ -337,7 +345,7 @@ public class MapPageTest {
         settings(AppSetting.SETTING_MAP_TILES, "true");
         show();
         station("N1CALL", 49.3);
-        engine.listener.onZoomChanged(14);
+        engine.listener.onCameraIdle(14);
         engine.listener.onTap("station:N1CALL");
         assertEquals("N1CALL", text(R.id.mapCardTitle));
         assertTrue(text(R.id.mapCardDetails).contains("Position"));
@@ -420,7 +428,7 @@ public class MapPageTest {
         show();
         page.setPosition(49, -72);
         shadowOf(Looper.getMainLooper()).idle();
-        engine.listener.onZoomChanged(14);
+        engine.listener.onCameraIdle(14);
         assertTrue(engine.ids().contains("own"));
         tap(R.id.mapMyPosition);
         assertTrue(engine.calls.contains("centre 49.0 -72.0"));
@@ -449,5 +457,99 @@ public class MapPageTest {
         show();
         page.close();
         assertTrue(engine.calls.contains("destroy"));
+    }
+
+    private void idle(long ms) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));
+    }
+
+    @Test public void framingKeepsClearOfTheControls() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        assertNotNull(engine.insets);
+        assertTrue(engine.insets.bottom > 100);
+    }
+
+    @Test public void withdrawingConsentOnTheListStopsTheTiles() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        tap(R.id.mapModeList);
+        BottomSheetDialog sheet = page.showLayers();
+        sheet.<android.widget.Switch>findViewById(R.id.mapTilesSwitch).setChecked(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Boolean.FALSE, engine.tiles);
+    }
+
+    @Test public void consentWithdrawnElsewhereStopsTheTilesOfAHiddenMap() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        page.setShown(false);
+        settings(AppSetting.SETTING_MAP_TILES, "false");
+        assertEquals(Boolean.FALSE, engine.tiles);
+    }
+
+    @Test public void onlyWhatIsInViewIsDrawn() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        engine.visible = MapContent.Frame.around(Arrays.asList(new double[] {49.1, -72}));
+        engine.listener.onCameraIdle(14);
+        assertEquals(Arrays.asList("memory:1"), engine.ids());
+        engine.visible = MapContent.Frame.around(Arrays.asList(new double[] {49.6, -72}));
+        engine.listener.onCameraIdle(14);
+        assertEquals(Arrays.asList("memory:2"), engine.ids());
+    }
+
+    @Test public void iconsAreReusedAndAnUnchangedMapIsNotDrawnAgain() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        engine.listener.onCameraIdle(14);
+        Object icon = engine.markers.get(0).icon;
+        int drawn = engine.drawn;
+        page.refresh();
+        engine.listener.onCameraIdle(14);
+        assertEquals(drawn, engine.drawn);
+        station("N1CALL", 49.3);
+        assertEquals(drawn + 1, engine.drawn);
+        assertTrue(icon == engine.markers.get(0).icon);
+    }
+
+    @Test public void packetsInQuickSuccessionAreReadOnce() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        engine.listener.onCameraIdle(14);
+        int drawn = engine.drawn;
+        com.vagell.kv4pht.data.AprsPositionsTest.storePosition(database, "N5CALL", NOW - 1000);
+        for (int i = 0; i < 5; i++) page.onPackets();
+        assertFalse(engine.ids().contains("station:N5CALL"));
+        assertEquals(drawn, engine.drawn);
+        idle(1000);
+        assertTrue(engine.ids().contains("station:N5CALL"));
+        assertEquals(drawn + 1, engine.drawn);
+    }
+
+    @Test public void switchingThePageOffReleasesTheMap() {
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        FakeEngine first = engine;
+        settings(AppSetting.SETTING_MAP_ENABLED, "false");
+        page.setShown(false);
+        assertTrue(first.calls.contains("destroy"));
+        assertEquals(0, this.<android.widget.FrameLayout>view(R.id.mapHolder).getChildCount());
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        assertTrue(engine != first);
+    }
+
+    @Test public void theAttributionCanBeHit() {
+        assertTrue(view(R.id.mapAttribution).getMinimumHeight()
+            >= 48 * activity.getResources().getDisplayMetrics().density - 1);
+    }
+
+    @Test public void aboutTheMapNamesTheDataLicenceAndTheNoticesOfTheLibrary() {
+        assertTrue(activity.getString(R.string.map_about_text, "").contains("ODbL"));
+        String notices = new java.util.Scanner(activity.getResources().openRawResource(R.raw.maplibre_license),
+            "UTF-8").useDelimiter("\\A").next();
+        assertTrue(notices.contains("Boost"));
+        assertTrue(notices.contains("FreeType"));
     }
 }
