@@ -39,6 +39,7 @@
 - The list, the scan and up and down follow your order of memories.
 - Repeaters added by the online search keep their comment and position.
 - Without a callsign, nothing is transmitted.
+- *Report a problem* opens its GitHub issue in this fork's repository.
 - Without a beacon frequency of your choice, position beacons on 2 m go out on 144.800 MHz, not on
   the frequency you are tuned to.
 
