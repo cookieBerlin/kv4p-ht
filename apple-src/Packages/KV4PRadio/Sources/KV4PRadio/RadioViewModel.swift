@@ -1692,6 +1692,18 @@ public final class RadioViewModel {
         Int64((strtod(megahertz.description, nil) * 1_000_000).rounded())
     }
 
+    /// A tuned channel with different transmit and receive frequencies, as for a repeater (ADR-0088).
+    private var isOnRepeaterChannel: Bool {
+        let desired = snapshot.desired
+        return isReady && desired.flags.contains(.radioConfigValid) && desired.freqTx != desired.freqRx
+    }
+
+    /// What the APRS indicator says, to VoiceOver and as its help.
+    public var aprsIndicatorText: String? {
+        guard let spoken = aprsIndicator?.spoken else { return nil }
+        return isOnRepeaterChannel ? "\(spoken). Automatic replies pause on repeater channels." : spoken
+    }
+
     private static let listenOnlyText = "Listen only: this app does not transmit."
 
     /// `sendChatMessage`: `|`, `~` and `{` become spaces; without a recipient the message is the bulletin BLN1CQ.
@@ -2518,6 +2530,12 @@ public final class RadioViewModel {
             noteAPRSBlock("listen only or no callsign")
             return .never
         }
+        // ADR-0088: on a repeater channel nothing goes out by itself, and nothing is kept for later.
+        let isAutomatic = request.purpose == .acknowledgement || request.purpose == .digipeatedPacket
+        if isAutomatic, isOnRepeaterChannel {
+            noteAPRSBlock("automatic replies pause on repeater channels")
+            return .never
+        }
         guard isReady, !isTransmitting, !isScanning, let controller, let firmware = snapshot.firmware else {
             noteAPRSBlock("the radio is not ready, transmitting or scanning")
             return .later
@@ -2527,6 +2545,11 @@ public final class RadioViewModel {
         if reliable, let requested = request.frequencyHz, requested != selected {
             noteAPRSBlock("the frequency has changed since the message was written")
             return .never  // the app does not retune to the original frequency
+        }
+        // It waited a second: not on the channel it was heard on, if another one is tuned by now (ADR-0088).
+        if request.purpose == .acknowledgement, let requested = request.frequencyHz, requested != selected {
+            noteAPRSBlock("the frequency has changed since the message was heard")
+            return .never
         }
         let requested = request.purpose == .positionBeacon ? beaconOverride.map(Self.hertz) : request.frequencyHz
         let hertz: Int64

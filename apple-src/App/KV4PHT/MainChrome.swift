@@ -264,7 +264,7 @@ struct RadioHeader: View {
                     systemImage: symbol(for: aprs),
                     color: color(for: aprs),
                     label: "APRS",
-                    value: aprs.spoken,
+                    value: model.aprsIndicatorText ?? aprs.spoken,
                     id: "aprs-indicator"
                 )
             }

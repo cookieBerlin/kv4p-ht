@@ -206,7 +206,8 @@ disconnect yourself:
   while the radio transmits, otherwise an empty circle and **RX/TX**. An hourglass and **WAIT** mean that a packet
   goes out before your voice (see *Transmitting*). The radio mutes the audio itself while the squelch is closed.
 - **APRS light:** shown with APRS switched on. **APRS off** while neither the position beacon nor digipeating is on,
-  **APRS** with a filled circle while one is, and a short flash for each packet received or sent meanwhile.
+  **APRS** with a filled circle while one is, and a short flash for each packet received or sent meanwhile. On a
+  repeater channel, its help and VoiceOver add that automatic replies pause (see *APRS*).
 - **Volume:** the slider in the header (📱 on an iPhone, in ⚙ **Settings** under *Audio*) sets the playback volume in the app; the
   Mac's own volume applies on top. The audio plays on the current output device
   and moves along when you plug in headphones.
@@ -413,7 +414,11 @@ write, such as *Connect the radio to send.*
   Tuning to another frequency ends the repeats (*not delivered*), as in the
   Android app.
 - Numbered messages to your callsign are acknowledged automatically after one
-  second.
+  second, but not on a repeater channel.
+- **Repeater channels:** while the tuned channel transmits on another frequency than it receives on, the app sends
+  nothing by itself: no acknowledgements and no digipeating. They are not sent later; the sender repeats its message,
+  which is acknowledged once you are on a simplex channel. What you write, its repeats and beacons on their own
+  frequency still go out. A repeater saved with two equal frequencies is not recognised.
 - `|`, `~` and `{` are sent as spaces; text and number together are limited to
   67 characters.
 
@@ -474,7 +479,7 @@ use 144.800 MHz, and a notice says so once.
 **Digipeat** turns the Mac into a fill-in digipeater: packets whose next hop is
 `WIDE1-1` or your callsign are repeated once, with your callsign in the path.
 This transmits without you pressing anything; only turn it on where a
-digipeater is useful.
+digipeater is useful. It pauses while you are on a repeater channel.
 
 **APRS-IS** (internet, needs your callsign):
 
