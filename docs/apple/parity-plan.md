@@ -56,7 +56,7 @@ Work packages for operator feedback and for the same feature set in both apps
 | | # | Package |
 |---|---|---|
 | ⬜ | I1 | Physical button actions, squelch override, separate VHF and UHF beacon frequencies |
-| ⬜ | I2 | RepeaterBook search in the app |
+| ✅ | I2 | RepeaterBook search; on Apple in the browser, as its API terms exclude this app ([ADR-0091](adr/0091-repeaterbook-search-in-the-browser.md)) |
 
 ## Not possible or deferred
 
