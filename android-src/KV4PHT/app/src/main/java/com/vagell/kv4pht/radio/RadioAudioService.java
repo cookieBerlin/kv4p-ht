@@ -270,6 +270,9 @@ public class RadioAudioService extends Service {
     private String lastConnectionError;
     private boolean connectionStatePublishScheduled;
     private String lastReconcileLogSummary;
+    @Getter
+    private final SimulatorSession simulator = new SimulatorSession(new Handler(Looper.getMainLooper()));
+    private boolean connectScreenOpen;
 
     // === APRS State ===
     // Null until the user has chosen; BeaconFrequency holds the default.
@@ -360,6 +363,10 @@ public class RadioAudioService extends Service {
     // Main-handler-owned scheduling preserves GPS and alternate-frequency beaconing.
     private final AprsBeaconSchedule aprsBeaconSchedule = new AprsBeaconSchedule(APRS_BEACON_MINS * 60_000L);
     private AprsController aprsController;
+    /** Only touched on the APRS thread: what is received and sent now is made up, so it stays in the app. */
+    private boolean aprsSimulated;
+    private boolean digipeating;
+    private boolean igating;
     private RoomAprsRepository aprsRepository;
     private AprsFeedRepository aprsFeedRepository;
     private static final long APRS_PRUNE_INTERVAL_MS = 60 * 60_000L;
@@ -472,12 +479,18 @@ public class RadioAudioService extends Service {
     }
 
     public void setDigipeatPackets(boolean enabled) {
-        executeAprs(() -> aprsController.setDigipeatingEnabled(enabled));
+        executeAprs(() -> {
+            digipeating = enabled;
+            aprsController.setDigipeatingEnabled(enabled);
+        });
     }
 
     public void setAprsIgateEnabled(boolean enabled) {
         aprsIgateEnabled = enabled;
-        executeAprs(() -> aprsController.setIgateEnabled(enabled));
+        executeAprs(() -> {
+            igating = enabled;
+            aprsController.setIgateEnabled(enabled);
+        });
         updateAprsIsConnection();
     }
 
@@ -863,11 +876,17 @@ public class RadioAudioService extends Service {
         aprsFeedRepository = new AprsFeedRepository(aprsHistory::page, aprsExecutor, () -> station.callsign);
         aprsRepository = new RoomAprsRepository(database, aprsFeedRepository);
         aprsRepository.setHistory(aprsHistory);
+        return newAprsController();
+    }
+
+    private AprsController newAprsController() {
         AprsController controller = new AprsController(
             aprsRepository, new ServiceAprsCallbacks());
         controller.setCallsign(station.callsign);
         controller.setTxDestination(APRS_TOCALL);
         controller.setTxPath(DEFAULT_DIGIPEATERS);
+        controller.setDigipeatingEnabled(digipeating);
+        controller.setIgateEnabled(igating);
         return controller;
     }
 
@@ -880,6 +899,25 @@ public class RadioAudioService extends Service {
         } catch (java.util.concurrent.RejectedExecutionException e) {
             Log.d(TAG, "Ignoring APRS work after service shutdown", e);
         }
+    }
+
+    /**
+     * The simulator begins or ends. A message still waiting is not sent again on the other side: none of the
+     * simulator goes on air, and no real one is answered by the simulator.
+     */
+    private void setAprsSimulated(boolean simulated) {
+        executeAprs(() -> {
+            aprsSimulated = simulated;
+            if (aprsController == null) return;
+            failPendingReliableMessagesBefore(Long.MAX_VALUE);
+            // Also forgets the acknowledgements and repeats still queued for the other side.
+            aprsController = newAprsController();
+        });
+    }
+
+    /** A test packet of the simulator, as if received on air; a message goes to the own callsign. */
+    public void simulateAprsPacket(SimulatorPacket packet) {
+        simulator.hear(packet.frame(station.callsign));
     }
 
     /** Uses the existing connection tick; GPS and frequency switching stay asynchronous. */
@@ -955,7 +993,7 @@ public class RadioAudioService extends Service {
 
         @Override public boolean submitAprsIs(String tnc2, Runnable onSuccess) {
             AprsIsClient client = aprsIsClient;
-            return client != null && isAprsIsAvailable() && client.send(station.callsign, tnc2,
+            return client != null && !aprsSimulated && isAprsIsAvailable() && client.send(station.callsign, tnc2,
                 () -> executeAprs(onSuccess));
         }
 
@@ -1075,7 +1113,7 @@ public class RadioAudioService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle("kv4p HT")
+                .setContentTitle(simulator.isConnected() ? getString(R.string.simulator_notification) : "kv4p HT")
                 .setContentText(text)
                 .setContentIntent(buildPendingIntent())
                 .setDeleteIntent(pStopSelf)
@@ -2322,8 +2360,45 @@ public class RadioAudioService extends Service {
         });
     }
 
+    /** The user chooses the simulator, which then is the radio until another one is chosen. */
+    public void connectSimulator() {
+        handler.post(() -> {
+            simulator.choose(true);
+            connectSimulatorInternal();
+        });
+    }
+
+    /** Back to the real radios. */
+    public void disconnectSimulator() {
+        handler.post(() -> {
+            simulator.choose(false);
+            if (simulator.isConnected()) {
+                radioMissing();
+            } else {
+                scheduleConnectionStatePublish();
+            }
+        });
+    }
+
+    private void connectSimulatorInternal() {
+        if (activeTransport.get() != null) {
+            closePortAndReset();
+        }
+        setMode(RadioMode.STARTUP);
+        clearRadioTypeAndLimits();
+        lastConnectionError = null;
+        firmwareStatusByDevice.put(SimulatorRadioTransport.ID, FirmwareStatus.UNKNOWN);
+        nvsStatusByDevice.put(SimulatorRadioTransport.ID, NvsStatus.UNKNOWN);
+        setAprsSimulated(true);
+        RadioTransport transport = simulator.open(getString(R.string.simulator));
+        activeTransport.set(transport);
+        transport.start(createTransportListener(transport));
+        scheduleConnectionStatePublish();
+    }
+
     public void setBleScanForeground(boolean foreground) {
         handler.post(() -> {
+            connectScreenOpen = foreground;
             if (bleScanner != null) {
                 bleScanner.setForeground(foreground);
             }
@@ -2338,6 +2413,7 @@ public class RadioAudioService extends Service {
             suppressedBleAddresses.clear();
             suppressedBleLastSeen.clear();
             usbPermissionDeniedDeviceId = null;
+            simulator.choose(false);
             connectUsbInternal(deviceId);
         });
     }
@@ -2349,6 +2425,7 @@ public class RadioAudioService extends Service {
         handler.post(() -> {
             suppressedBleAddresses.remove(address);
             suppressedBleLastSeen.remove(address);
+            simulator.choose(false);
             connectBleInternal(address);
         });
     }
@@ -2364,6 +2441,7 @@ public class RadioAudioService extends Service {
             suppressedBleAddresses.remove(address);
             suppressedBleLastSeen.remove(address);
             persistPairedRadios();
+            simulator.choose(false);
             connectBleInternal(address);
         });
     }
@@ -2402,6 +2480,9 @@ public class RadioAudioService extends Service {
         if (transport == null) {
             return null;
         }
+        if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+            return displayNameForTransport(transport);
+        }
         return displayNameForTransport(transport)
                 + (transport.getLinkType() == RadioLinkType.USB ? " (USB)" : " (BT)");
     }
@@ -2412,6 +2493,9 @@ public class RadioAudioService extends Service {
         }
         if (transport.getLinkType() == RadioLinkType.USB) {
             return usbDisplayNameForId(transport.getDeviceId());
+        }
+        if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+            return getString(R.string.simulator);
         }
         String name = radioNameByDeviceId.get(transport.getDeviceId());
         if (name != null && !name.isEmpty()) {
@@ -2490,12 +2574,19 @@ public class RadioAudioService extends Service {
             } catch (Exception ignored) {
                 // Best-effort cleanup during teardown.
             }
+            if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+                simulator.closed();
+                setAprsSimulated(false);
+            }
         }
         scheduleConnectionStatePublish();
     }
 
     private void reconcileConnections() {
         handler.post(this::tickPositionBeacon);
+        if (simulator.isLoading()) {
+            return; // The choice of radio is not known yet.
+        }
         activeUsbConnectAttemptId = ++usbConnectAttemptSeq;
         pruneBleSuppressions();
         ConnectionPolicy.Input input = buildPolicyInput();
@@ -2510,7 +2601,7 @@ public class RadioAudioService extends Service {
         applyConnectionDecision(decision);
         // With no USB radio and no active connection, tell the UI the radio is missing so it can
         // prompt the user to plug it in. This also covers the initial app launch case.
-        if (input.activeDevice == null && !input.connecting
+        if (input.activeDevice == null && !input.connecting && !input.simulatorChosen
                 && (input.usbDevices == null || input.usbDevices.isEmpty())) {
             notifyRadioMissing();
         }
@@ -2531,6 +2622,9 @@ public class RadioAudioService extends Service {
         input.visibleBleDevices = buildVisibleBleDeviceInfos();
         input.pairedAddresses = pairedAddresses();
         input.suppressedAddresses = new HashSet<>(suppressedBleAddresses);
+        input.simulatorChosen = simulator.isChosen();
+        input.simulatorHeld = simulator.isHeld();
+        input.scanForeground = connectScreenOpen;
         return input;
     }
 
@@ -2546,6 +2640,10 @@ public class RadioAudioService extends Service {
         }
         if (decision.stopScan && bleScanner != null) {
             bleScanner.stop();
+        }
+        if (decision.connectSimulator) {
+            connectSimulatorInternal();
+            return;
         }
         if (decision.connectUsbId != null) {
             connectUsbInternal(decision.connectUsbId);
@@ -2726,8 +2824,9 @@ public class RadioAudioService extends Service {
     private void initializePairedRadios() {
         connectionStoreExecutor = Executors.newSingleThreadExecutor();
         try {
-            pairedRadioStore = new RoomPairedRadioStore(
-                    AppDatabase.getInstance(getApplicationContext()));
+            AppDatabase database = AppDatabase.getInstance(getApplicationContext());
+            pairedRadioStore = new RoomPairedRadioStore(database);
+            simulator.load(connectionStoreExecutor, database, this::scheduleConnectionStatePublish);
         } catch (RuntimeException error) {
             Log.w(TAG, "Unable to open paired radio storage", error);
             return;
@@ -2960,6 +3059,9 @@ public class RadioAudioService extends Service {
         if (transport == null) {
             return null;
         }
+        if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+            return buildSimulatorDeviceInfo();
+        }
         RadioDeviceInfo.Kind kind = transport.getLinkType() == RadioLinkType.BLE
                 ? RadioDeviceInfo.Kind.BLE : RadioDeviceInfo.Kind.USB;
         String deviceId = transport.getDeviceId();
@@ -2968,6 +3070,12 @@ public class RadioAudioService extends Service {
         return new RadioDeviceInfo(kind, deviceId, displayNameForTransport(transport), detail,
                 kind == RadioDeviceInfo.Kind.BLE && isPaired(deviceId), true, false, true,
                 firmwareStatus(deviceId), entry != null ? entry.getRssi() : 0);
+    }
+
+    private RadioDeviceInfo buildSimulatorDeviceInfo() {
+        return new RadioDeviceInfo(RadioDeviceInfo.Kind.SIMULATOR, SimulatorRadioTransport.ID,
+                getString(R.string.simulator), getString(R.string.simulator_detail), false,
+                simulator.isConnected(), false, true, firmwareStatus(SimulatorRadioTransport.ID), 0);
     }
 
     private FirmwareStatus firmwareStatus(String deviceId) {
@@ -3041,7 +3149,9 @@ public class RadioAudioService extends Service {
                 bleScanner != null && bleScanner.isEnabled(),
                 bleScanner != null && bleScanner.isBluetoothReady(),
                 bleScanner != null ? bleScanner.getLastError() : null,
-                lastConnectionError);
+                lastConnectionError,
+                buildSimulatorDeviceInfo(),
+                simulator.isChosen());
     }
 
     private boolean isESP32Device(UsbDevice device) {

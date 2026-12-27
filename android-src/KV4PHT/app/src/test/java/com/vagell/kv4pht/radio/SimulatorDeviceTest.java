@@ -128,11 +128,10 @@ public class SimulatorDeviceTest {
         assertFalse(hello.getVersion().isHasHl());
     }
 
-    @Test public void oldFirmwareSendsAHelloWithoutNameWhichThisAppRejects() {
+    @Test public void oldFirmwareSaysItsVersionSoThatTheAppAsksToUpdate() {
         SimulatorSettings settings = new SimulatorSettings(SimulatorSettings.Band.VHF,
             SimulatorSettings.Firmware.OLD, true, true, true);
-        Host host = connected(new SimulatorDevice(settings));
-        assertEquals(1, host.invalidHellos);
+        assertEquals(17, connected(new SimulatorDevice(settings)).hellos.get(0).getVersion().getVer());
     }
 
     @Test public void aRadioThatDoesNotAnswerSendsNothing() {

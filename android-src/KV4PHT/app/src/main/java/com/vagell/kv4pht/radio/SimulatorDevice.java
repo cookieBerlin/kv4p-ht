@@ -571,13 +571,11 @@ final class SimulatorDevice {
         ByteArrayOutputStream hello = new ByteArrayOutputStream();
         write(hello, version.array());
         write(hello, encode(deviceState()));
-        if (current) {
-            String name = "kv4p-" + (settings.getBand() == SimulatorSettings.Band.UHF ? "uhf" : "vhf")
-                + "-" + DEVICE_ID;
-            byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
-            hello.write(nameBytes.length);
-            write(hello, nameBytes);
-        }
+        String name = "kv4p-" + (settings.getBand() == SimulatorSettings.Band.UHF ? "uhf" : "vhf")
+            + "-" + DEVICE_ID;
+        byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+        hello.write(nameBytes.length);
+        write(hello, nameBytes);
         return hello.toByteArray();
     }
 
