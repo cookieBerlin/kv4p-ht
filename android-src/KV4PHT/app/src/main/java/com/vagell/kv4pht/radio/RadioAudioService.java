@@ -215,6 +215,8 @@ public class RadioAudioService extends Service {
     private final AtomicReference<AudioRecord> audioRecord = new AtomicReference<>();
     private volatile boolean voiceCaptureActive;
     private volatile boolean sendingAccessTone;
+    private volatile boolean accessToneComplete;
+    private AccessToneSession.Result accessToneResult;
     private volatile int accessToneSequence;
     private AudioTrack accessToneTrack;
     private boolean bluetoothCaptureNegotiating;
@@ -295,6 +297,8 @@ public class RadioAudioService extends Service {
     private String button1Action = PhysicalButtonSetting.PTT;
     private String button2Action = PhysicalButtonSetting.PTT;
     private boolean physicalPttOwned;
+    /** The physical PTT went down during an access tone; it counts again after its release. */
+    private boolean physicalPttIgnored;
     private int scanBaseSquelch = -1;
     private static final int DEFAULT_SCAN_SQUELCH = 7;
     private Runnable pendingScanAdvance;
@@ -424,11 +428,6 @@ public class RadioAudioService extends Service {
     /** True for a UHF module without a chosen beacon frequency. */
     public boolean isBeaconFrequencyMissing() {
         return getRadioType() == RadioModuleType.UHF && selectedAprsBeaconFrequency() == null;
-    }
-
-    /** Periodic position beacons are switched on and have somewhere to go. */
-    public boolean isPositionBeaconOn() {
-        return aprsBeaconPosition && !isBeaconFrequencyMissing();
     }
 
     public void setDigipeatPackets(boolean enabled) {
@@ -584,6 +583,28 @@ public class RadioAudioService extends Service {
             } else {
                 abandonAudioFocus();
             }
+            if (previousMode == RadioMode.TX) {
+                finishTransmission();
+            }
+        }
+    }
+
+    /**
+     * Unkeys the radio. {@link #setMode} calls it for every way out of TX: releasing PTT, tuning,
+     * scanning, a HELLO or a lost connection.
+     */
+    private void finishTransmission() {
+        boolean tone = sendingAccessTone;
+        AccessToneSession.Result result = accessToneResult != null ? accessToneResult
+            : accessToneComplete ? AccessToneSession.Result.FINISHED : AccessToneSession.Result.STOPPED;
+        endAccessTone();
+        stopVoiceCapture();
+        audioTrackVolume = 0.0f;
+        Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        radioModule.pttUp();
+        callbacks.txEnded();
+        if (tone) {
+            callbacks.accessToneEnded(result);
         }
     }
 
@@ -1275,13 +1296,7 @@ public class RadioAudioService extends Service {
 
     public void endPtt() {
         if (mode == RadioMode.TX) {
-            endAccessTone();
-            stopVoiceCapture();
             setMode(RadioMode.RX);
-            audioTrackVolume = 0.0f;
-            Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
-            radioModule.pttUp();
-            callbacks.txEnded();
         }
     }
 
@@ -1299,14 +1314,18 @@ public class RadioAudioService extends Service {
         }
         final int sequence = ++accessToneSequence;
         sendingAccessTone = true;
+        accessToneComplete = false;
+        accessToneResult = null;
         setMode(RadioMode.TX);
         callbacks.sMeterUpdate(0);
         setTxRunAwayTimer();
         audioTrackVolume = 0.0f;
         Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
         radioModule.pttDown();
+        // A TX state reported before this is left over from an earlier transmission.
+        final int keyed = radioModule.getDesiredSequence();
         callbacks.txStarted();
-        new Thread(() -> runAccessTone(tone, sequence), "Access tone").start();
+        new Thread(() -> runAccessTone(tone, sequence, keyed), "Access tone").start();
         return true;
     }
 
@@ -1317,7 +1336,6 @@ public class RadioAudioService extends Service {
     public void stopAccessTone() {
         if (sendingAccessTone) {
             endPtt();
-            callbacks.accessToneEnded(AccessToneSession.Result.STOPPED);
         }
     }
 
@@ -1332,10 +1350,10 @@ public class RadioAudioService extends Service {
         }
     }
 
-    private void runAccessTone(AccessTone tone, int sequence) {
+    private void runAccessTone(AccessTone tone, int sequence, int keyed) {
         AccessToneSession.Radio radio = new AccessToneSession.Radio() {
             @Override public boolean isTransmitting() {
-                return radioModule.isDeviceTxActive();
+                return radioModule.isDeviceTxActiveSince(keyed);
             }
 
             @Override public boolean isKeyed() {
@@ -1344,6 +1362,10 @@ public class RadioAudioService extends Service {
 
             @Override public void send(short[] block) {
                 sendAudioToESP32(block, false);
+            }
+
+            @Override public void toneFinished() {
+                if (accessToneSequence == sequence) accessToneComplete = true;
             }
 
             @Override public void toneStarted(short[] samples) {
@@ -1365,8 +1387,8 @@ public class RadioAudioService extends Service {
             AccessToneSession.Result result = new AccessToneSession(radio, clock).run(tone);
             handler.post(() -> {
                 if (accessToneSequence != sequence) return;
+                accessToneResult = result;
                 endPtt();
-                callbacks.accessToneEnded(result);
             });
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -1417,7 +1439,9 @@ public class RadioAudioService extends Service {
             || (button2Pressed && PhysicalButtonSetting.BEACON.equals(button2Action))) {
             callbacks.beaconNowRequested();
         }
-        if (pttButtonDown && !physicalPttOwned && getMode() == RadioMode.RX && isTxAllowed()) {
+        physicalPttIgnored = pttButtonDown && (physicalPttIgnored || sendingAccessTone);
+        if (pttButtonDown && !physicalPttIgnored && !physicalPttOwned && getMode() == RadioMode.RX
+                && isTxAllowed()) {
             startPtt();
             if (getMode() == RadioMode.TX) {
                 physicalPttOwned = true;
@@ -2137,6 +2161,9 @@ public class RadioAudioService extends Service {
     }
 
     private void closePortAndReset() {
+        if (mode == RadioMode.TX) {
+            setMode(RadioMode.STARTUP); // Unkeys while the sender is still there.
+        }
         waitingForHello = false;
         cancelHelloTimeout();
         abandonAudioFocus();

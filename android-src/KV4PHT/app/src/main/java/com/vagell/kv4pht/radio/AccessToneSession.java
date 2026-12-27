@@ -38,6 +38,10 @@ public final class AccessToneSession {
         void send(short[] block);
 
         void toneStarted(short[] tone);
+
+        /** All of the tone has been sent; only silence follows. */
+        default void toneFinished() {
+        }
     }
 
     public interface Clock {
@@ -81,8 +85,10 @@ public final class AccessToneSession {
                 return Result.STOPPED;
             }
         }
-        for (int i = 0; i < TAIL_BLOCKS; i++) {
-            if (!sendPaced(silence)) return Result.STOPPED;
+        radio.toneFinished();
+        // Releasing now cuts nothing short.
+        for (int i = 0; i < TAIL_BLOCKS && sendPaced(silence); i++) {
+            // sendPaced does the work.
         }
         return Result.FINISHED;
     }

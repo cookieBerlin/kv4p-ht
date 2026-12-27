@@ -87,4 +87,10 @@ public class AccessToneSessionTest {
         assertEquals(AccessToneSession.Result.STOPPED, run(new AccessTone(1000, 1000, 0)));
         assertEquals(12, sent.size());
     }
+
+    @Test public void releasingDuringTheTrailingSilenceIsNotCutShort() throws Exception {
+        // Three blocks until TX_ACTIVE, 17 of tone, then one of the tail.
+        stopAtBlock = 3 + 17 + 1;
+        assertEquals(AccessToneSession.Result.FINISHED, run(new AccessTone(1000, 250, 0)));
+    }
 }
