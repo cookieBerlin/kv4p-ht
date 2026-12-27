@@ -291,6 +291,10 @@ public class RadioAudioService extends Service {
     @Getter
     private volatile @NonNull RadioMode mode = RadioMode.STARTUP;
     private @NonNull String callsign = "";
+    private volatile boolean listenOnly;
+    /** Last TX frequency checked against the band limits, to allow TX again after a block. */
+    private float checkedTxFrequency;
+    private volatile boolean aprsEnabled = true;
     @Getter
     private @NonNull String activeFrequencyStr = "";
     private int activeMemoryId = -1;
@@ -392,7 +396,8 @@ public class RadioAudioService extends Service {
         }
 
         // Retrieve necessary parameters from the intent.
-        setCallsign(Optional.ofNullable(bundle.getString("callsign")).orElse(""));
+        setStation(Optional.ofNullable(bundle.getString("callsign")).orElse(""),
+            bundle.getBoolean("listenOnly"));
         if (bundle.containsKey("squelch")) {
             radioModule.seedDesiredSquelch(bundle.getInt("squelch"));
         }
@@ -491,18 +496,64 @@ public class RadioAudioService extends Service {
     }
 
     public void setCallsign(@NonNull String callsign) {
-        this.callsign = callsign;
-        if (aprsController != null) executeAprs(() -> aprsController.setCallsign(callsign));
+        setStation(callsign, listenOnly);
+    }
+
+    /**
+     * Who uses the app and whether it may only listen. Both at once, so that a change never passes
+     * through a state that would allow more than either.
+     */
+    public void setStation(@NonNull String callsign, boolean listenOnly) {
+        this.callsign = TransmitPermission.cleanCallsign(callsign);
+        this.listenOnly = listenOnly;
+        applyTransmitPermission();
+        updateAprsIsConnection();
+        final String cleaned = this.callsign;
+        if (aprsController != null) executeAprs(() -> aprsController.setCallsign(cleaned));
         if (aprsFeedRepository != null) aprsFeedRepository.refresh();
-        AprsIsClient client = aprsIsClient;
-        if (client != null) client.setCallsign(callsign);
+    }
+
+    /** The one rule in front of every way to transmit (ADR-0047). */
+    public boolean canSendOnAir() {
+        return TransmitPermission.canSendOnAir(callsign, listenOnly);
+    }
+
+    /** APRS-IS takes no transmitting, only a callsign. */
+    public boolean isAprsIsAvailable() {
+        return aprsEnabled && !callsign.isEmpty();
+    }
+
+    /** Ends a running transmission at once, then forbids the next one to the radio too. */
+    private void applyTransmitPermission() {
+        boolean allowed = canSendOnAir();
+        if (!allowed) {
+            endPtt();
+            holdTransmitter();
+        } else if (checkedTxFrequency > 0) {
+            updateTxAllowed(checkedTxFrequency);
+        }
+    }
+
+    /**
+     * Tells the radio that TX is not allowed, which also keeps it from sending AX.25 frames of its
+     * own queue. The radio's state can bring the flag back, so this follows every one.
+     */
+    private void holdTransmitter() {
+        radioModule.pttUp();
+        radioModule.setTxAllowed(false);
+    }
+
+    /** APRS switched off as a whole (ADR-0066): nothing is received or sent; settings wait. */
+    public void setAprsEnabled(boolean enabled) {
+        aprsEnabled = enabled;
+        updateAprsIsConnection();
     }
 
     private void updateAprsIsConnection() {
         AprsIsClient client = aprsIsClient;
         if (client == null) return;
         client.setCallsign(callsign);
-        boolean active = aprsIgateEnabled || aprsIsDisplayEnabled;
+        boolean active = isAprsIsAvailable() && (aprsIgateEnabled || aprsIsDisplayEnabled);
         if (!active) {
             client.setEnabled(false);
             client.setTransmitEnabled(false);
@@ -541,11 +592,11 @@ public class RadioAudioService extends Service {
     }
 
     public void setAprsHistoryWindow(String historyWindow) {
-        aprsFeedRepository.setHistoryWindow(historyWindow);
+        if (aprsFeedRepository != null) aprsFeedRepository.setHistoryWindow(historyWindow);
     }
 
     public void setAprsDestinationFilter(String destinationFilter) {
-        aprsFeedRepository.setDestinationFilter(destinationFilter);
+        if (aprsFeedRepository != null) aprsFeedRepository.setDestinationFilter(destinationFilter);
     }
 
     public boolean getAprsBeaconPosition() {
@@ -647,7 +698,9 @@ public class RadioAudioService extends Service {
         aprsExecutor = Executors.newSingleThreadScheduledExecutor();
         aprsController = createAprsController();
         aprsIsClient = new AprsIsClient("kv4p-ht", BuildConfig.VERSION_NAME,
-            packet -> executeAprs(() -> aprsController.handleAprsIsPacket(packet)));
+            packet -> {
+                if (aprsEnabled) executeAprs(() -> aprsController.handleAprsIsPacket(packet));
+            });
         aprsIsClient.setServer("rotate.aprs2.net:14580");
 
         // Keep CPU on while service is running so we can play and process audio
@@ -680,6 +733,8 @@ public class RadioAudioService extends Service {
                 aprsRepository.failPendingEventsFromPreviousSession();
                 previousSessionPendingEventsFailed = true;
             }
+            // Off, retries wait until APRS is on again.
+            if (!aprsEnabled) return;
             aprsController.tick(System.currentTimeMillis());
         } catch (RuntimeException e) {
             // Unhandled exceptions cancel future executions of a scheduled periodic task.
@@ -713,6 +768,8 @@ public class RadioAudioService extends Service {
 
     /** Uses the existing connection tick; GPS and frequency switching stay asynchronous. */
     private void tickPositionBeacon() {
+        // Not due while blocked: the beacon that was on goes out once it is allowed again.
+        if (!aprsEnabled || !canSendOnAir()) return;
         long now = System.currentTimeMillis();
         if (!aprsBeaconSchedule.isDue(now)) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -740,6 +797,12 @@ public class RadioAudioService extends Service {
 
         @Override public AprsController.RfTransmission submitRf(APRSPacket packet, Long requestedFrequencyHz,
                 AprsController.RfTransmissionPurpose purpose) {
+            if (!aprsEnabled) {
+                return null; // Null leaves a waiting message for when APRS is on again.
+            }
+            if (!canSendOnAir()) {
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
             if (purpose == AprsController.RfTransmissionPurpose.RELIABLE_MESSAGE_RETRY
                     && !aprsRetryMessagesEnabled) {
                 // The user disabled retries: keep the initial send, but never retransmit.
@@ -774,7 +837,7 @@ public class RadioAudioService extends Service {
 
         @Override public boolean submitAprsIs(String tnc2, Runnable onSuccess) {
             AprsIsClient client = aprsIsClient;
-            return client != null && client.send(callsign, tnc2,
+            return client != null && isAprsIsAvailable() && client.send(callsign, tnc2,
                 () -> executeAprs(onSuccess));
         }
 
@@ -1056,7 +1119,8 @@ public class RadioAudioService extends Service {
     }
 
     private void updateTxAllowed(float txFrequency) {
-        radioModule.setTxAllowed(canTransmitOnFrequency(txFrequency));
+        checkedTxFrequency = txFrequency;
+        radioModule.setTxAllowed(canSendOnAir() && canTransmitOnFrequency(txFrequency));
     }
 
     public boolean isTxAllowed() {
@@ -1274,7 +1338,7 @@ public class RadioAudioService extends Service {
             radioMissing();
             return;
         }
-        if (mode == RadioMode.RX && isTxAllowed()) {
+        if (mode == RadioMode.RX && canSendOnAir() && isTxAllowed()) {
             synchronized (this) {
                 txAudioEncoder.reset();
                 pendingTxAudioBytes = 0;
@@ -1305,7 +1369,8 @@ public class RadioAudioService extends Service {
      * tone. {@link #stopAccessTone()} ends it early.
      */
     public boolean startAccessTone(AccessTone tone) {
-        if (hostToEsp32 == null || mode != RadioMode.RX || !isTxAllowed() || freeDv2400bEnabled) {
+        if (hostToEsp32 == null || mode != RadioMode.RX || !canSendOnAir() || !isTxAllowed()
+                || freeDv2400bEnabled) {
             return false;
         }
         synchronized (this) {
@@ -3420,6 +3485,7 @@ public class RadioAudioService extends Service {
 
     private void handleDeviceState(Protocol.DeviceState state) {
         radioModule.updateDeviceState(state);
+        if (!canSendOnAir()) holdTransmitter();
         syncFreeDvModeFromDevice();
         syncActiveRadioConfig(state);
         final boolean deviceTxActive = radioModule.isDeviceTxActive();
@@ -3567,6 +3633,7 @@ public class RadioAudioService extends Service {
     }
 
     private void handleAx25Packet(byte[] packet, int offset, int len) {
+        if (!aprsEnabled) return;
         try {
             byte[] rawAx25 = java.util.Arrays.copyOfRange(packet, offset, offset + len);
             APRSPacket aprsPacket = Parser.parseAX25(packet, offset, len);
@@ -3589,6 +3656,10 @@ public class RadioAudioService extends Service {
      */
     @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
     public void sendPositionBeacon() {
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.d(TAG, "Skipping position beacon: transmitting or APRS is off.");
+            return;
+        }
         // Beaconing while scanning is intentionally skipped.
         // The firmware can temporarily override frequency for AX.25 TX, but scan
         // updates may change desired radio state while the override is waiting for
@@ -3635,7 +3706,7 @@ public class RadioAudioService extends Service {
     }
 
     private void performPositionBeacon(final double latitude, final double longitude) {
-        if (!canTransmitPositionBeacon()) {
+        if (!aprsEnabled || !canSendOnAir() || !canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
             return;
         }
@@ -3718,8 +3789,9 @@ public class RadioAudioService extends Service {
         // Sanitize message text
         final String outText = text.replace('|', ' ').replace('~', ' ').replace('{', ' ');
         final String targetCallsign = (to == null || to.trim().isEmpty()) ? "BLN1CQ" : to;
-        if (callsign.trim().isEmpty()) {
-            Log.d(TAG, "Error: Tried to send message with no sender callsign.");
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.d(TAG, "Not sending a message: transmitting or APRS is off.");
+            handler.post(() -> callbacks.chatError(getString(R.string.aprs_message_not_accepted)));
             return;
         }
         final Long frequencyHz = activeTxFrequencyHz();
@@ -3745,6 +3817,11 @@ public class RadioAudioService extends Service {
     // Radio transport and TX safety belong to the service, not its APRS callback adapter.
     @SuppressWarnings("java:S3398")
     private boolean txAX25PacketOnFrequency(Packet ax25Packet, float txFrequency) {
+        // The radio sends such a frame also while its TX flag is clear, so the app must not.
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.w(TAG, "Not sending an AX.25 packet: transmitting or APRS is off.");
+            return false;
+        }
         if (!canTransmitOnFrequency(txFrequency)) {
             Log.e(TAG, "Tried to send an AX.25 packet on a disallowed frequency, did not send.");
             return false;
