@@ -19,6 +19,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 package com.vagell.kv4pht.data;
 
 import android.content.Context;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteException;
+import java.io.File;
 
 import androidx.room.Database;
 import androidx.room.Room;
@@ -31,7 +34,7 @@ import com.vagell.kv4pht.data.migrations.*;
  * Singleton Room database for kv4p HT application.
  */
 @Database(
-    version = 10,
+    version = AppDatabase.VERSION,
     entities = {
         AppSetting.class,
         ChannelMemory.class,
@@ -42,6 +45,9 @@ import com.vagell.kv4pht.data.migrations.*;
 )
 @SuppressWarnings("java:S6548")
 public abstract class AppDatabase extends RoomDatabase {
+    public static final int VERSION = 10;
+    private static final String NAME = "kv4pht-db";
+
 
     public abstract AppSettingDao appSettingDao();
     public abstract ChannelMemoryDao channelMemoryDao();
@@ -87,9 +93,27 @@ public abstract class AppDatabase extends RoomDatabase {
      * as for a database of a newer version of the app, opening fails and the data stays.
      */
     private static AppDatabase buildDatabase(Context context) {
-        return Room.databaseBuilder(context, AppDatabase.class, "kv4pht-db")
+        return Room.databaseBuilder(context, AppDatabase.class, NAME)
             .addMigrations(migrations())
             .build();
+    }
+
+    /**
+     * Whether a newer version of the app has written the data, which this one must leave alone.
+     * Only reads; a file that cannot be read is left to the usual way of opening it.
+     */
+    public static boolean isFromNewerVersion(Context context) {
+        File file = context.getDatabasePath(NAME);
+        if (!file.exists()) {
+            return false;
+        }
+        // Without a handler of its own, Android deletes a file it takes for damaged.
+        try (SQLiteDatabase database = SQLiteDatabase.openDatabase(file.getPath(), null,
+                SQLiteDatabase.OPEN_READONLY, damaged -> { })) {
+            return database.getVersion() > VERSION;
+        } catch (SQLiteException e) {
+            return false;
+        }
     }
 
     public void saveAppSetting(String key, String value) {

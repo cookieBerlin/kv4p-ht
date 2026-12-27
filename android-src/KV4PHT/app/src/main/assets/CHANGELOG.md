@@ -29,3 +29,7 @@
 - Without a callsign, nothing is transmitted.
 - Without a beacon frequency of your choice, position beacons on 2 m go out on 144.800 MHz, not on
   the frequency you are tuned to.
+
+### Fixed
+
+- After going back to an older version, the app no longer crashes on data written by a newer one: it says so, leaves the data as it is and asks to update.

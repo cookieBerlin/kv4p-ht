@@ -425,4 +425,6 @@
     <string name="log_resume">Resume</string>
     <string name="log_copy">Copy shown lines</string>
     <string name="whats_new_all">All changes</string>
+    <string name="newer_data_title">Update the app</string>
+    <string name="newer_data_message">This data was written by a newer version of the app. Nothing has been changed or deleted. Install the newer version again to use it.</string>
 </resources>

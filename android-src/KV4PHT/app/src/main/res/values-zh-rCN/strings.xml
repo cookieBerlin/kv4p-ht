@@ -382,4 +382,6 @@
     <string name="log_resume">继续</string>
     <string name="log_copy">复制所显示的行</string>
     <string name="whats_new_all">全部更改</string>
+    <string name="newer_data_title">请更新应用</string>
+    <string name="newer_data_message">这些数据由更新版本的应用写入。没有任何内容被更改或删除。请重新安装较新的版本以继续使用。</string>
 </resources>

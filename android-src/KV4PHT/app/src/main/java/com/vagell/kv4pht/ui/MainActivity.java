@@ -194,12 +194,19 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
+    /** Set where this screen only hands over to {@link NewerDataActivity}. */
+    private boolean dataBlocked;
+
     @SuppressLint("ClickableViewAccessibility")
     // Lifecycle orchestration is clearer when its related UI setup remains together.
     @SuppressWarnings("java:S3776")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) {
+            dataBlocked = true;
+            return;
+        }
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -733,6 +740,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (dataBlocked) return;
         if (stationQuestion != null) stationQuestion.dismiss();
         unregisterReceiver(usbReceiver);
         unregisterReceiver(serviceShutdownReceiver);

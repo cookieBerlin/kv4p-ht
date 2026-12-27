@@ -130,6 +130,7 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) return;
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
         hasHighLowPowerSwitch = getIntent().getBooleanExtra("hasHighLowPowerSwitch", false);
         firmwareVersion = getIntent().getIntExtra("firmwareVersion", -1);
