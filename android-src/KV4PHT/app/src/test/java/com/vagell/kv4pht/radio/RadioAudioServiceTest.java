@@ -295,14 +295,33 @@ public class RadioAudioServiceTest {
     @Test public void manualBeaconChecksEffectiveTxFrequency() {
         service.setMode(RadioMode.RX);
         service.tuneToFreq("150.0000");
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         assertFalse(service.canTransmitPositionBeacon());
         service.setAprsVhfBeaconFrequency("146.5200");
         assertTrue(service.canTransmitPositionBeacon());
         service.setAprsVhfBeaconFrequency("150.0000");
         assertFalse(service.canTransmitPositionBeacon());
         service.tuneToFreq("146.5200");
-        service.setAprsVhfBeaconFrequency("Current");
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         assertTrue(service.canTransmitPositionBeacon());
+    }
+
+    @Test public void beaconWithoutAChoiceLeavesTheTunedChannel() {
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("150.0000");
+        assertTrue(service.canTransmitPositionBeacon());
+        assertFalse(service.isBeaconFrequencyMissing());
+    }
+
+    @Test public void uhfBeaconStaysOffUntilAFrequencyIsChosen() {
+        selectBand(Protocol.RfModuleType.RF_SA818_UHF, 400f, 480f);
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("433.0000");
+        service.setAprsBeaconPosition(true);
+        assertTrue(service.isBeaconFrequencyMissing());
+        assertFalse(service.canTransmitPositionBeacon());
+        service.setAprsUhfBeaconFrequency("433.8000");
+        assertFalse(service.isBeaconFrequencyMissing());
     }
 
     @Test public void manualBeaconUsesFrequencyForConnectedBand() {
@@ -318,6 +337,7 @@ public class RadioAudioServiceTest {
 
     @Test public void manualBeaconRejectsFrequencyFromOtherBand() {
         service.setMode(RadioMode.RX);
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         service.setAprsUhfBeaconFrequency("433.8000");
         assertFalse(service.canTransmitPositionBeacon());
 
@@ -385,6 +405,7 @@ public class RadioAudioServiceTest {
 
     @Test public void outOfBandPositionBeaconStopsBeforeLocationLookup() throws Exception {
         service.setMode(RadioMode.RX);
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         service.setAprsUhfBeaconFrequency("433.8000");
         Field sender = RadioAudioService.class.getDeclaredField("hostToEsp32");
         sender.setAccessible(true);
@@ -410,6 +431,7 @@ public class RadioAudioServiceTest {
 
     @Test public void disallowedPositionBeaconStopsBeforeSubmission() throws Exception {
         service.setMode(RadioMode.RX);
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         service.tuneToFreq("150.0000");
         Method perform = RadioAudioService.class.getDeclaredMethod("performPositionBeacon", double.class, double.class);
         perform.setAccessible(true);
@@ -1361,6 +1383,39 @@ public class RadioAudioServiceTest {
         release.invoke(service);
     }
 
+    @Test public void accessToneKeysTheRadioAndReleasingStopsIt() throws Exception {
+        connectSender();
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("146.5200");
+        List<AccessToneSession.Result> results = new ArrayList<>();
+        service.setCallbacks(new RadioAudioService.RadioAudioServiceCallbacks() {
+            @Override public void accessToneEnded(AccessToneSession.Result result) { results.add(result); }
+        });
+
+        assertTrue(service.startAccessTone(new AccessTone(1750, 1000, 200)));
+        assertEquals(RadioMode.TX, service.getMode());
+        assertTrue(service.isSendingAccessTone());
+        service.stopAccessTone();
+
+        assertEquals(RadioMode.RX, service.getMode());
+        assertFalse(service.isSendingAccessTone());
+        assertEquals(List.of(AccessToneSession.Result.STOPPED), results);
+    }
+
+    @Test public void accessToneNeedsAnAllowedFrequency() throws Exception {
+        connectSender();
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("150.0000");
+        assertFalse(service.startAccessTone(new AccessTone(1750, 1000, 200)));
+        assertEquals(RadioMode.RX, service.getMode());
+    }
+
+    private void connectSender() throws Exception {
+        Field sender = RadioAudioService.class.getDeclaredField("hostToEsp32");
+        sender.setAccessible(true);
+        sender.set(service, new Protocol.Sender(frame -> { }, false));
+    }
+
     private void selectBand(Protocol.RfModuleType band, float min, float max) {
         service.handleHello(Protocol.Hello.builder().version(Protocol.FirmwareVersion.builder()
             .moduleType(band).minRadioFreq(min).maxRadioFreq(max).build()).build());
@@ -1374,5 +1429,100 @@ public class RadioAudioServiceTest {
         memory.txTone = "None";
         memory.rxTone = "None";
         return memory;
+    }
+
+    @Test public void leavingTransmitEndsTheToneAndUnkeys() throws Exception {
+        List<Runnable> ways = List.of(
+            () -> service.tuneToFreq("146.5400"),
+            () -> service.setScanning(true),
+            () -> service.setMode(RadioMode.RX),
+            () -> ReflectionHelpers.callInstanceMethod(service, "closePortAndReset"));
+        List<AccessToneSession.Result> results = new ArrayList<>();
+        service.setCallbacks(new RadioAudioService.RadioAudioServiceCallbacks() {
+            @Override public void accessToneEnded(AccessToneSession.Result result) { results.add(result); }
+        });
+        for (Runnable way : ways) {
+            connectSender();
+            service.setScanning(false);
+            service.setMode(RadioMode.RX);
+            service.tuneToFreq("146.5200");
+            results.clear();
+            assertTrue(service.startAccessTone(new AccessTone(1750, 1000, 200)));
+            assertTrue(isPttRequested());
+
+            way.run();
+
+            assertFalse(service.isSendingAccessTone());
+            assertFalse(isPttRequested());
+            assertEquals(List.of(AccessToneSession.Result.STOPPED), results);
+            assertTrue(service.getMode() != RadioMode.TX);
+        }
+    }
+
+    @Test public void leavingTransmitUnkeysAVoiceTransmissionToo() throws Exception {
+        AtomicInteger ended = new AtomicInteger();
+        service.setCallbacks(new RadioAudioService.RadioAudioServiceCallbacks() {
+            @Override public void txEnded() { ended.incrementAndGet(); }
+        });
+        connectSender();
+        service.setMode(RadioMode.RX);
+        service.getRadioModule().pttDown();
+        service.setMode(RadioMode.TX);
+
+        service.tuneToFreq("146.5400");
+
+        assertFalse(isPttRequested());
+        assertEquals(1, ended.get());
+    }
+
+    @Test public void physicalPttHeldThroughAToneStaysIgnoredUntilReleased() throws Exception {
+        connectSender();
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("146.5200");
+        service.setPhysicalButtonAssignments(PhysicalButtonSetting.PTT, PhysicalButtonSetting.PTT);
+        AtomicInteger starts = new AtomicInteger();
+        service.setCallbacks(new RadioAudioService.RadioAudioServiceCallbacks() {
+            @Override public void forcedPttStart() { starts.incrementAndGet(); }
+        });
+        service.startAccessTone(new AccessTone(1750, 1000, 200));
+
+        physicalPtt(true);
+        assertTrue(service.isSendingAccessTone());
+        service.stopAccessTone();
+        physicalPtt(true);
+
+        assertEquals(RadioMode.RX, service.getMode());
+        assertEquals(0, starts.get());
+        physicalPtt(false);
+        physicalPtt(true);
+        assertEquals(RadioMode.TX, service.getMode());
+    }
+
+    @Test public void onlyATransmitStateNewerThanTheKeyingCounts() throws Exception {
+        connectSender();
+        RadioModuleController module = service.getRadioModule();
+        module.attachSender(new Protocol.Sender(frame -> { }, false));
+        module.markTransportReady();
+        module.updateDeviceState(Protocol.DeviceState.builder()
+            .mode(Protocol.DeviceMode.DEVICE_MODE_TX).build());
+        module.pttDown();
+        int keyed = module.getDesiredSequence();
+
+        assertFalse(module.isDeviceTxActiveSince(keyed));
+        module.updateDeviceState(Protocol.DeviceState.builder()
+            .mode(Protocol.DeviceMode.DEVICE_MODE_TX).appliedSequence(keyed).build());
+        assertTrue(module.isDeviceTxActiveSince(keyed));
+    }
+
+    private void physicalPtt(boolean down) throws Exception {
+        service.getRadioModule().updateDeviceState(Protocol.DeviceState.builder()
+            .flags(down ? Protocol.DEVICE_STATE_PHYS_PTT_DOWN : 0).build());
+        invokeService("handlePhysicalButtons", new Class<?>[]{boolean.class, boolean.class}, false, false);
+    }
+
+    private boolean isPttRequested() {
+        Protocol.HostDesiredState state =
+            ReflectionHelpers.getField(service.getRadioModule(), "desiredState");
+        return (state.getFlags() & Protocol.HOST_STATE_PTT_REQUESTED) != 0;
     }
 }

@@ -29,6 +29,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
+import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -77,6 +78,7 @@ import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
+import com.vagell.kv4pht.radio.AccessToneSession;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.RadioModuleController;
 import com.vagell.kv4pht.radio.RadioMode;
@@ -84,6 +86,8 @@ import com.vagell.kv4pht.radio.RadioMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -136,11 +140,17 @@ public class MainActivity extends AppCompatActivity {
     public static final int REQUEST_FIND_REPEATERS = 4;
 
     private MainViewModel viewModel;
+    private MainRadioControls radioControls;
+    private boolean pttPressIgnored;
+    private boolean showBeaconSetting;
     private MemoriesAdapter memoriesAdapter;
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
 
     private final ThreadPoolExecutor threadPoolExecutor = new ThreadPoolExecutor(2, 10, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+
+    // One thread, so that settings are written in the order they changed.
+    private final ExecutorService settingsWriter = Executors.newSingleThreadExecutor();
 
     private String selectedMemoryGroup = null; // null means unfiltered, no group selected
     private int activeMemoryId = -1; // -1 means we're in simplex mode
@@ -292,6 +302,7 @@ public class MainActivity extends AppCompatActivity {
             return true;
         });
         attachListeners();
+        radioControls = new MainRadioControls(this, new RadioControlsHost());
         IntentFilter filter = new IntentFilter();
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
@@ -328,6 +339,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     showUSBSnackbar();
                     findViewById(R.id.pttButton).setClickable(false);
+                    refreshRadioControls();
                 }
 
                 @Override
@@ -335,6 +347,7 @@ public class MainActivity extends AppCompatActivity {
                     hideSnackBar();
                     applySettings();
                     findViewById(R.id.pttButton).setClickable(true);
+                    refreshRadioControls();
                 }
 
                 @Override
@@ -413,6 +426,10 @@ public class MainActivity extends AppCompatActivity {
                         pendingInitialRadioUiSync = true;
                         trySyncInitialRadioUi();
                     });
+                    // Posted: the service only tunes once it has entered receive mode.
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (radioControls != null) radioControls.seedRadio();
+                    });
                 }
 
                 @Override
@@ -458,6 +475,8 @@ public class MainActivity extends AppCompatActivity {
 
                 @Override
                 public void txEnded() {
+                    // Tuning, scanning or a reconnect end a transmission without the button.
+                    runOnUiThread(MainActivity.this::endPttUi);
                     if (activeMemoryId == -1) {
                         return;
                     }
@@ -493,14 +512,7 @@ public class MainActivity extends AppCompatActivity {
                  */
                 private void showModuleState(boolean txActive, boolean squelched) {
                     moduleTxActive = txActive;
-                    TextView moduleStateLabel = findViewById(R.id.moduleStateLabel);
-                    if (txActive) {
-                        moduleStateLabel.setText(R.string.module_state_tx);
-                    } else if (squelched) {
-                        moduleStateLabel.setText(R.string.module_state_squelched);
-                    } else {
-                        moduleStateLabel.setText("");
-                    }
+                    if (radioControls != null) radioControls.onModuleState(txActive, squelched);
                     updateSMeter(currentSMeterValue);
                 }
 
@@ -534,6 +546,25 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
+                public void beaconFrequencyMissing() {
+                    runOnUiThread(() -> showSimpleSnackbar(getString(R.string.beacon_frequency_missing)));
+                }
+
+                @Override
+                public void aprsPacketActivity() {
+                    runOnUiThread(() -> {
+                        if (radioControls != null) radioControls.onAprsPacket();
+                    });
+                }
+
+                @Override
+                public void accessToneEnded(AccessToneSession.Result result) {
+                    runOnUiThread(() -> {
+                        if (radioControls != null) radioControls.onAccessToneEnded(result);
+                    });
+                }
+
+                @Override
                 public void forcedPttStart() { // When user pushes physical PTT.
                     startPttUi(false);
                 }
@@ -554,6 +585,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             };
             radioAudioService.setCallbacks(callbacks);
+            syncWithRunningRadio();
             if (!aprsMessagesObserved) {
                 radioAudioService.getAprsFeed().observe(MainActivity.this, aprsFeed -> {
                     boolean autoScroll = aprsAutoFollow && !aprsUserScrolling;
@@ -689,6 +721,7 @@ public class MainActivity extends AppCompatActivity {
         unregisterReceiver(serviceShutdownReceiver);
         try {
             threadPoolExecutor.shutdownNow();
+            settingsWriter.shutdown();
         } catch (Exception e) {
             Log.w(LOG_TAG, "Unable to shut down the background executor", e);
         }
@@ -716,6 +749,71 @@ public class MainActivity extends AppCompatActivity {
         // If we arrived here from an APRS text chat notification, open text chat.
         if (intent != null && intent.getAction() != null && intent.getAction().equals(INTENT_OPEN_CHAT)) {
             showScreen(ScreenType.SCREEN_CHAT);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        radioControls.onConfigurationChanged(newConfig);
+    }
+
+    private void refreshRadioControls() {
+        if (radioControls != null) radioControls.refresh();
+    }
+
+    /** What the VFO, step and squelch controls need from this screen. */
+    private final class RadioControlsHost implements MainRadioControls.Host {
+        @Override public RadioAudioService service() {
+            return radioAudioService;
+        }
+
+        @Override public int activeMemoryId() {
+            return activeMemoryId;
+        }
+
+        @Override public String activeFrequency() {
+            return activeFrequencyStr;
+        }
+
+        @Override public List<ChannelMemory> shownMemories() {
+            return memoriesAdapter.memoriesList;
+        }
+
+        @Override public void tuneToMemory(ChannelMemory memory) {
+            radioAudioService.tuneToMemory(memory);
+            viewModel.highlightMemory(memory);
+            memoriesAdapter.notifyDataSetChanged();
+            ((RecyclerView) findViewById(R.id.memoriesList))
+                .scrollToPosition(memoriesAdapter.memoriesList.indexOf(memory));
+        }
+
+        @Override public void stopScanning() {
+            radioAudioService.setScanning(false);
+            setScanningUi(false);
+        }
+
+        @Override public void saveSetting(String name, String value) {
+            settingsWriter.execute(() -> viewModel.getAppDb().saveAppSetting(name, value));
+        }
+
+        @Override public void showMessage(String message) {
+            showSimpleSnackbar(message);
+        }
+
+        @Override public void showBeaconNotice() {
+            new MaterialAlertDialogBuilder(MainActivity.this)
+                .setTitle(R.string.beacon_notice_title)
+                .setMessage(R.string.beacon_notice_message)
+                .setPositiveButton(R.string.beacon_notice_settings, (dialog, which) -> {
+                    saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true");
+                    showBeaconSetting = true;
+                    startSettingsActivity();
+                })
+                .setNegativeButton(android.R.string.ok, (dialog, which) ->
+                    saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true"))
+                .setCancelable(false)
+                .show();
         }
     }
 
@@ -777,6 +875,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         activeScreenType = screenType;
+        if (radioControls != null) radioControls.setVoiceScreen(screenType == ScreenType.SCREEN_VOICE);
     }
 
     private void showCallsignSnackbar(CharSequence snackbarMsg) {
@@ -849,6 +948,7 @@ public class MainActivity extends AppCompatActivity {
                 applyMicGainSetting(settings);
                 applyAccessibilitySettings(settings);
                 applyAprsSettings(settings);
+                if (radioControls != null) radioControls.applySettings(settings);
             });
         });
     }
@@ -1012,7 +1112,7 @@ public class MainActivity extends AppCompatActivity {
                 // It's so they can use the typical quick double-tap to toggle PTT on and off. So
                 // if stickyPTT isn't being used, don't handle a click on the PTT button (they need
                 // to hold since it's not sticky).
-                if (!stickyPTT) {
+                if (!stickyPTT || isAccessToneRunning()) {
                     return;
                 }
 
@@ -1103,7 +1203,15 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private boolean isAccessToneRunning() {
+        return radioAudioService != null && radioAudioService.isSendingAccessTone();
+    }
+
     private void handlePttPress() {
+        pttPressIgnored = isAccessToneRunning();
+        if (pttPressIgnored) {
+            return;
+        }
         if (radioAudioService != null && !radioAudioService.isTxAllowed()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -1140,6 +1248,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handlePttRelease() {
+        if (pttPressIgnored) {
+            pttPressIgnored = false;
+            return;
+        }
         pttButtonDebounceHandler.removeCallbacksAndMessages(null);
         if (!stickyPTT) {
             pttButtonDebounceHandler.postDelayed(() -> {
@@ -1220,6 +1332,7 @@ public class MainActivity extends AppCompatActivity {
         // Unhighlight all memory rows, since this is a simplex frequency.
         viewModel.highlightMemory(null);
         memoriesAdapter.notifyDataSetChanged();
+        if (radioControls != null) radioControls.onTunedToFrequency(activeFrequencyStr);
     }
 
     /**
@@ -1238,6 +1351,7 @@ public class MainActivity extends AppCompatActivity {
 
                 showMemoryName(channelMemories.get(i).name);
                 showFrequency(activeFrequencyStr);
+                refreshRadioControls();
                 return;
             }
         }
@@ -1258,6 +1372,13 @@ public class MainActivity extends AppCompatActivity {
             pendingInitialRadioUiSync = false;
             initialRadioUiSynced = true;
         }
+    }
+
+    /** A recreated screen joins a running radio: show and keep what it is tuned to. */
+    private void syncWithRunningRadio() {
+        initialRadioUiSynced = false;
+        pendingInitialRadioUiSync = true;
+        trySyncInitialRadioUi();
     }
 
     /**
@@ -1416,10 +1537,12 @@ public class MainActivity extends AppCompatActivity {
         if (!dataMode) {
             findViewById(R.id.pttButton).setBackground(getDrawable(R.drawable.ptt_button_on));
         }
+        refreshRadioControls();
     }
 
     protected void endPttUi() {
         findViewById(R.id.pttButton).setBackground(getDrawable(R.drawable.ptt_button));
+        refreshRadioControls();
     }
 
     public void ensurePermissions(List<String> requestedPerms, Consumer<Boolean> callback) {
@@ -1640,6 +1763,10 @@ public class MainActivity extends AppCompatActivity {
         if (null == radioAudioService) {
             return;
         }
+        if (radioAudioService.isBeaconFrequencyMissing()) {
+            showSimpleSnackbar(getString(R.string.beacon_frequency_missing));
+            return;
+        }
         if (!radioAudioService.canTransmitPositionBeacon()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -1663,6 +1790,7 @@ public class MainActivity extends AppCompatActivity {
         } else { // Start scanning
             runOnUiThread(() -> scanButton.setText(R.string.stop_scan));
         }
+        refreshRadioControls();
     }
 
     public void addMemoryClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
@@ -1864,6 +1992,8 @@ public class MainActivity extends AppCompatActivity {
 
         Intent intent = new Intent("com.vagell.kv4pht.SETTINGS_ACTION");
         intent.putExtra(EXTRA_REQUEST_CODE, REQUEST_SETTINGS);
+        intent.putExtra(SettingsActivity.EXTRA_SHOW_BEACON, showBeaconSetting);
+        showBeaconSetting = false;
         RadioModuleController radioModule = radioAudioService == null ? null : radioAudioService.getRadioModule();
         if (radioAudioService != null && radioAudioService.isRadioConnected() && radioModule != null) {
             intent.putExtra("hasHighLowPowerSwitch", radioAudioService.isHasHighLowPowerSwitch());

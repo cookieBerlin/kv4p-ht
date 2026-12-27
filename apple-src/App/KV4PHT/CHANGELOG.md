@@ -17,6 +17,8 @@ own, with its version, build and date.
 
 - 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
 - With the nightly build of firmware 17 the app still works, and recommends the update.
+- When the radio rejects the settings, the status says so instead of *applying settings…*, and tuning again retries.
+  **Push to talk** ends with a message if the radio does not start transmitting within 2 s.
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not
   one of the project. **About** names its developer, DB3AC Angelo Cuccato. The icon no longer shows the *kv4p*
   lettering.

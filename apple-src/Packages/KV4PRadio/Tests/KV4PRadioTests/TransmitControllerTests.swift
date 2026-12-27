@@ -128,6 +128,14 @@ struct TransmitControllerTests {
             _ = try #require(await snapshots.next { $0.status == .ready })
             try await controller.tune(rx: 146.52, tx: 146.52)
         }
+
+        /// The radio reports that it is on air, without which PTT ends.
+        mutating func radioTransmits() async throws {
+            var state = simulator.deviceState
+            state.radio.flags.insert(.txActive)
+            transport.streams.deliver(DeviceFrameEncoder.deviceState(state))
+            _ = try #require(await snapshots.next { $0.deviceState?.radio.flags.contains(.txActive) == true })
+        }
     }
 
     @Test("connecting prepares the microphone without starting it, so that PTT starts it quickly")
@@ -254,6 +262,7 @@ struct TransmitControllerTests {
         var setup = Scripted(microphone: microphone)
         try await setup.ready()
         try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: .seconds(179))
         await Task.yield()
@@ -269,6 +278,7 @@ struct TransmitControllerTests {
         var setup = Scripted(microphone: microphone)
         try await setup.ready()
         try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: .seconds(90))
         await setup.controller.stopTransmitting()

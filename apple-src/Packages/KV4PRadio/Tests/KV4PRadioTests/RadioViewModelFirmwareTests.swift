@@ -263,4 +263,35 @@ struct RadioViewModelFirmwareTests {
     func messages(error: FlashError) {
         #expect(!RadioViewModel.message(for: error).isEmpty)
     }
+
+    @Test("rejected settings show as the status, and an unanswered PTT as a message")
+    func rejected() async {
+        var scenario = Scenario.ble
+        scenario.faults.radioModuleStopsResponding = true
+        let clock = ManualClock()
+        let microphone = FakeMicrophone()
+        let model = RadioViewModel(
+            makeController: { _, rxAudio in
+                let transport = SimulatorTransport(simulator: RadioSimulator(scenario: scenario), clock: clock)
+                return RadioController(transport: transport, clock: clock, rxAudio: rxAudio, microphone: microphone)
+            },
+            serialDevices: { [Self.path] }
+        )
+        model.selectedConnection = .serial(Self.path)
+        model.callsign = "N0CALL"
+        await model.connect()
+        #expect(await RadioViewModelTests.eventually(model) { $0.isReady })
+        model.frequencyText = "146.520"
+        await model.applyFrequency()
+        #expect(await RadioViewModelTests.eventually(model) { $0.statusText == RadioViewModel.rejectedText })
+        await model.pressPTT()
+        #expect(
+            await KV4PTestSupport.eventually {
+                clock.advance(by: .milliseconds(100))
+                return await model.message == RadioViewModel.unansweredPTTText
+            }
+        )
+        #expect(!model.isTransmitting)
+        await model.disconnect()
+    }
 }

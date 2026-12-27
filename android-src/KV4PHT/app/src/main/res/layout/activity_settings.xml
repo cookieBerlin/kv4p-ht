@@ -374,16 +374,25 @@
 
                         <AutoCompleteTextView
                             android:id="@+id/aprsVhfBeaconFreqTextView"
-                            android:layout_width="160dp"
+                            android:layout_width="200dp"
                             android:layout_height="wrap_content"
                             android:padding="0dp"
                             android:layout_weight="1"
                             android:inputType="none"
-                            android:text="@string/current"
+                            android:text=""
                             android:textSize="20dp"
                             android:textColor="@color/primary"/>
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/aprsVhfBeaconHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:textColor="@color/over_s9"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -413,16 +422,25 @@
 
                         <AutoCompleteTextView
                             android:id="@+id/aprsUhfBeaconFreqTextView"
-                            android:layout_width="160dp"
+                            android:layout_width="200dp"
                             android:layout_height="wrap_content"
                             android:padding="0dp"
                             android:layout_weight="1"
                             android:inputType="none"
-                            android:text="@string/current"
+                            android:text=""
                             android:textSize="20dp"
                             android:textColor="@color/primary"/>
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/aprsUhfBeaconHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:textColor="@color/over_s9"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -778,6 +796,126 @@
                             android:textColor="@color/primary"/>
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/access_tone_title"
+                    android:textColor="@color/primary_deselected"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/jost"
+                        android:labelFor="@+id/accessToneTextView"
+                        android:text="@string/access_tone_frequency"
+                        android:textColor="@color/primary"
+                        android:textSize="18sp" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        app:boxStrokeColor="@color/primary">
+
+                        <AutoCompleteTextView
+                            android:id="@+id/accessToneTextView"
+                            android:layout_width="160dp"
+                            android:layout_height="wrap_content"
+                            android:inputType="none"
+                            android:padding="0dp"
+                            android:textColor="@color/primary"
+                            android:textSize="18sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/jost"
+                        android:labelFor="@+id/accessToneLengthTextView"
+                        android:text="@string/access_tone_length"
+                        android:textColor="@color/primary"
+                        android:textSize="18sp" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        app:boxStrokeColor="@color/primary">
+
+                        <AutoCompleteTextView
+                            android:id="@+id/accessToneLengthTextView"
+                            android:layout_width="160dp"
+                            android:layout_height="wrap_content"
+                            android:inputType="none"
+                            android:padding="0dp"
+                            android:textColor="@color/primary"
+                            android:textSize="18sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/jost"
+                        android:labelFor="@+id/accessToneWaitTextView"
+                        android:text="@string/access_tone_wait"
+                        android:textColor="@color/primary"
+                        android:textSize="18sp" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        app:boxStrokeColor="@color/primary">
+
+                        <AutoCompleteTextView
+                            android:id="@+id/accessToneWaitTextView"
+                            android:layout_width="160dp"
+                            android:layout_height="wrap_content"
+                            android:inputType="none"
+                            android:padding="0dp"
+                            android:textColor="@color/primary"
+                            android:textSize="18sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/access_tone_help"
+                    android:textColor="@color/primary_deselected"
+                    android:textSize="14sp" />
+
 
                 <LinearLayout
                     android:layout_width="match_parent"
