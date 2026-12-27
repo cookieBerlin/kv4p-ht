@@ -21,5 +21,5 @@
     <dimen name="main_controls_margin_compact">0dp</dimen>
     <dimen name="main_controls_padding">16dp</dimen>
     <dimen name="main_controls_max_width">480dp</dimen>
-    <dimen name="main_list_min_height">96dp</dimen>
+    <dimen name="main_list_min_height">112dp</dimen>
 </resources>
