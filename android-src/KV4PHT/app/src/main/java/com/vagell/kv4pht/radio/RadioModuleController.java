@@ -383,6 +383,18 @@ public class RadioModuleController {
         return desiredState.getFreqTx();
     }
 
+    synchronized float getDesiredRxFrequency() {
+        return desiredState.getFreqRx();
+    }
+
+    synchronized byte getDesiredRxTone() {
+        return desiredState.getCtcssRx();
+    }
+
+    synchronized int getDesiredMemoryId() {
+        return desiredState.getMemoryId();
+    }
+
     synchronized byte getDesiredTxTone() {
         return desiredState.getCtcssTx();
     }

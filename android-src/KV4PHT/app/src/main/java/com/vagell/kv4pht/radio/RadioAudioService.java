@@ -1150,6 +1150,20 @@ public class RadioAudioService extends Service {
         return makeSafeHamFreq(tempFrequency);
     }
 
+    /** Whether the radio is, or is being, set to what {@code memory} says now. */
+    public boolean isTunedTo(ChannelMemory memory) {
+        return radioModule.getDesiredMemoryId() == memory.memoryId
+            && isSameFrequency(radioModule.getDesiredRxFrequency(), validateFrequency(memory.frequency))
+            && isSameFrequency(radioModule.getDesiredTxFrequency(),
+                getTxFreq(memory.frequency, memory.offset, memory.offsetKhz))
+            && radioModule.getDesiredTxTone() == (byte) Math.max(0, ToneHelper.getToneIndex(memory.txTone))
+            && radioModule.getDesiredRxTone() == (byte) Math.max(0, ToneHelper.getToneIndex(memory.rxTone));
+    }
+
+    private static boolean isSameFrequency(float frequency, String other) {
+        return Math.abs(frequency - Float.parseFloat(other)) < 0.0002f;
+    }
+
     public void tuneToMemory(int memoryId) {
         Optional.ofNullable(channelMemoriesLiveData)
             .map(LiveData::getValue)

@@ -484,6 +484,8 @@ public class MainActivity extends AppCompatActivity {
                 public void txEnded() {
                     // Tuning, scanning or a reconnect end a transmission without the button.
                     runOnUiThread(MainActivity.this::endPttUi);
+                    // Posted: the service is still changing its mode.
+                    new Handler(Looper.getMainLooper()).post(MainActivity.this::retuneActiveMemory);
                     if (activeMemoryId == -1) {
                         return;
                     }
@@ -873,10 +875,30 @@ public class MainActivity extends AppCompatActivity {
         if (active != null) {
             active.setHighlighted(true);
             showMemoryName(active.name);
+            retuneActiveMemory();
         } else if (activeMemoryId >= 0 && radioAudioService != null) {
             radioAudioService.tuneToFreq(activeFrequencyStr); // Stay where the deleted memory was.
         }
         refreshRadioControls();
+    }
+
+    /**
+     * Tunes to the active memory again if it was stored with other values. Without effect while the
+     * radio cannot be tuned, so it is called again when a transmission or a scan ends.
+     */
+    private void retuneActiveMemory() {
+        ChannelMemory memory = findMemory(activeMemoryId);
+        if (memory == null || radioAudioService == null || radioAudioService.getMode() != RadioMode.RX
+                || !radioAudioService.isRadioConnected() || radioAudioService.isTunedTo(memory)) {
+            return;
+        }
+        if (MemoryRules.isReceivable(memory, radioAudioService.getMinRadioFreq(),
+                radioAudioService.getMaxRadioFreq())) {
+            radioAudioService.tuneToMemory(memory);
+            tuneToMemoryUi(memory.memoryId);
+        } else {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Show what is still tuned.
+        }
     }
 
     private enum ScreenType {
@@ -1031,7 +1053,10 @@ public class MainActivity extends AppCompatActivity {
     private void applyGroupSetting(Map<String, String> settings) {
         String group = settings.get(AppSetting.SETTING_LAST_GROUP);
         if (group != null && !group.isEmpty()) {
-            selectMemoryGroup(group);
+            // Before the memories are loaded, followStoredMemories() sees to a group that is gone.
+            List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+            boolean gone = memories != null && !MemoryOrder.groups(memories).contains(group);
+            selectMemoryGroup(gone ? getString(R.string.all_memories) : group);
         }
     }
 
@@ -1848,6 +1873,8 @@ public class MainActivity extends AppCompatActivity {
         AppCompatButton scanButton = findViewById(R.id.scanButton);
         if (!scanning) {
             runOnUiThread(() -> scanButton.setText(R.string.scan));
+            // Posted: the scan button stops the scan after this.
+            new Handler(Looper.getMainLooper()).post(this::retuneActiveMemory);
 
         } else { // Start scanning
             runOnUiThread(() -> scanButton.setText(R.string.stop_scan));
@@ -1945,11 +1972,8 @@ public class MainActivity extends AppCompatActivity {
     /** Retunes if the edited memory is the active one and the radio still receives it. */
     private void tuneToEditedMemory(int memoryId) {
         memoriesAdapter.notifyDataSetChanged();
-        ChannelMemory memory = findMemory(memoryId);
-        if (memory != null && memoryId == activeMemoryId && radioAudioService != null
-                && MemoryRules.isReceivable(memory, radioAudioService.getMinRadioFreq(),
-                    radioAudioService.getMaxRadioFreq())) {
-            radioAudioService.tuneToMemory(memory);
+        if (memoryId == activeMemoryId) {
+            retuneActiveMemory();
         }
     }
 
