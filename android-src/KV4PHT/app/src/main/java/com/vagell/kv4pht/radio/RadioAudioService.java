@@ -541,11 +541,15 @@ public class RadioAudioService extends Service {
     }
 
     public void setAprsHistoryWindow(String historyWindow) {
-        aprsFeedRepository.setHistoryWindow(historyWindow);
+        if (aprsFeedRepository != null) { // Bound, but not started yet.
+            aprsFeedRepository.setHistoryWindow(historyWindow);
+        }
     }
 
     public void setAprsDestinationFilter(String destinationFilter) {
-        aprsFeedRepository.setDestinationFilter(destinationFilter);
+        if (aprsFeedRepository != null) { // Bound, but not started yet.
+            aprsFeedRepository.setDestinationFilter(destinationFilter);
+        }
     }
 
     public boolean getAprsBeaconPosition() {
