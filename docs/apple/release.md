@@ -3,7 +3,8 @@
 How the app goes from TestFlight into the App Store: milestone 99.1 of the [roadmap](04-roadmap.md). The first
 release is version 1.0.0 ([ADR-0070](adr/0070-own-app-version.md)), for iPhone, iPad and Mac at the same time, in one
 app record ([ADR-0035](adr/0035-testflight.md)). Until then the app reaches testers through TestFlight only
-([ADR-0036](adr/0036-no-distribution-outside-app-store.md)).
+([ADR-0036](adr/0036-no-distribution-outside-app-store.md)); this fork also offers an unsigned iOS build for sideloading
+([ADR-0083](adr/0083-sideloading-the-ios-app.md)).
 
 **Status:** part A is prepared ([ADR-0076](adr/0076-screenshots.md)); part B is done at the release.
 

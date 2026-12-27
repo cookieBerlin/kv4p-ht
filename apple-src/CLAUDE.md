@@ -34,7 +34,7 @@ apple-src/
 │   ├── KV4PTestSupport/ # Test doubles shared by test targets (ManualClock); not shipped
 │   └── KV4PProbe/       # kv4p-probe: prints the HELLO of real hardware (macOS dev tool)
 ├── App/                 # KV4PHT.xcodeproj + thin SwiftUI app target (ADR-0019); Firmware/: nightly image (ADR-0049)
-├── Config/              # xcconfig files
+├── Config/              # xcconfig files; Sideload.xcconfig: the iOS app without iCloud (ADR-0083)
 ├── scripts/             # coverage gate, privacy check, change detection
 ├── apple-paths.txt      # Apple port paths (CI change detection, privacy check)
 ├── coverage-exclusions.txt
@@ -56,6 +56,9 @@ make changed    # print true/false: does BASE...HEAD_REF touch an Apple path? CO
 make ios-build  # compile all modules for iOS (no simulator)
 make app        # build the app for macOS and iOS, check the iOS bundle, release dry runs
 make testflight # signed iOS and macOS builds, uploaded to App Store Connect; needs TEAM_ID (PLATFORMS=macOS for one platform, DRY_RUN=1 for a dry run); writes the What to Test texts
+make sideload   # unsigned iOS IPA without iCloud and its source JSON in .build/sideload/dist (ADR-0083)
+make sideload-test # tests of the source JSON script (Python, also on Linux)
+make sideload-publish # upload the result of make sideload as the rolling pre-release ios-sideload (CI)
 make icon       # render the app icon from ../artwork/app-icon.svg (commit the result)
 make site       # build the website into .build/site (ADR-0067); needs pandoc
 make site-check # make site, then check its links offline; needs lychee
@@ -72,6 +75,11 @@ Requires Xcode (with `swift format`) and `jq`; the website needs `brew install p
 (`brew install openjdk@17`, or set `JAVA17_HOME`). Gradle 9 does not run on newer JDKs.
 
 CI calls `make ci`; never duplicate command lines in workflow files.
+
+## Builds without iCloud
+
+The sideloaded iOS app has no iCloud entitlements ([ADR-0083](../docs/apple/adr/0083-sideloading-the-ios-app.md)).
+Everything of CloudKit and iCloud's key-value store is created through `Composition.iCloud` (`ICloudAvailability`).
 
 ## Conventions
 
