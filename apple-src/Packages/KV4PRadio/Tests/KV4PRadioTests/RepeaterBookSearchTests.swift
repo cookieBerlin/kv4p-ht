@@ -56,10 +56,16 @@ struct RepeaterBookSearchTests {
         #expect(Self.values(url, "city").isEmpty)
     }
 
+    @Test("a position just west of Greenwich has no minus zero")
+    func minusZero() {
+        let url = RepeaterBookSearch.url(around: GeoPoint(latitude: 51.5, longitude: -0.001), module: nil)
+        #expect(Self.values(url, "long") == ["0.0"])
+    }
+
     @Test(
         "a position that is none is no search",
         arguments: [
-            (Double.nan, 0.0), (0.0, Double.nan), (Double.infinity, 0.0), (90.1, 0.0), (0.0, 180.1), (1e300, 1e300),
+            (Double.nan, 0.0), (0.0, Double.nan), (0.0, 0.0), (-0.01, 0.02), (Double.infinity, 0.0), (90.1, 0.0), (0.0, 180.1), (1e300, 1e300),
         ]
     )
     func brokenPosition(latitude: Double, longitude: Double) {

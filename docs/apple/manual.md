@@ -360,7 +360,8 @@ The memory list is next to APRS (on an iPhone, in the **Memories** tab).
 - **RepeaterBook:** **Import from RepeaterBook** in ⚙ **Settings** under *Memories* finds repeaters and imports
   them. Under *Find repeaters*, enter a city or grid square and tap **Search this place**, or tap **Search near
   me**. RepeaterBook opens in your browser with the FM repeaters on the air within 25 miles (40 km), for the band
-  of the connected radio or both. Sign in there, select the open repeaters, export them as a CSV file and pick it
+  of the connected radio or both. Exporting needs a RepeaterBook account, and possibly
+  RepeaterBook Plus. Sign in there, select the open repeaters, export them as a CSV file and pick it
   with **Choose file…** (US or international format). **Search near me** sends your position to RepeaterBook,
   rounded to about 10 km; nothing is sent before you search. Data courtesy of
   [RepeaterBook.com](https://www.repeaterbook.com).

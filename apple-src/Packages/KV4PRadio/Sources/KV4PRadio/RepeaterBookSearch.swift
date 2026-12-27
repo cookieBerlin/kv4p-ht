@@ -20,14 +20,15 @@ public enum RepeaterBookSearch {
     public static func url(around point: GeoPoint, module: RFModuleType?) -> URL? {
         // `false` for "nan".
         guard abs(point.latitude) <= 90, abs(point.longitude) <= 180 else { return nil }
-        return url(
-            [("inputMode", "coords"), ("lat", coarse(point.latitude)), ("long", coarse(point.longitude))],
-            module: module
-        )
+        let (latitude, longitude) = (coarse(point.latitude), coarse(point.longitude))
+        // 0/0 is what a device without a fix gives.
+        guard latitude != "0.0" || longitude != "0.0" else { return nil }
+        return url([("inputMode", "coords"), ("lat", latitude), ("long", longitude)], module: module)
     }
 
     private static func coarse(_ degrees: Double) -> String {
-        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), degrees)
+        let text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), degrees)
+        return text == "-0.0" ? "0.0" : text
     }
 
     /// FM repeaters that are on the air, as Android lists them. The site cannot leave out closed ones.

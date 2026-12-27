@@ -41,4 +41,40 @@ struct RadioViewModelRepeaterSearchTests {
         #expect(await model(location: location).repeaterBookSearchHere() == nil)
         #expect(await model(location: nil).repeaterBookSearchHere() == nil)
     }
+
+    @Test("a search by place gives up the search from here, so that no second page opens")
+    func onePage() async {
+        let model = model(location: FakeLocation())
+        let search = RepeaterBookSearcher()
+        var opened: [URL] = []
+        search.searchHere(of: model) { opened.append($0) }
+        let fromHere = search.locating
+        #expect(search.isLocating)
+        search.searchPlace(of: model) { opened.append($0) }  // no place yet: nothing to do
+        #expect(search.isLocating && opened.isEmpty)
+        search.place = "Here"
+        search.searchPlace(of: model) { opened.append($0) }
+        #expect(!search.isLocating)
+        await fromHere?.value
+        #expect(opened == [model.repeaterBookSearch(near: "Here")].compactMap(\.self))
+    }
+
+    @Test("the search from here opens one page, or says that the location is unknown")
+    func fromHere() async {
+        let location = FakeLocation()
+        let model = model(location: location)
+        let search = RepeaterBookSearcher()
+        var opened: [URL] = []
+        search.searchHere(of: model) { opened.append($0) }
+        await search.locating?.value
+        #expect(opened.count == 1 && !search.isLocating && !search.isLocationUnknown)
+        location.set(nil)
+        search.searchHere(of: model) { opened.append($0) }
+        await search.locating?.value
+        #expect(opened.count == 1 && search.isLocationUnknown)
+        search.searchHere(of: model) { opened.append($0) }
+        #expect(!search.isLocationUnknown)
+        search.stop()
+        #expect(!search.isLocating)
+    }
 }

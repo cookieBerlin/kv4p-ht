@@ -17,8 +17,7 @@ struct RepeaterImportView: View {
     @State private var cannotRead = false
     @State private var setsAccessTone = true
     @State private var accessTone = ImportAccessTone.standard
-    /// The search from here while the location is being found.
-    @State private var locating: Task<Void, Never>?
+    @State private var search = RepeaterBookSearcher()
     @Environment(\.dismiss) private var dismiss
 
     private var targetGroup: String { inGroup ? group.trimmingCharacters(in: .whitespaces) : "" }
@@ -34,7 +33,7 @@ struct RepeaterImportView: View {
     var body: some View {
         Form {
             if list == .repeaterBook {
-                RepeaterBookSearchSection(model: model, locating: $locating)
+                RepeaterBookSearchSection(model: model, search: search)
             }
             Section {
                 Text(instructions)
@@ -75,9 +74,11 @@ struct RepeaterImportView: View {
             .frame(minWidth: 460, minHeight: 360)
         #endif
         .navigationTitle(title)
-        .onDisappear { locating?.cancel() }
+        .onDisappear { search.stop() }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }.accessibilityIdentifier("import-cancel")
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Import") {
                     let csv = csv ?? ""
@@ -135,32 +136,37 @@ struct RepeaterImportView: View {
 /// The search on RepeaterBook's own page, which opens in the browser (ADR-0091).
 private struct RepeaterBookSearchSection: View {
     let model: RadioViewModel
-    @Binding var locating: Task<Void, Never>?
-    @State private var place = ""
-    @State private var isLocationUnknown = false
+    @Bindable var search: RepeaterBookSearcher
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         Section {
             Text("RepeaterBook opens in your browser with the FM repeaters on the air within 25 miles (40 km).")
-            TextField("City or grid square", text: $place)
+            TextField("City or grid square", text: $search.place)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit { searchPlace() }
-            Button("Search this place", systemImage: "magnifyingglass", action: searchPlace)
-                .disabled(model.repeaterBookSearch(near: place) == nil)
-            if locating != nil {
-                Button("Stop finding my location", systemImage: "xmark.circle") {
-                    locating?.cancel()
-                    locating = nil
-                }
+            Button("Search this place", systemImage: "magnifyingglass") { searchPlace() }
+                .disabled(model.repeaterBookSearch(near: search.place) == nil)
+            if search.isLocating {
+                Button("Stop finding my location", systemImage: "xmark.circle") { search.stop() }
             } else if model.canBeacon {
-                Button("Search near me", systemImage: "location", action: searchHere)
+                Button("Search near me", systemImage: "location") {
+                    search.searchHere(of: model) { openURL($0) }
+                }
             }
-            if isLocationUnknown {
+            if model.isDenied(.location) {
+                PermissionNotice(permission: .location)
+            } else if search.isLocationUnknown {
                 Text("Your location is unknown.").foregroundStyle(Color.strongRed)
             }
-            Text("Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com).")
+            if let website = URL(string: "https://www.repeaterbook.com") {
+                Link(destination: website) {
+                    Text("Data courtesy of RepeaterBook.com.")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
+                }
+            }
         } header: {
             Text("Find repeaters").foregroundStyle(Color.strongSecondary)
         } footer: {
@@ -170,22 +176,6 @@ private struct RepeaterBookSearchSection: View {
     }
 
     private func searchPlace() {
-        if let url = model.repeaterBookSearch(near: place) {
-            openURL(url)
-        }
-    }
-
-    private func searchHere() {
-        isLocationUnknown = false
-        locating = Task {
-            let url = await model.repeaterBookSearchHere()
-            guard !Task.isCancelled else { return }
-            locating = nil
-            if let url {
-                openURL(url)
-            } else {
-                isLocationUnknown = true
-            }
-        }
+        search.searchPlace(of: model) { openURL($0) }
     }
 }

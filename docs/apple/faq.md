@@ -166,7 +166,8 @@ The lists have no licence for a download by an app. You download the CSV export 
 
 RepeaterBook allows downloads only to apps it has approved, and this app is not one
 ([ADR-0091](adr/0091-repeaterbook-search-in-the-browser.md)). The app opens its search page in your browser, filled
-in for you; sign in there, export the repeaters as a CSV file and import the file.
+in for you; sign in there, export the repeaters as a CSV file and import the file. The export needs a RepeaterBook account,
+and possibly RepeaterBook Plus.
 
 ## Why does a packet show a strange comment such as "null INVALID position format."?
 

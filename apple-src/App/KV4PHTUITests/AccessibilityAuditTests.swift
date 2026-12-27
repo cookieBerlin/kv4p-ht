@@ -183,6 +183,9 @@ final class AccessibilityAuditTests: XCTestCase {
             row.click()
             Thread.sleep(forTimeInterval: 1)
             try audit("\(size) settings \(page)")
+            if page == "Memories" {
+                try auditRepeaterImport(size: size)
+            }
         }
 
         /// The About window, which the app menu opens: the first menu after Apple's.
@@ -208,10 +211,30 @@ final class AccessibilityAuditTests: XCTestCase {
             }
             link.tap()
             try audit("\(size) settings \(page)")
+            if page == "Memories" {
+                try auditRepeaterImport(size: size)
+            }
             let back = app.navigationBars.buttons["Settings"].firstMatch
             if back.waitForExistence(timeout: 2) { back.tap() }
         }
     #endif
+
+    /// The sheet that searches RepeaterBook and imports its export (ADR-0091), opened from the groups.
+    private func auditRepeaterImport(size: String) throws {
+        let button = app.buttons["import-repeaterbook"].firstMatch
+        #if os(iOS)
+            _ = button.waitForExistence(timeout: 2) && button.isHittable || reveal(button) == .onScreen
+        #endif
+        guard button.waitForExistence(timeout: 5) else {
+            record("A11Y \(size) repeater import: not reached")
+            return
+        }
+        button.press()
+        let cancel = app.buttons["import-cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "The import did not open")
+        try audit("\(size) settings repeater import")
+        cancel.press()
+    }
 
     /// What's new, opened from About: the whole changelog (ADR-0069). On iPhone and iPad, About is the last link of the
     /// settings.

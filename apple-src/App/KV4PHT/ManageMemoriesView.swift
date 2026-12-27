@@ -52,6 +52,7 @@ struct ManageMemoriesView: View {
                 }
                 Button("Import from RepeaterBook", systemImage: "square.and.arrow.down") { importing = .repeaterBook }
                     .explained(ControlHelp.importRepeaterBook)
+                    .accessibilityIdentifier("import-repeaterbook")
                 Button("Import from DARC", systemImage: "square.and.arrow.down") { importing = .darc }
                     .explained(ControlHelp.importDARC)
             }
