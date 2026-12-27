@@ -347,6 +347,7 @@ public class MainActivity extends AppCompatActivity {
                                        IBinder service) {
             radioAudioService = ((RadioAudioService.RadioBinder) service).getService();
             radioAudioServiceBound = true;
+            SimulatorBanner.observe(MainActivity.this, radioAudioService.getConnectionState());
             if (pendingFirmwareResult != null) {
                 radioAudioService.renegotiateAfterFlashing(pendingFirmwareResult == Activity.RESULT_OK);
                 pendingFirmwareResult = null;
@@ -2301,6 +2302,8 @@ public class MainActivity extends AppCompatActivity {
                     showCommunityHelpDialog();
                 } else if (item.getItemId() == R.id.connect_radio) {
                     startActivity(new Intent(this, ConnectRadioActivity.class));
+                } else if (item.getItemId() == R.id.simulator_options) {
+                    startActivity(new Intent(this, SimulatorActivity.class));
                 }
                 return true;
         });
@@ -2313,6 +2316,8 @@ public class MainActivity extends AppCompatActivity {
         if (activeRadioLabel != null && !activeRadioLabel.isEmpty()) {
             moreMenu.getMenu().findItem(R.id.connect_radio).setTitle(activeRadioLabel);
         }
+        moreMenu.getMenu().findItem(R.id.simulator_options).setVisible(
+                radioAudioService != null && radioAudioService.getSimulator().isChosen());
         if (moreMenu.getMenu() instanceof MenuBuilder) {
             ((MenuBuilder) moreMenu.getMenu()).setGroupDividerEnabled(true);
         }

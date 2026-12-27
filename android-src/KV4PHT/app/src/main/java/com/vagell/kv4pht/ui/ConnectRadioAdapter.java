@@ -162,6 +162,19 @@ public class ConnectRadioAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
                     R.color.primary_half));
             holder.action.setEnabled(false);
             holder.menu.setVisibility(View.GONE);
+        } else if (device.getKind() == RadioDeviceInfo.Kind.SIMULATOR) {
+            // Nothing to flash or forget; connected, it can be left.
+            holder.info.setVisibility(View.GONE);
+            holder.menu.setVisibility(View.GONE);
+            holder.action.setText(device.isConnected()
+                    ? R.string.connect_radio_disconnect : R.string.connect_radio_connect);
+            holder.action.setOnClickListener(view -> {
+                if (device.isConnected()) {
+                    listener.onDisconnect(device);
+                } else {
+                    listener.onConnect(device);
+                }
+            });
         } else if (device.getKind() == RadioDeviceInfo.Kind.USB) {
             holder.action.setText(device.isConnected()
                     ? R.string.connect_radio_plugged_in : R.string.connect_radio_connect);

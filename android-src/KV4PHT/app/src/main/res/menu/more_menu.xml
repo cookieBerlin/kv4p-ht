@@ -19,5 +19,8 @@
     <group android:id="@+id/more_group_connection">
         <item android:id="@+id/connect_radio"
             android:title="@string/connect_radio" />
+        <item android:id="@+id/simulator_options"
+            android:title="@string/simulator"
+            android:visible="false" />
     </group>
 </menu>

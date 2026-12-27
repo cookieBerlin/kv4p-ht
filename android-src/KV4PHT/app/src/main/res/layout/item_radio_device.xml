@@ -23,7 +23,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:fontFamily="@font/jost"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textColor="@color/primary_deselected"
             android:textSize="20sp" />
 
@@ -33,7 +33,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:fontFamily="@font/jost"
-            android:maxLines="1"
+            android:maxLines="3"
             android:textColor="@color/primary_half"
             android:textSize="14sp"
             android:visibility="gone" />
