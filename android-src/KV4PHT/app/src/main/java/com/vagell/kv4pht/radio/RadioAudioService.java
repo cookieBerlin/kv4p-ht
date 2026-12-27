@@ -317,6 +317,7 @@ public class RadioAudioService extends Service {
     private boolean radioMissingNotified = false;
     private Runnable txTimeoutHandler;
     private LiveData<List<ChannelMemory>> channelMemoriesLiveData = null;
+    private volatile Set<Integer> scanList = null;
     private ScheduledExecutorService aprsExecutor;
     private volatile boolean aprsBeaconPosition;
     // Main-handler-owned scheduling preserves GPS and alternate-frequency beaconing.
@@ -915,6 +916,11 @@ public class RadioAudioService extends Service {
         Intent open = new Intent(this, MainActivity.class);
         return PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** The ids of the shown memories, which alone a scan steps through; null for all. */
+    public void setScanList(Set<Integer> memoryIds) {
+        this.scanList = memoryIds;
     }
 
     /**
@@ -3191,7 +3197,9 @@ public class RadioAudioService extends Service {
             Log.d(TAG, "Memory with id " + candidate.memoryId + " had invalid frequency.");
             return false;
         }
-        if (candidate.skipDuringScan || frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
+        Set<Integer> shown = scanList;
+        if (shown != null && !shown.contains(candidate.memoryId)
+                || candidate.skipDuringScan || frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
             return false;
         }
         int desiredSquelch = scanBaseSquelch >= 0 ? scanBaseSquelch : radioModule.getDesiredSquelch();

@@ -24,6 +24,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 
 import androidx.lifecycle.MutableLiveData;
+import com.vagell.kv4pht.memories.MemoryStore;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.ChannelMemory;
 import lombok.Getter;
@@ -51,7 +52,7 @@ public class MainViewModel extends AndroidViewModel {
     }
 
     private void loadData() {
-        channelMemories.postValue(getAppDb().channelMemoryDao().getAll());
+        channelMemories.postValue(new MemoryStore(getAppDb().channelMemoryDao()).all());
         loaded.set(true);
     }
 

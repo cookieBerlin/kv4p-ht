@@ -31,11 +31,12 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.ChannelMemory;
+import com.vagell.kv4pht.memories.MemoryOrder;
+import com.vagell.kv4pht.memories.MemoryRules;
+import androidx.core.content.ContextCompat;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 public class MemoriesAdapter extends RecyclerView.Adapter<MemoriesAdapter.MemoryViewHolder> {
 
@@ -46,6 +47,7 @@ public class MemoriesAdapter extends RecyclerView.Adapter<MemoriesAdapter.Memory
     private boolean bandFilterEnabled = false;
     private float minRadioFreq = 0.0f;
     private float maxRadioFreq = 999.0f;
+    private Runnable shownListener = () -> {};
 
     public interface MemoryListener {
         void onMemoryClick(ChannelMemory memory);
@@ -64,6 +66,26 @@ public class MemoriesAdapter extends RecyclerView.Adapter<MemoriesAdapter.Memory
     public MemoryViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View itemView = LayoutInflater.from(parent.getContext()).inflate(R.layout.memory_row, parent, false);
         return new MemoryViewHolder(itemView);
+    }
+
+    /** Called whenever the shown memories or those hidden by the band change. */
+    public void setShownListener(Runnable shownListener) {
+        this.shownListener = shownListener;
+    }
+
+    /** The memories of the shown group that the connected module does not receive. */
+    public int hiddenCount() {
+        int hidden = 0;
+        for (ChannelMemory memory : allMemoriesList) {
+            if (inGroup(memory) && bandFilterEnabled && !memoryFitsBand(memory)) {
+                hidden++;
+            }
+        }
+        return hidden;
+    }
+
+    private boolean inGroup(ChannelMemory memory) {
+        return groupFilter == null || groupFilter.equals(memory.group);
     }
 
     public void setMemoriesList(List<ChannelMemory> memoriesList) {
@@ -94,57 +116,32 @@ public class MemoriesAdapter extends RecyclerView.Adapter<MemoriesAdapter.Memory
     private void applyFilters() {
         memoriesList = new ArrayList<>();
         for (ChannelMemory memory : allMemoriesList) {
-            if ((groupFilter == null || groupFilter.equals(memory.group))
-                    && (!bandFilterEnabled || memoryFitsBand(memory))) {
+            if (inGroup(memory) && (!bandFilterEnabled || memoryFitsBand(memory))) {
                 memoriesList.add(memory);
             }
         }
+        shownListener.run();
     }
 
     private boolean memoryFitsBand(ChannelMemory memory) {
-        try {
-            float rxFreq = Float.parseFloat(memory.frequency);
-            float txFreq = txFrequency(memory);
-            return frequencyFitsBand(rxFreq) && frequencyFitsBand(txFreq);
-        } catch (NumberFormatException e) {
-            return true;
-        }
-    }
-
-    private boolean frequencyFitsBand(float frequency) {
-        return frequency >= minRadioFreq && frequency <= maxRadioFreq;
-    }
-
-    private float txFrequency(ChannelMemory memory) {
-        float txFreq = Float.parseFloat(memory.frequency);
-        if (memory.offset == ChannelMemory.OFFSET_UP) {
-            txFreq += memory.offsetKhz / 1000f;
-        } else if (memory.offset == ChannelMemory.OFFSET_DOWN) {
-            txFreq -= memory.offsetKhz / 1000f;
-        }
-        return txFreq;
+        return MemoryRules.isReceivable(memory, minRadioFreq, maxRadioFreq);
     }
 
     public List<String> visibleGroups() {
-        Set<String> groups = new LinkedHashSet<>();
+        List<ChannelMemory> visible = new ArrayList<>();
         for (ChannelMemory memory : allMemoriesList) {
-            if (bandFilterEnabled && !memoryFitsBand(memory)) {
-                continue;
-            }
-            if (memory.group != null && !memory.group.trim().isEmpty()) {
-                groups.add(memory.group);
+            if (!bandFilterEnabled || memoryFitsBand(memory)) {
+                visible.add(memory);
             }
         }
-        return new ArrayList<>(groups);
+        return MemoryOrder.groups(visible);
     }
 
     @Override
     public void onBindViewHolder(@NonNull MemoryViewHolder holder, int position) {
         ChannelMemory memory = memoriesList.get(position);
 
-        holder.setName(memory.name);
-        holder.setFrequency(memory.frequency);
-        holder.setHighlighted(memory.isHighlighted());
+        holder.bind(memory);
 
         // Handle taps on the memory itself
         holder.itemView.setOnClickListener(v -> memoryListener.onMemoryClick(memory));
@@ -176,36 +173,44 @@ public class MemoriesAdapter extends RecyclerView.Adapter<MemoriesAdapter.Memory
     }
 
     static class MemoryViewHolder extends RecyclerView.ViewHolder {
-        TextView textViewName;
-        TextView textViewFrequency;
+        /** From this font scale on, the comment makes way for the name and frequency. */
+        private static final float LARGEST_TEXT = 1.5f;
+
+        private final TextView textViewName;
+        private final TextView textViewFrequency;
+        private final TextView textViewComment;
 
         public MemoryViewHolder(@NonNull View itemView) {
             super(itemView);
             textViewName = itemView.findViewById(R.id.memoryName);
             textViewFrequency = itemView.findViewById(R.id.memoryFrequency);
+            textViewComment = itemView.findViewById(R.id.memoryComment);
         }
 
-        public void setName(String name) {
-            textViewName.setText(name);
-        }
+        void bind(ChannelMemory memory) {
+            Context context = itemView.getContext();
+            textViewName.setText(memory.name);
+            textViewFrequency.setText(memory.frequency);
+            boolean showComment = !memory.comment.isEmpty()
+                && context.getResources().getConfiguration().fontScale < LARGEST_TEXT;
+            textViewComment.setText(memory.comment);
+            textViewComment.setVisibility(showComment ? View.VISIBLE : View.GONE);
 
-        public void setFrequency(String frequency) {
-            textViewFrequency.setText(frequency);
-        }
+            boolean active = memory.isHighlighted();
+            int color = ContextCompat.getColor(context, active ? R.color.primary : R.color.primary_deselected);
+            textViewName.setTextColor(color);
+            textViewFrequency.setTextColor(color);
+            textViewComment.setTextColor(color);
+            // A check mark besides the fill, so the active memory does not show by colour alone.
+            textViewName.setCompoundDrawablesRelativeWithIntrinsicBounds(MemoryKinds.icon(memory.kind), 0,
+                active ? R.drawable.ic_check : 0, 0);
+            itemView.setBackgroundColor(ContextCompat.getColor(context,
+                active ? R.color.primary_veryfaint : R.color.clear));
+            itemView.setSelected(active);
 
-        public void setHighlighted(boolean highlighted) {
-            if (highlighted) {
-                itemView.findViewById(R.id.memoryContainer)
-                        .setBackgroundColor(itemView.getResources().getColor(R.color.primary_veryfaint));
-                itemView.findViewById(R.id.memoryMenu).setVisibility(View.VISIBLE);
-                ((TextView) itemView.findViewById(R.id.memoryName)).setTextColor(itemView.getResources().getColor(R.color.primary));
-                ((TextView) itemView.findViewById(R.id.memoryFrequency)).setTextColor(itemView.getResources().getColor(R.color.primary));
-            } else {
-                itemView.setBackgroundColor(itemView.getResources().getColor(R.color.clear));
-                itemView.findViewById(R.id.memoryMenu).setVisibility(View.GONE);
-                ((TextView) itemView.findViewById(R.id.memoryName)).setTextColor(itemView.getResources().getColor(R.color.primary_deselected));
-                ((TextView) itemView.findViewById(R.id.memoryFrequency)).setTextColor(itemView.getResources().getColor(R.color.primary_deselected));
-            }
+            String spoken = context.getString(MemoryKinds.name(memory.kind)) + ", " + memory.name + ", "
+                + context.getString(R.string.frequency_in_mhz, memory.frequency);
+            itemView.setContentDescription(showComment ? spoken + ", " + memory.comment : spoken);
         }
     }
 }

@@ -231,6 +231,23 @@ public class MainRadioControlsTest {
         event.recycle();
     }
 
+    @Test public void theToneButtonUsesTheToneOfTheActiveMemory() {
+        ChannelMemory memory = new ChannelMemory();
+        memory.memoryId = 4;
+        memory.accessToneHz = 1000;
+        memories.add(memory);
+        memoryId = 4;
+        load(AppSetting.SETTING_ACCESS_TONE_HZ, "1750");
+        View tone = view(R.id.toneButton);
+        tone.performClick();
+        assertEquals(List.of("start 1000"), service.tones);
+
+        memory.accessToneHz = 0;
+        controls.refresh();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, tone.getVisibility());
+    }
+
     @Test public void theToneButtonSendsWhileHeld() {
         load(AppSetting.SETTING_ACCESS_TONE_HZ, "1750");
         View tone = view(R.id.toneButton);
