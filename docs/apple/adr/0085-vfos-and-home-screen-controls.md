@@ -11,13 +11,13 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 
 ## Decision
 
-- **VFO A and B** are kept on each device, like the chosen radio and tuning ([ADR-0051](0051-settings-on-all-devices.md)):
+- **VFO A and B** are kept on each device, like the chosen radio and tuning ([ADR-0051](0051-settings-sync.md)):
   they describe what this radio is doing, not what the operator prefers. They are not synced.
 - **One header** on iPhone, iPad and Mac: the VFO or memory name with the lights, the frequency with − and +, the
   S-meter, then the VFO buttons and the squelch menu. On an iPhone on its side, these stand beside the S-meter.
 - **− and +** step the VFO by the raster, or go through the memories of the shown group
-  ([ADR-0064](0064-stepping-the-frequency.md) keeps the digit steps). The Mac gets them too.
-- **A squelch menu** in addition to the mark on the S-meter ([ADR-0050](0050-squelch-on-the-s-meter.md)): the drag
+  ([ADR-0064](0064-frequency-input.md) keeps the digit steps). The Mac gets them too.
+- **A squelch menu** in addition to the mark on the S-meter ([ADR-0050](0050-draggable-squelch-mark.md)): the drag
   stays, but it is hard to discover. The menu takes little room.
 - **Lights** have a symbol and a word each, never the colour alone. The RX/TX light replaces the squelch symbol.
 - **Beacon frequency:** no choice means 144.800 MHz on VHF and no beacon on UHF. *Current frequency* is a choice of
