@@ -1,7 +1,8 @@
 # The Android APK to install (README: the rolling pre-release android-latest). Branches claude/** only build.
 # Separate from android-build.yml and nightly.yml, which come from the original project and stay as they are.
 # Optional secrets for a release signature: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
-# ANDROID_KEY_PASSWORD; they are used on main only.
+# ANDROID_KEY_PASSWORD; they are used on main only, and only by the signing step, after the build and in a job
+# without Gradle.
 name: Android APK
 
 on:
@@ -12,7 +13,9 @@ on:
       - android-src/**
       - .github/workflows/android-apk.yml
       - .github/scripts/build-android-apk.sh
+      - .github/scripts/sign-android-apk.sh
       - .github/scripts/publish-rolling-release.sh
+      - .github/scripts/is-head-of-main.sh
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -20,6 +23,10 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  # Only whether there is a keystore to sign with, on main: the release variant is built then.
+  ANDROID_RELEASE: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 != '' && 'true' || 'false' }}
 
 jobs:
   build:
@@ -34,11 +41,6 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - run: .github/scripts/build-android-apk.sh
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
-          ANDROID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk-${{ github.sha }}
@@ -59,6 +61,14 @@ jobs:
         with:
           name: android-apk-${{ github.sha }}
           path: dist-android
+      - name: Sign the APK
+        if: env.ANDROID_RELEASE == 'true'
+        run: .github/scripts/sign-android-apk.sh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - env:
           GH_TOKEN: ${{ github.token }}
         run: >-
