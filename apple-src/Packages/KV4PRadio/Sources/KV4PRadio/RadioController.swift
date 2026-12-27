@@ -154,6 +154,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     private var unansweredPTTs = 0
     private var isPacketWaiting = false
     private var isPacketOnAir = false
+    /// The desired state that asked for the current PTT.
+    private var pttSequence: UInt32 = 0
     private var packetTimer: Task<Void, Never>?
     /// The sequence number of the desired state the radio rejected last.
     private var rejectedSequence: UInt32?
@@ -558,9 +560,21 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         publish(snapshot.status)
     }
 
-    /// The radio reports TX for the packet as for PTT: the first transmission after it was queued is the packet's.
+    /// The radio transmits for the PTT asked for: it reports TX with that state applied. While a packet goes out first,
+    /// it has not applied it.
+    private var isPTTOnAir: Bool {
+        guard isCapturing, let state = desiredState.deviceState, state.radio.flags.contains(.txActive) else {
+            return false
+        }
+        return state.radio.sequence >= pttSequence
+    }
+
+    /// The radio reports TX for the packet as for PTT: unless it is the PTT's, the first transmission after the packet
+    /// was queued is the packet's.
     private func follow(transmitting: Bool) {
-        if isPacketWaiting {
+        if isPTTOnAir {
+            onAirTimer?.cancel()
+        } else if isPacketWaiting {
             if transmitting {
                 isPacketOnAir = true
             } else if isPacketOnAir {
@@ -599,6 +613,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         rxAudio?.reset()
         isKeyed = true
         update { $0.setPTT(true) }
+        pttSequence = desiredState.desired.sequence
         capture = Task { [weak self] in
             for await chunk in samples {
                 await self?.send(chunk, transmission: current)
@@ -640,6 +655,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             publish(snapshot.status)
         }
         update { $0.setPTT(true) }
+        pttSequence = desiredState.desired.sequence
 
         let blockSize = KV4P.audioBlockSamples
         let silence = [Int16](repeating: 0, count: blockSize)
@@ -647,7 +663,9 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         var deadline = clock.now
         var waited = Duration.zero
         let onAirTimeout = isPacketWaiting ? Self.packetOnAirTimeout : Self.accessToneOnAirTimeout
-        while isPacketWaiting || desiredState.deviceState?.radio.flags.contains(.txActive) != true {
+        while !isPTTOnAir,
+            isPacketWaiting || desiredState.deviceState?.radio.flags.contains(.txActive) != true
+        {
             guard waited < onAirTimeout else {
                 stopTransmitting()
                 return .radioNotTransmitting
@@ -983,7 +1001,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             revision: snapshot.revision
         )
         next.unansweredPTTs = unansweredPTTs
-        next.isPacketWaiting = isPacketWaiting
+        next.isPacketWaiting = isPacketWaiting && !isPTTOnAir
         next.isRejected = status == .ready && !next.isInSync && rejectedSequence == next.desired.sequence
         guard next != snapshot else { return }
         if next.isRejected, !snapshot.isRejected {

@@ -36,5 +36,6 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 - The header is one line taller on a phone held upright.
 - On a busy APRS channel, PTT can still give up; only the firmware can change that
   ([proposals](../../firmware-todo.md)).
-- If the report of the packet's transmission is lost, **WAIT** may show during a later PTT; the transmission is not
-  affected.
+- If the report of the packet's transmission is lost or the radio drops it, the next PTT waits longer for the radio
+  than needed. Once the radio reports that it transmits for the PTT (with the PTT's state applied), it counts as on
+  air.

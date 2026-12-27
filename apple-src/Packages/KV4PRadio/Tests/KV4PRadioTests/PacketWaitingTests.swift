@@ -30,9 +30,11 @@ struct PacketWaitingTests {
             try await controller.tune(rx: 146.52, tx: 146.52)
         }
 
-        /// A report of the radio, with or without `TX_ACTIVE`.
-        func report(transmitting: Bool) async {
+        /// A report of the radio, with or without `TX_ACTIVE`. `behind` states that the radio has not applied, as while
+        /// it sends a packet and PTT waits.
+        func report(transmitting: Bool, behind: UInt32 = 0) async {
             var radio = await controller.snapshot.desired
+            radio.sequence -= behind
             radio.flags.remove(.txActive)
             if transmitting {
                 radio.flags.insert(.txActive)
@@ -69,9 +71,9 @@ struct PacketWaitingTests {
         try await setup.controller.startTransmitting()
         await setup.pass(.seconds(5))
         #expect(await setup.controller.snapshot.isTransmitting)
-        await setup.report(transmitting: true)
+        await setup.report(transmitting: true, behind: 1)
         #expect(await setup.controller.snapshot.isPacketWaiting)
-        await setup.report(transmitting: false)
+        await setup.report(transmitting: false, behind: 1)
         #expect(await !setup.controller.snapshot.isPacketWaiting)
         await setup.report(transmitting: true)
         await setup.pass(.seconds(8))
@@ -91,6 +93,31 @@ struct PacketWaitingTests {
         #expect(setup.microphone.stops == 1)
     }
 
+    @Test("the radio transmitting for PTT counts, also when the packet's report was lost or it was dropped")
+    func lostReport() async throws {
+        let setup = try await Setup()
+        try await setup.controller.transmitAX25(Self.frame, frequency: 144.8)
+        await setup.pass(.seconds(30))
+        try await setup.controller.startTransmitting()
+        await setup.report(transmitting: true)
+        #expect(await !setup.controller.snapshot.isPacketWaiting)
+        await setup.pass(.seconds(20))
+        #expect(await setup.controller.snapshot.isTransmitting)
+        #expect(await setup.controller.snapshot.unansweredPTTs == 0)
+    }
+
+    @Test("the access tone goes out although the packet's report was lost")
+    func lostReportAccessTone() async throws {
+        let setup = try await Setup()
+        try await setup.controller.transmitAX25(Self.frame, frequency: 144.8)
+        let controller = setup.controller
+        let tone = Task { try await controller.sendAccessTone(AccessTone(frequency: 1750, lengthMs: 250, waitMs: 0)) }
+        await setup.pass(.seconds(1))
+        await setup.report(transmitting: true)
+        await setup.pass(.seconds(12))
+        #expect(try await tone.value == .finished)
+    }
+
     @Test("a packet the radio never sends no longer counts after 2 min")
     func dropped() async throws {
         let setup = try await Setup()
@@ -108,7 +135,7 @@ struct PacketWaitingTests {
             try await controller.sendAccessTone(AccessTone(frequency: 1750, lengthMs: 1000, waitMs: 200))
         }
         await setup.pass(.seconds(3))
-        await setup.report(transmitting: true)
+        await setup.report(transmitting: true, behind: 1)
         await setup.pass(.seconds(8))
         #expect(try await tone.value == .radioNotTransmitting)
     }
