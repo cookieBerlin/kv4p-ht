@@ -47,6 +47,7 @@ public final class ControllerAccess {
     public void rssi(boolean on) { controller.setRssi(on); }
     public void txAllowed(boolean on) { controller.setTxAllowed(on); }
     public void freeDv(boolean on) { controller.setFreeDv2400b(on); }
+    public void squelchOpen(boolean on) { controller.setSquelchOpenOverride(on); }
     public void openAudio() { controller.openAudio(); }
     public void closeAudio() { controller.closeAudio(); }
     public void stop() { controller.stop(); }

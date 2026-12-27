@@ -6,7 +6,7 @@
       "name": "packaged firmware",
       "input": {},
       "expected": {
-        "version": 17
+        "version": 19
       }
     }
   ]
