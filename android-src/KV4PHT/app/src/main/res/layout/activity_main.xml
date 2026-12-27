@@ -72,6 +72,24 @@
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
+            <!-- Shown while the radio is simulated. -->
+            <TextView
+                android:id="@+id/simulatorBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/over_s9"
+                android:drawableStart="@drawable/ic_info_outline"
+                android:drawableTint="@color/black"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:textColor="@color/black"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <!-- Upright: frequency above the lists. Low screens: side by side, see MainLayout. -->
             <androidx.appcompat.widget.LinearLayoutCompat
                 android:id="@+id/mainPane"

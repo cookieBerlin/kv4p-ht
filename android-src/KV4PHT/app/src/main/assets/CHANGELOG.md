@@ -4,6 +4,9 @@
 
 ### Added
 
+- A simulated radio to try the app without hardware: choose *Simulator* under *Connect radio*. It receives
+  signals and APRS packets, answers your chat messages, and nothing is transmitted or sent to the internet.
+  What it sends and receives is marked *Simulator* and cannot be sent again over a real radio.
 - Two VFOs, A and B: switch between them, each keeps its own frequency.
 - Up and down buttons that step through memories or frequencies.
 - Squelch on the home screen.

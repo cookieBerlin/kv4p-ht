@@ -38,15 +38,17 @@ public class WrapRowLayout extends ViewGroup {
     protected void onMeasure(int widthSpec, int heightSpec) {
         int available = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
         int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        // A group wider than the row wraps its own text.
+        int atMost = MeasureSpec.makeMeasureSpec(Math.max(0, available), MeasureSpec.AT_MOST);
         View first = getChildAt(0);
         View second = getChildAt(1);
-        first.measure(unspecified, unspecified);
-        second.measure(unspecified, unspecified);
+        first.measure(atMost, unspecified);
+        second.measure(atMost, unspecified);
         wrapped = first.getMeasuredWidth() + second.getMeasuredWidth() > available;
         int height = wrapped ? first.getMeasuredHeight() + second.getMeasuredHeight()
             : Math.max(first.getMeasuredHeight(), second.getMeasuredHeight());
         setMeasuredDimension(MeasureSpec.getSize(widthSpec),
-            height + getPaddingTop() + getPaddingBottom());
+            Math.max(getSuggestedMinimumHeight(), height + getPaddingTop() + getPaddingBottom()));
     }
 
     @Override
@@ -55,10 +57,15 @@ public class WrapRowLayout extends ViewGroup {
         View second = getChildAt(1);
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         int width = right - left;
+        // Centres the content in a row that is higher because of its minimum height.
+        int content = wrapped ? first.getMeasuredHeight() + second.getMeasuredHeight()
+            : Math.max(first.getMeasuredHeight(), second.getMeasuredHeight());
+        int start = getPaddingTop()
+            + Math.max(0, bottom - top - getPaddingTop() - getPaddingBottom() - content) / 2;
         place(first, rtl ? width - getPaddingRight() - first.getMeasuredWidth() : getPaddingLeft(),
-            getPaddingTop());
+            start);
         place(second, rtl ? getPaddingLeft() : width - getPaddingRight() - second.getMeasuredWidth(),
-            wrapped ? getPaddingTop() + first.getMeasuredHeight() : getPaddingTop());
+            wrapped ? start + first.getMeasuredHeight() : start);
     }
 
     private static void place(View view, int left, int top) {

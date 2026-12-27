@@ -97,7 +97,7 @@ public class ConnectRadioActivity extends AppCompatActivity implements ConnectRa
         // connected Bluetooth radio still belongs in the Bluetooth section, paired or not.
         RadioDeviceInfo active = state.getActiveDevice();
         boolean bluetoothSectionVisible = active == null
-                || active.getKind() == RadioDeviceInfo.Kind.BLE;
+                || active.getKind() != RadioDeviceInfo.Kind.USB;
         if (state.getPairedBleDevices().isEmpty() && bluetoothSectionVisible) {
             rows.add(ConnectRadioAdapter.Row.status(
                     getString(R.string.connect_radio_no_paired)));
@@ -107,6 +107,9 @@ public class ConnectRadioActivity extends AppCompatActivity implements ConnectRa
         }
         for (RadioDeviceInfo device : state.getDiscoveredBleDevices()) {
             rows.add(ConnectRadioAdapter.Row.device(device));
+        }
+        if (state.getSimulator() != null) {
+            rows.add(ConnectRadioAdapter.Row.device(state.getSimulator()));
         }
         moveActiveToTop(rows, active);
         adapter.submit(rows);
@@ -187,7 +190,9 @@ public class ConnectRadioActivity extends AppCompatActivity implements ConnectRa
         if (radioAudioService == null) {
             return;
         }
-        if (device.getKind() == RadioDeviceInfo.Kind.USB) {
+        if (device.getKind() == RadioDeviceInfo.Kind.SIMULATOR) {
+            radioAudioService.connectSimulator();
+        } else if (device.getKind() == RadioDeviceInfo.Kind.USB) {
             radioAudioService.connectUsb(device.getId());
         } else {
             radioAudioService.connectBle(device.getId());
@@ -196,7 +201,12 @@ public class ConnectRadioActivity extends AppCompatActivity implements ConnectRa
 
     @Override
     public void onDisconnect(RadioDeviceInfo device) {
-        if (radioAudioService != null) {
+        if (radioAudioService == null) {
+            return;
+        }
+        if (device.getKind() == RadioDeviceInfo.Kind.SIMULATOR) {
+            radioAudioService.disconnectSimulator();
+        } else {
             radioAudioService.disconnectBle();
         }
     }

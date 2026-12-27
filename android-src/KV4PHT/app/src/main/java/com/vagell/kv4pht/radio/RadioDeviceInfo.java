@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /** Immutable description of one radio that can be shown in the Connect radio screen. */
 public final class RadioDeviceInfo {
-    public enum Kind { USB, BLE }
+    public enum Kind { USB, BLE, SIMULATOR }
 
     private final Kind kind;
     private final String id;
@@ -85,6 +85,9 @@ public final class RadioDeviceInfo {
     }
 
     public String displayNameWithTransport() {
+        if (kind == Kind.SIMULATOR) {
+            return name;
+        }
         return name + (kind == Kind.USB ? " (USB)" : " (BT)");
     }
 

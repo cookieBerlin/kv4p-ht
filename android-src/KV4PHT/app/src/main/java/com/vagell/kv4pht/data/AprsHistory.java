@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 /**
@@ -15,6 +16,7 @@ import java.util.function.LongSupplier;
  * calls read the database, so none belongs on the main thread.
  */
 public class AprsHistory {
+    private BooleanSupplier simulating = () -> false;
     private static final long DAY_MS = 24 * 60 * 60_000L;
     /** SQLite takes no more values than this in one statement. */
     private static final int CHUNK = 500;
@@ -82,10 +84,14 @@ public class AprsHistory {
 
     /** For an event just inserted. */
     void onInsert(AprsEvent event, long id) {
-        if (shouldKeep(event)) return;
+        boolean unkept = !shouldKeep(event);
+        // What comes from APRS-IS is real, whatever the radio is.
+        boolean madeUp = simulating.getAsBoolean() && !event.isInternetOnly();
+        if (!unkept && !madeUp) return;
         AprsEventFlags flags = new AprsEventFlags();
         flags.eventId = id;
-        flags.unkept = true;
+        flags.unkept = unkept;
+        flags.simulated = madeUp;
         database.aprsHistoryDao().save(flags);
     }
 
@@ -105,6 +111,7 @@ public class AprsHistory {
         for (int i = Math.min(found.size(), limit) - 1; i >= 0; i--) {
             AprsFeedRow row = AprsFeedRow.fromRoom(found.get(i));
             row.stored = found.get(i).stored;
+            row.simulated = found.get(i).simulated;
             rows.add(row);
         }
         return new Page(rows, hasMore);
@@ -167,6 +174,15 @@ public class AprsHistory {
             messages.add(AprsPersistenceMapper.toDomain(entity));
         }
         return messages;
+    }
+
+    /** Says, on the writing thread, whether what is inserted now comes from the simulator. */
+    public void markSimulatedWhile(BooleanSupplier supplier) {
+        simulating = supplier;
+    }
+
+    public Set<Long> simulatedIds() {
+        return new HashSet<>(database.aprsHistoryDao().simulatedIds());
     }
 
     public Set<Long> resentIds() {

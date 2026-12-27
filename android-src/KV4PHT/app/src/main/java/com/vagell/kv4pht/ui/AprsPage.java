@@ -80,6 +80,10 @@ final class AprsPage implements APRSAdapter.Rows {
         /** {@code done} learns on the main thread whether the message was taken. */
         void sendMessage(String to, String text, Consumer<Boolean> done);
         void sendMessageAgain(String to, String text, long replacedId);
+        /** Whether the radio is the simulator now. */
+        default boolean isSimulator() {
+            return false;
+        }
     }
 
     private final Activity activity;

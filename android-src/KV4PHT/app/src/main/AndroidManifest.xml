@@ -66,6 +66,10 @@
             android:exported="false"
             android:theme="@style/Theme.KV4PHT" />
         <activity
+            android:name=".ui.SimulatorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
             android:name=".ui.ManageMemoriesActivity"
             android:exported="false"
             android:theme="@style/Theme.KV4PHT" />
