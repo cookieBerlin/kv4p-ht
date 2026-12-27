@@ -13,7 +13,7 @@ own, with its version, build and date.
 - A warning when the radio's board configuration (NVS) is missing, and crash reports of the radio in
   problem reports.
 - VFO A and B on the home screen, kept on each device. 🖥 ⌘1 and ⌘2 select them, ⌥⌘↑ and ⌥⌘↓ go up and down.
-- RX/TX and APRS lights, and a Squelch menu below the S-meter.
+- RX/TX and APRS lights, and a Squelch choice beside the S-meter.
 
 ### Changed
 
@@ -25,8 +25,6 @@ own, with its version, build and date.
 - On repeater channels the app no longer acknowledges messages or digipeats by itself.
 - *Report a problem* opens the issue in the repository that builds this version.
 - **Push to talk** waits while a beacon goes out first, and the status says so.
-- The note about hidden memories stands at the end of the list; with very large text, **Scan** and **+** scroll with
-  the list.
 - 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
 - With the nightly build of firmware 17 the app still works, and recommends the update.
 - When the radio rejects the settings, the status says so instead of *applying settings…*, and tuning again retries.
