@@ -88,7 +88,6 @@ struct RadioHeader: View {
     @Bindable var model: RadioViewModel
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var sizeClass
-        @Environment(\.verticalSizeClass) private var heightClass
     #endif
     @Environment(\.dynamicTypeSize) private var textSize
     /// The level while the squelch mark is being dragged (ADR-0050).
@@ -116,39 +115,39 @@ struct RadioHeader: View {
         #endif
     }
 
-    /// A phone on its side: the VFOs and the squelch stand beside the S-meter, to leave room below.
-    private var isShort: Bool {
-        #if os(iOS)
-            heightClass == .compact
-        #else
-            false
-        #endif
-    }
+    /// The height of the bars of the S-meter with the room of their squelch mark.
+    private static let meterHeight: CGFloat = 28
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Where the height is short, the title and the lights stand in the line of the frequency.
-            if !isTitleInFrequencyRow {
-                titleRow
-            }
-            frequency
-            if isShort {
+            // With the accessibility text sizes, one thing below the other. Otherwise the VFOs and the squelch stand
+            // in lines that are there anyway and keep their height, so that a phone on its side keeps its room.
+            if textSize.isAccessibilitySize {
+                title
                 HStack {
                     vfoButtons
-                    meter
-                    squelchMenu(withSymbol: true)
+                    Spacer(minLength: 8)
+                    VStack(alignment: .leading) { lights }
                 }
-            } else {
+                disconnect
+                frequency
                 meter
-                // With large text on a narrow screen, the squelch goes without its symbol to stay on the line.
-                ViewThatFits(in: .horizontal) {
-                    controlRow(withSymbol: true)
-                    controlRow(withSymbol: false)
+                squelchChoice
+            } else {
+                titleRow
+                frequency
+                HStack {
+                    meter
+                    squelchChoice.frame(height: Self.meterHeight)
                 }
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             if !isCompact {
-                VolumeSlider(model: model)
+                HStack {
+                    VolumeSlider(model: model)
+                    if !textSize.isAccessibilitySize {
+                        lights
+                    }
+                }
             }
         }
         .padding(.horizontal)
@@ -158,33 +157,28 @@ struct RadioHeader: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
-    private var isTitleInFrequencyRow: Bool {
-        isShort && !textSize.isAccessibilitySize
-    }
-
-    /// The VFO or the memory the radio is on, and the lights; with the accessibility text sizes one below the other.
-    @ViewBuilder private var titleRow: some View {
-        if textSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
-                title
-                ViewThatFits(in: .horizontal) {
-                    HStack { lights }
-                    VStack(alignment: .leading) { lights }
+    /// The VFOs, the name of the memory the radio is on, the lights where there is no volume line, and the way to
+    /// disconnect. The line has the height of its text; the buttons reach beyond it, so that the frequency stays put.
+    private var titleRow: some View {
+        Text(verbatim: " ").font(.headline).hidden()
+            .frame(maxWidth: .infinity)
+            .overlay {
+                HStack {
+                    vfoButtons
+                    title
+                    Spacer(minLength: 0)
+                    if isCompact {
+                        lights
+                    }
+                    disconnect
                 }
-                disconnect
             }
-        } else {
-            HStack(alignment: .firstTextBaseline) {
-                title
-                Spacer()
-                lights
-                disconnect
-            }
-        }
     }
 
-    private var title: some View {
-        Text(model.tuningTitle).font(.headline).lineLimit(1)
+    @ViewBuilder private var title: some View {
+        if let name = model.activeMemoryName {
+            Text(name).font(.headline).lineLimit(1)
+        }
     }
 
     /// With room for it, the connection ends here or in the settings; without one, it is made where PTT stands
@@ -195,6 +189,7 @@ struct RadioHeader: View {
                 Task { await model.disconnect() }
             } label: {
                 Label("Disconnect", systemImage: "eject")
+                    .lineLimit(1)
                     #if os(iOS)
                         // A finger needs 44 pt; the line keeps its height, so the frequency stays put.
                         .frame(minHeight: 44)
@@ -203,20 +198,13 @@ struct RadioHeader: View {
             }
             .buttonStyle(.borderless)
             .font(.callout)
+            .fixedSize()
             #if os(iOS)
                 .padding(.vertical, -12)
                 // The system's blue is too faint for this small text on the grey of the header (ADR-0062).
                 .tint(Color.strongAccent)
             #endif
             .help(ControlHelp.disconnect)
-        }
-    }
-
-    private func controlRow(withSymbol: Bool) -> some View {
-        HStack {
-            vfoButtons
-            Spacer(minLength: 8)
-            squelchMenu(withSymbol: withSymbol)
         }
     }
 
@@ -342,17 +330,12 @@ struct RadioHeader: View {
             Task { await model.selectVFO(vfo) }
         } label: {
             // A check mark besides the fill, so that the choice does not show by colour alone.
-            HStack(spacing: 2) {
-                if isSelected {
-                    Image(systemName: "checkmark").font(.caption.weight(.bold))
-                }
-                Text(vfo.label).font(.headline)
-            }
-            #if os(iOS)
-                .frame(minWidth: 24, minHeight: 32)
-            #endif
+            Text(verbatim: isSelected ? "✓ \(vfo.label)" : vfo.label)
+                .font(.headline)
+                #if os(iOS)
+                    .frame(minWidth: 20, minHeight: 22)
+                #endif
         }
-        .controlSize(.large)
         .disabled(!model.canSelectVFO)
         .help(model.vfoText(vfo))
         .accessibilityLabel(vfo.name)
@@ -366,32 +349,22 @@ struct RadioHeader: View {
         }
     }
 
-    /// The squelch with a control that is seen; the mark on the S-meter stays.
-    private func squelchMenu(withSymbol: Bool) -> some View {
-        Menu {
+    /// The squelch with a control that is seen, like the choice of the group; the mark on the S-meter stays.
+    private var squelchChoice: some View {
+        HStack(spacing: 0) {
+            Text("Squelch")
             Picker("Squelch", selection: Binding(get: { model.squelch }, set: { model.changeSquelch(to: $0) })) {
                 ForEach(Array(SquelchMark.levels), id: \.self) { level in
                     Text("\(level)").tag(level)
                 }
             }
-        } label: {
-            Group {
-                if withSymbol {
-                    Label(model.squelchButtonTitle, systemImage: "slider.horizontal.3")
-                } else {
-                    Text(model.squelchButtonTitle)
-                }
-            }
-            #if os(iOS)
-                .frame(minHeight: 32)
-            #endif
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("squelch")
         }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .fixedSize()
+        .fixedSize(horizontal: true, vertical: false)
         .disabled(!model.canChangeSquelch)
         .help(ControlHelp.squelch)
-        .accessibilityIdentifier("squelch")
     }
 
     /// A phone and the column of an iPad are about as wide and also hold − and +; the Mac has the room for more.
@@ -406,22 +379,13 @@ struct RadioHeader: View {
     private var frequency: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             FrequencyField(model: model, size: frequencySize)
-                .dynamicTypeSize(...DynamicTypeSize.large)
-            // An instrument, like the frequency in its size of its own: with a larger unit, the line no longer
-            // fits a phone or the column of an iPad and is cut off at both ends.
             Text("MHz").foregroundStyle(Color.strongSecondary).fixedSize()
-                .dynamicTypeSize(...DynamicTypeSize.large)
-            if isTitleInFrequencyRow {
-                title.padding(.leading, 8)
-                Spacer()
-                lights
-                disconnect
-            } else {
-                Spacer()
-            }
+            Spacer()
             FrequencyStepButtons(model: model)
-                .dynamicTypeSize(...DynamicTypeSize.large)
         }
+        // An instrument, like the frequency in its size of its own: with a larger unit, the line no longer
+        // fits a phone or the column of an iPad and is cut off at both ends.
+        .dynamicTypeSize(...DynamicTypeSize.large)
     }
 }
 

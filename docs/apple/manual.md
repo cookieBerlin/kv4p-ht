@@ -70,10 +70,10 @@ the `KV4PHT` scheme (signed to run locally, no developer account needed), or see
 
 The structure is the same on all devices, and similar to the Android app:
 
-- **On top:** the VFO or the memory the radio is on, the **RX/TX** and **APRS** lights, the frequency with **−** and
-  **+**, the S-meter, the VFO buttons **A** and **B** and the **Squelch** menu; 🖥 and on a wide 📱 iPad, while
-  connected, a small **Disconnect** at the top right. 📱 With the iPhone turned sideways, the VFO buttons and the
-  squelch menu stand beside the S-meter. Type a frequency and press Return to tune, or step it (see *Receiving*).
+- **On top:** the VFO buttons **A** and **B**, the name of the memory the radio is on, the **RX/TX** and **APRS**
+  lights, the frequency with **−** and **+**, and the S-meter with the choice of **Squelch**; 🖥 and on a wide 📱 iPad,
+  the lights stand beside the volume and, while connected, a small **Disconnect** at the top right. 📱 With the largest
+  text sizes, these stand one below the other. Type a frequency and press Return to tune, or step it (see *Receiving*).
 - **Below:** the memories, APRS and the map. 🖥 and on a wide 📱 iPad the header, the memories and **Push to talk**
   form a column on the left, and beside it a switch between **Packets**, **Chats** and **Map**, each with its symbol
   and name, or its symbol alone with large text, reaches from the top to the bottom of the window. With APRS switched off (⚙ **Settings → Pages**), the map has that side to itself; with both
@@ -170,7 +170,7 @@ disconnect yourself:
 ## Receiving
 
 - **VFO A and B:** two frequencies of your own. **A** or **B** tunes to it, also from a memory or a scan, and the
-  button of the VFO the radio is on is filled. What you type or step changes this VFO only; a memory leaves both as
+  button of the VFO the radio is on is filled and has a check mark. What you type or step changes this VFO only; a memory leaves both as
   they are. They are kept on this device and not synced. Without a stored one, a VFO starts at 144.000 MHz (UHF:
   435.000 MHz). 🖥 **VFO A** ⌘1 and **VFO B** ⌘2 are in the *Radio* menu.
 - **Up and down:** on a VFO, **+** and **−** step by one channel (12.5 or 25 kHz) and stop at the limits of the radio.
@@ -193,7 +193,7 @@ disconnect yourself:
   - For a station a little off the raster, step by the digit exactly: 🖥 hold ⌥, 📱 hold the digit for a moment before
     you swipe.
   - With VoiceOver, swipe up or down on the frequency to step it by one channel.
-- **Bandwidth:** 12.5 or 25 kHz. **Squelch:** 0 (open) to 8, chosen in the **Squelch** menu below the S-meter. With 0, the speaker is always on, also without a
+- **Bandwidth:** 12.5 or 25 kHz. **Squelch:** 0 (open) to 8, chosen under **Squelch** beside the S-meter. With 0, the speaker is always on, also without a
   signal; the settings warn about it in red.
 - **TX/RX tone (CTCSS):** one of the 38 standard tones or *None*.
 - **High power** and the **audio filters** (pre-emphasis, high-pass, low-pass).

@@ -155,7 +155,7 @@ out and why. A beacon is imported as a beacon: it only transmits, and you listen
 ## Why does the list show fewer memories than I imported?
 
 With a radio connected, the list shows only the memories its module receives: a 2 m radio hides those for 70 cm,
-and the other way round. The line at the end of the list says how many are hidden. They show again when a radio for their
+and the other way round. The line below the list says how many are hidden. They show again when a radio for their
 band is connected, and ⚙ **Settings** → *Memories* always shows all of them.
 
 ## Why does the app not download the DARC repeater lists itself?
