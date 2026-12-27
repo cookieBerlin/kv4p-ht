@@ -41,6 +41,12 @@ public class AppSetting {
     public static final String SETTING_APRS_ICON = "aprsIcon";
     public static final String SETTING_APRS_HISTORY_WINDOW = "aprsHistoryWindow";
     public static final String SETTING_APRS_DESTINATION_FILTER = "aprsDestinationFilter";
+    public static final String SETTING_APRS_LIST_FILTER = "aprsListFilter";
+    public static final String SETTING_APRS_UNITS = "aprsUnits";
+    public static final String SETTING_APRS_KEEP_PACKETS = "aprsKeepPackets";
+    public static final String SETTING_APRS_KEEP_INTERNET = "aprsKeepInternetPackets";
+    public static final String SETTING_APRS_KEEP_DAYS = "aprsKeepPacketDays";
+    public static final String SETTING_APRS_KEEP_MESSAGES_DAYS = "aprsKeepMessageDays";
     public static final String SETTING_APRS_RETRY_MESSAGES = "aprsRetryMessages";
     public static final String SETTING_CALLSIGN = "callsign";
     public static final String SETTING_STICKY_PTT = "stickyPTT";

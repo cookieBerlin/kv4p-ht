@@ -63,6 +63,7 @@ import androidx.appcompat.widget.PopupMenu;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.databinding.DataBindingUtil;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -74,7 +75,6 @@ import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.vagell.kv4pht.BR;
 import com.vagell.kv4pht.R;
-import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
@@ -156,6 +156,7 @@ public class MainActivity extends AppCompatActivity {
     private final HiddenMemoriesFooter hiddenFooter = new HiddenMemoriesFooter();
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
+    private AprsPage aprsPage;
 
     private final ThreadPoolExecutor threadPoolExecutor = new ThreadPoolExecutor(2, 10, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
 
@@ -281,6 +282,7 @@ public class MainActivity extends AppCompatActivity {
             })
             .show());
         aprsRecyclerView.setAdapter(aprsAdapter);
+        aprsPage = new AprsPage(this, new AprsHost(), viewModel.getAppDb(), aprsAdapter);
         aprsRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -620,6 +622,7 @@ public class MainActivity extends AppCompatActivity {
                         : layoutManager.getDecoratedTop(anchorView) - aprsRecyclerView.getPaddingTop();
                     aprsAdapter.setAprsFeed(aprsFeed);
                     aprsAdapter.notifyDataSetChanged();
+                    aprsPage.onFeed(aprsFeed);
                     if (autoScroll && aprsFeed != null && !aprsFeed.isEmpty()) {
                         aprsRecyclerView.scrollToPosition(aprsFeed.size() - 1);
                     } else {
@@ -741,6 +744,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (dataBlocked) return;
+        aprsPage.close();
         if (stationQuestion != null) stationQuestion.dismiss();
         unregisterReceiver(usbReceiver);
         unregisterReceiver(serviceShutdownReceiver);
@@ -975,6 +979,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         activeScreenType = screenType;
+        if (screenType == ScreenType.SCREEN_CHAT && aprsPage != null) aprsPage.refreshPosition();
         if (radioControls != null) radioControls.setVoiceScreen(screenType == ScreenType.SCREEN_VOICE);
     }
 
@@ -1180,6 +1185,7 @@ public class MainActivity extends AppCompatActivity {
             aprsAdapter.notifyDataSetChanged();
         }
 
+        aprsPage.applySettings(settings);
         RadioAudioService service = radioAudioService;
         if (service == null) {
             return;
@@ -1201,9 +1207,6 @@ public class MainActivity extends AppCompatActivity {
             settings.getOrDefault(AppSetting.SETTING_APRS_IS_DISPLAY, DEFAULT_BOOLEAN_FALSE)));
         service.setAprsIgateEnabled(Boolean.parseBoolean(
             settings.getOrDefault(AppSetting.SETTING_APRS_IGATE, DEFAULT_BOOLEAN_FALSE)));
-        service.setAprsHistoryWindow(AprsFeedPolicy.HISTORY_ALL);
-        service.setAprsDestinationFilter(settings.getOrDefault(
-            AppSetting.SETTING_APRS_DESTINATION_FILTER, AprsFeedPolicy.DESTINATION_ALL));
     }
 
     private void applyAprsPositionAccuracy(RadioAudioService service, String accuracy) {
@@ -2026,6 +2029,9 @@ public class MainActivity extends AppCompatActivity {
             case REQUEST_FIRMWARE:
                 handleFirmwareResult(resultCode, data);
                 break;
+            case AprsPage.REQUEST_EXPORT:
+                aprsPage.onExportChosen(resultCode, data);
+                break;
             case REQUEST_FIND_REPEATERS:
                 handleFindRepeatersResult(resultCode);
                 break;
@@ -2082,6 +2088,37 @@ public class MainActivity extends AppCompatActivity {
     private void handleFindRepeatersResult(int resultCode) {
         if (resultCode == Activity.RESULT_OK) {
             reloadMemories();
+        }
+    }
+
+    /** What the APRS page needs from this screen. */
+    private final class AprsHost implements AprsPage.Host {
+        @Override public RadioAudioService service() {
+            return radioAudioService;
+        }
+
+        @Override public String callsign() {
+            return callsign == null ? "" : callsign;
+        }
+
+        @Override public boolean canSend() {
+            return TransmitPermission.canSendOnAir(callsign, listenOnly);
+        }
+
+        @Override public boolean isOnScreen() {
+            return activeScreenType == ScreenType.SCREEN_CHAT && getLifecycle().getCurrentState()
+                .isAtLeast(Lifecycle.State.RESUMED);
+        }
+
+        @Override public void fillRecipient(String recipient) {
+            ((EditText) findViewById(R.id.textChatTo)).setText(recipient);
+            findViewById(R.id.textChatInput).requestFocus();
+        }
+
+        @Override public void requestLocation(Runnable granted) {
+            ensurePermissions(List.of(Manifest.permission.ACCESS_FINE_LOCATION), allGranted -> {
+                if (Boolean.TRUE.equals(allGranted)) granted.run();
+            });
         }
     }
 

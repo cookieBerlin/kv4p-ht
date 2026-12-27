@@ -108,10 +108,7 @@
     <string name="beacon_my_position">广播我的位置</string>
     <string name="vhf_beacon_frequency">VHF信标频率</string>
     <string name="uhf_beacon_frequency">UHF信标频率</string>
-    <string name="aprs_message_filter">消息筛选</string>
     <string name="aprs_retry_send">重试发送</string>
-    <string name="aprs_show_all">显示全部</string>
-    <string name="aprs_only_mine">仅显示我的</string>
     <string name="aprs_delivery_pending">消息正在等待确认</string>
     <string name="aprs_delivery_delivered">消息已确认</string>
     <string name="aprs_delivery_rejected">消息已被拒绝</string>
@@ -384,4 +381,69 @@
     <string name="whats_new_all">全部更改</string>
     <string name="newer_data_title">请更新应用</string>
     <string name="newer_data_message">这些数据由更新版本的应用写入。没有任何内容被更改或删除。请重新安装较新的版本以继续使用。</string>
+    <string name="aprs_filter">筛选</string>
+    <string name="aprs_export">导出</string>
+    <string name="aprs_clear_filter">清除筛选</string>
+    <string name="aprs_filter_summary">筛选：%1$s</string>
+    <string name="aprs_filter_callsign">呼号</string>
+    <string name="aprs_filter_callsign_help">在所有已保存内容的发件人或收件人中查找。</string>
+    <string name="aprs_only_for_me">仅与我相关</string>
+    <string name="aprs_only_for_me_help">发自或发给您呼号（任意 SSID）的消息。</string>
+    <string name="aprs_needs_callsign">请在设置中填写您的呼号。</string>
+    <string name="aprs_filter_types">类型</string>
+    <string name="aprs_filter_types_help">未选择时显示所有类型。</string>
+    <string name="aprs_type_messages">消息</string>
+    <string name="aprs_type_positions">位置</string>
+    <string name="aprs_type_objects">对象</string>
+    <string name="aprs_type_weather">气象</string>
+    <string name="aprs_type_status">状态</string>
+    <string name="aprs_type_capabilities">台站能力</string>
+    <string name="aprs_type_other">其他</string>
+    <string name="aprs_export_csv">CSV</string>
+    <string name="aprs_export_raw">原始数据包</string>
+    <string name="aprs_exported">已导出。</string>
+    <string name="aprs_export_failed">无法保存导出文件。</string>
+    <string name="aprs_load_more">加载更多</string>
+    <string name="aprs_show_distances">显示距离</string>
+    <string name="aprs_empty">还没有 APRS 数据包。请调到您所在地区的 APRS 频率，例如 144.800 或 144.390 MHz。</string>
+    <string name="aprs_empty_filtered">没有符合筛选条件的数据包。</string>
+    <string name="aprs_stored">已保存</string>
+    <string name="aprs_not_stored">未保存：应用结束时删除</string>
+    <string name="aprs_times">×%1$d</string>
+    <string name="aprs_more_for_packet">此数据包的更多操作</string>
+    <string name="aprs_reply">回复</string>
+    <string name="aprs_units">单位</string>
+    <string name="aprs_units_system">跟随系统</string>
+    <string name="aprs_units_metric">公制</string>
+    <string name="aprs_units_imperial">英制</string>
+    <string name="aprs_history">历史记录</string>
+    <string name="aprs_keep_packets">保存数据包</string>
+    <string name="aprs_keep_packets_help">关闭后，新的数据包和聊天会随应用结束而删除。</string>
+    <string name="aprs_keep_for">数据包保存时间</string>
+    <string name="aprs_keep_internet">保存互联网数据包</string>
+    <string name="aprs_keep_internet_help">仅来自 APRS-IS 的数据包可能很多。发给您的消息始终保留。</string>
+    <string name="aprs_keep_messages_for">消息保存时间</string>
+    <string name="aprs_days_1">1 天</string>
+    <string name="aprs_days_7">7 天</string>
+    <string name="aprs_days_30">30 天</string>
+    <string name="aprs_days_90">90 天</string>
+    <string name="aprs_days_365">1 年</string>
+    <string name="aprs_days_unlimited">不限</string>
+    <string name="aprs_stored_count">已保存数据包：%1$d</string>
+    <string name="aprs_delete_all">删除所有数据包…</string>
+    <string name="aprs_delete_all_title">删除所有数据包？</string>
+    <string name="aprs_delete_all_message">这将删除列表中的所有数据包，包括已保存的数据包和聊天。</string>
+    <string name="aprs_delete_stored_title">删除已保存的数据包？</string>
+    <string name="aprs_delete_stored_message">新数据包将不再保存。已保存的可以保留或立即删除。</string>
+    <string name="aprs_keep_stored">保留</string>
+    <string-array name="aprs_compass">
+        <item>北</item>
+        <item>东北</item>
+        <item>东</item>
+        <item>东南</item>
+        <item>南</item>
+        <item>西南</item>
+        <item>西</item>
+        <item>西北</item>
+    </string-array>
 </resources>

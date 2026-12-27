@@ -51,7 +51,6 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
-import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.radio.AccessTone;
@@ -90,6 +89,7 @@ public class SettingsActivity extends AppCompatActivity {
     };
     private final ExecutorService threadPoolExecutor = Executors.newSingleThreadExecutor();
     private MainViewModel viewModel = null;
+    private AprsHistorySection aprsHistorySection;
     private boolean hasHighLowPowerSwitch = false;
     private int firmwareVersion = -1;
     public static final String EXTRA_RF_POWER_HIGH = "rfPowerHigh";
@@ -154,6 +154,7 @@ public class SettingsActivity extends AppCompatActivity {
         populateAprsFrequencies();
         populateAccessToneOptions();
         populateAprsIcons();
+        aprsHistorySection = new AprsHistorySection(this, viewModel.getAppDb(), () -> radioAudioService);
         populateRadioOptions();
         populateVersions();
         populatePhysicalButtonOptions();
@@ -225,6 +226,7 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         threadPoolExecutor.shutdown();
+        if (aprsHistorySection != null) aprsHistorySection.close();
     }
 
     private void setDropdownOptions(int viewId, List<String> options) {
@@ -252,8 +254,6 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void populateAprsOptions() {
         setDropdownOptions(R.id.aprsPositionAccuracyTextView, List.of("Exact", "Approx"));
-        setDropdownOptions(R.id.aprsDestinationFilterTextView, List.of(
-            getString(R.string.aprs_show_all), getString(R.string.aprs_only_mine)));
     }
 
     private void populateAccessToneOptions() {
@@ -459,9 +459,6 @@ public class SettingsActivity extends AppCompatActivity {
                 }
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_POSITION_ACCURACY, R.id.aprsPositionAccuracyTextView);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_ICON, R.id.aprsIconTextView);
-                this.<AutoCompleteTextView>findViewById(R.id.aprsDestinationFilterTextView).setText(
-                    destinationFilterLabel(
-                        settings.get(AppSetting.SETTING_APRS_DESTINATION_FILTER)), false);
                 this.<Switch>findViewById(R.id.aprsRetryMessagesSwitch).setChecked(
                     Boolean.parseBoolean(settings.getOrDefault(
                         AppSetting.SETTING_APRS_RETRY_MESSAGES, "true")));
@@ -469,6 +466,7 @@ public class SettingsActivity extends AppCompatActivity {
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_IGATE, R.id.aprsIgateSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_IS_DISPLAY,
                     R.id.aprsIsDisplaySwitch);
+                aprsHistorySection.show(settings);
                 setRadioSettingsFromIntent();
                 setDropdownIfPresent(settings, AppSetting.SETTING_MIN_2_M_TX_FREQ, R.id.min2mFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MAX_2_M_TX_FREQ, R.id.max2mFreqTextView, mhz);
@@ -503,13 +501,6 @@ public class SettingsActivity extends AppCompatActivity {
                 .setText(voiceModeOptions[getIntent().getBooleanExtra(EXTRA_FREEDV_2400B_ENABLED, false)
                     ? Math.min(1, voiceModeOptions.length - 1) : 0], false);
         }
-    }
-
-    private String destinationFilterLabel(String value) {
-        if (value != null && AprsFeedPolicy.DESTINATION_MINE.equalsIgnoreCase(value)) {
-            return getString(R.string.aprs_only_mine);
-        }
-        return getString(R.string.aprs_show_all);
     }
 
     public void closedCaptionsButtonClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
@@ -617,7 +608,6 @@ public class SettingsActivity extends AppCompatActivity {
         attachSwitch(R.id.aprsPageSwitch, this::setAprsPage);
         attachTextView(R.id.aprsPositionAccuracyTextView, this::setAprsPositionAccuracy);
         attachTextView(R.id.aprsIconTextView, this::setAprsIcon);
-        attachTextView(R.id.aprsDestinationFilterTextView, this::setAprsDestinationFilter);
         attachSwitch(R.id.aprsRetryMessagesSwitch, this::setAprsRetryMessages);
         attachTextView(R.id.min2mFreqTextView, text -> setMin2mTxFreq(extractPrefix(text)));
         attachTextView(R.id.max2mFreqTextView, text -> setMax2mTxFreq(extractPrefix(text)));
@@ -686,15 +676,6 @@ public class SettingsActivity extends AppCompatActivity {
         saveAppSettingAsync(AppSetting.SETTING_APRS_ICON, icon);
         if (radioAudioService != null) {
             radioAudioService.setAprsPositionIcon(getAPRSIconFromSettingChoice(getResources(), icon));
-        }
-    }
-
-    private void setAprsDestinationFilter(String destinationFilter) {
-        String value = getString(R.string.aprs_only_mine).equals(destinationFilter)
-            ? AprsFeedPolicy.DESTINATION_MINE : AprsFeedPolicy.DESTINATION_ALL;
-        saveAppSettingAsync(AppSetting.SETTING_APRS_DESTINATION_FILTER, value);
-        if (radioAudioService != null) {
-            radioAudioService.setAprsDestinationFilter(value);
         }
     }
 

@@ -426,6 +426,15 @@
                 android:layout_marginRight="24dp"
                 android:layout_marginTop="16dp"> <!-- displayed when user taps the bottom nav -->
 
+                <LinearLayout
+                    android:id="@+id/aprsPacketsPane"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                <include layout="@layout/aprs_tools" />
+
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/aprsRecyclerView"
                     android:layout_width="match_parent"
@@ -565,6 +574,8 @@
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
                 </LinearLayout>
+
+                </LinearLayout> <!-- aprsPacketsPane -->
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 

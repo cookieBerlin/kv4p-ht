@@ -40,12 +40,13 @@ import com.vagell.kv4pht.data.migrations.*;
         ChannelMemory.class,
         AprsPacketEntity.class,
         AprsEventEntity.class,
-        AprsFeedItem.class
+        AprsFeedItem.class,
+        AprsEventFlags.class
     }
 )
 @SuppressWarnings("java:S6548")
 public abstract class AppDatabase extends RoomDatabase {
-    public static final int VERSION = 10;
+    public static final int VERSION = 11;
     private static final String NAME = "kv4pht-db";
 
 
@@ -53,6 +54,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract ChannelMemoryDao channelMemoryDao();
     public abstract AprsPacketDao aprsPacketDao();
     public abstract AprsEventDao aprsEventDao();
+    public abstract AprsHistoryDao aprsHistoryDao();
 
     // Migrations
     public static final Migration MIGRATION_1_2 = new MigrationFrom1To2();
@@ -64,10 +66,12 @@ public abstract class AppDatabase extends RoomDatabase {
     public static final Migration MIGRATION_7_8 = new MigrationFrom7To8();
     public static final Migration MIGRATION_8_9 = new MigrationFrom8To9();
     public static final Migration MIGRATION_9_10 = new MigrationFrom9To10();
+    public static final Migration MIGRATION_10_11 = new MigrationFrom10To11();
 
     public static Migration[] migrations() {
         return new Migration[] {MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10};
+            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+            MIGRATION_10_11};
     }
 
     @SuppressWarnings({"java:S3077", "java:S3008"})

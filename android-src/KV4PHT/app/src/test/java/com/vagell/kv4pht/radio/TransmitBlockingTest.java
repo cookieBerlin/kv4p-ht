@@ -10,6 +10,7 @@ import android.app.Application;
 import androidx.room.Room;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.AprsFeedRepository;
+import com.vagell.kv4pht.data.AprsHistory;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.RoomAprsRepository;
 import com.vagell.kv4pht.javAX25.ax25.Packet;
@@ -365,7 +366,7 @@ public class TransmitBlockingTest {
         executor = Executors.newSingleThreadScheduledExecutor();
         database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase.class)
             .allowMainThreadQueries().build();
-        AprsFeedRepository feed = new AprsFeedRepository(database.aprsEventDao(), executor, () -> "N0CALL");
+        AprsFeedRepository feed = new AprsFeedRepository(new AprsHistory(database)::page, executor, () -> "N0CALL");
         AprsController controller = new AprsController(new RoomAprsRepository(database, feed),
             (AprsController.Callbacks) aprsCallbacks());
         controller.setTxDestination("APRS");

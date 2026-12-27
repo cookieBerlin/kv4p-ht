@@ -108,4 +108,9 @@
         <item name="android:textColor">@color/primary</item>
         <item name="android:textSize">16sp</item>
     </style>
+    <style name="Widget.KV4PHT.ToolIcon" parent="">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
 </resources>

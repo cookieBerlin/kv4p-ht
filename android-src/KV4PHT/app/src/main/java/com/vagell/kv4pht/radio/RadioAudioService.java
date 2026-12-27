@@ -85,6 +85,8 @@ import io.github.dkaukov.aprs.parser.Digipeater;
 import io.github.dkaukov.aprs.parser.Parser;
 import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.data.AprsFeedRepository;
+import com.vagell.kv4pht.data.AprsHistory;
+import com.vagell.kv4pht.data.AprsListFilter;
 import com.vagell.kv4pht.data.AprsFeedRow;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
@@ -348,6 +350,9 @@ public class RadioAudioService extends Service {
     private AprsController aprsController;
     private RoomAprsRepository aprsRepository;
     private AprsFeedRepository aprsFeedRepository;
+    private static final long APRS_PRUNE_INTERVAL_MS = 60 * 60_000L;
+    private AprsHistory aprsHistory;
+    private long nextAprsPruneMs;
     private boolean previousSessionPendingEventsFailed;
 
     /**
@@ -644,12 +649,42 @@ public class RadioAudioService extends Service {
         }
     }
 
-    public void setAprsHistoryWindow(String historyWindow) {
-        if (aprsFeedRepository != null) aprsFeedRepository.setHistoryWindow(historyWindow);
+    public void setAprsListFilter(AprsListFilter filter) {
+        if (aprsFeedRepository != null) aprsFeedRepository.setFilter(filter);
     }
 
-    public void setAprsDestinationFilter(String destinationFilter) {
-        if (aprsFeedRepository != null) aprsFeedRepository.setDestinationFilter(destinationFilter);
+    public void loadMoreAprsHistory() {
+        if (aprsFeedRepository != null) aprsFeedRepository.loadMore();
+    }
+
+    public boolean hasMoreAprsHistory() {
+        return aprsFeedRepository != null && aprsFeedRepository.hasMore();
+    }
+
+    /** Applies changed history limits to what is stored. */
+    public void pruneAprsHistory() {
+        executeAprs(() -> {
+            aprsHistory.prune();
+            aprsFeedRepository.refresh();
+        });
+    }
+
+    /** Empties the list and the store. */
+    public void deleteAllAprsEvents() {
+        executeAprs(() -> {
+            for (Long id : aprsHistory.allIds()) aprsController.failPendingMessage(id);
+            aprsHistory.deleteAll();
+            aprsFeedRepository.refresh();
+        });
+    }
+
+    /** Removes events from the list and the store; a message among them is not sent again. */
+    public void deleteAprsEvents(List<Long> ids) {
+        executeAprs(() -> {
+            for (Long id : ids) aprsController.failPendingMessage(id);
+            aprsHistory.delete(ids);
+            aprsFeedRepository.refresh();
+        });
     }
 
     public boolean getAprsBeaconPosition() {
@@ -785,7 +820,14 @@ public class RadioAudioService extends Service {
                 // A message still awaiting acknowledgement from a previous session must not be
                 // retransmitted after the app restarts. Fail it before the controller can load it.
                 aprsRepository.failPendingEventsFromPreviousSession();
+                aprsHistory.startSession();
+                aprsFeedRepository.refresh();
                 previousSessionPendingEventsFailed = true;
+                nextAprsPruneMs = System.currentTimeMillis() + APRS_PRUNE_INTERVAL_MS;
+            }
+            if (System.currentTimeMillis() >= nextAprsPruneMs) {
+                nextAprsPruneMs = System.currentTimeMillis() + APRS_PRUNE_INTERVAL_MS;
+                if (aprsHistory.prune()) aprsFeedRepository.refresh();
             }
             // Off, retries wait until APRS is on again.
             if (!aprsEnabled) return;
@@ -798,9 +840,10 @@ public class RadioAudioService extends Service {
 
     private AprsController createAprsController() {
         AppDatabase database = AppDatabase.getInstance(getApplicationContext());
-        aprsFeedRepository = new AprsFeedRepository(database.aprsEventDao(), aprsExecutor,
-            () -> station.callsign);
+        aprsHistory = new AprsHistory(database);
+        aprsFeedRepository = new AprsFeedRepository(aprsHistory::page, aprsExecutor, () -> station.callsign);
         aprsRepository = new RoomAprsRepository(database, aprsFeedRepository);
+        aprsRepository.setHistory(aprsHistory);
         AprsController controller = new AprsController(
             aprsRepository, new ServiceAprsCallbacks());
         controller.setCallsign(station.callsign);

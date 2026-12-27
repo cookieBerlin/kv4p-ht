@@ -1,0 +1,20 @@
+package com.vagell.kv4pht.data.migrations;
+
+import androidx.annotation.NonNull;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
+
+/** Adds what the packet list and the chats remember about an event. Nothing stored changes. */
+public class MigrationFrom10To11 extends Migration {
+    public MigrationFrom10To11() {
+        super(10, 11);
+    }
+
+    @Override
+    public void migrate(@NonNull SupportSQLiteDatabase database) {
+        database.execSQL("CREATE TABLE IF NOT EXISTS `aprs_event_flags` (`event_id` INTEGER NOT NULL, "
+            + "`unkept` INTEGER NOT NULL DEFAULT 0, `resent` INTEGER NOT NULL DEFAULT 0, "
+            + "PRIMARY KEY(`event_id`), FOREIGN KEY(`event_id`) REFERENCES `aprs_events`(`id`) "
+            + "ON UPDATE NO ACTION ON DELETE CASCADE )");
+    }
+}

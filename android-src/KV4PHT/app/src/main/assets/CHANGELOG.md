@@ -19,9 +19,16 @@
 - *Manage memories* in the settings: drag groups and memories into your order, move or delete several,
   rename or delete a group.
 - Import repeaters from a RepeaterBook CSV export or a DARC repeater list.
+- APRS: filter the list by callsign, for me or by type, and export it as CSV or raw packets.
+- APRS: distance and direction to a station, and metric or imperial units.
+- APRS: choose how long packets and messages are kept, delete single ones or all, and *Load more*
+  for older ones.
 
 ### Changed
 
+- APRS: the *Message filter* setting is now *Only for me* in the filter of the list.
+- APRS: packets older than 30 days and packets only from the internet are removed unless you choose
+  otherwise; messages for you stay.
 - The memory list shows kind and comment and asks before it deletes. It lists only what the
   connected radio receives and says how many memories are hidden.
 - The list, the scan and up and down follow your order of memories.
