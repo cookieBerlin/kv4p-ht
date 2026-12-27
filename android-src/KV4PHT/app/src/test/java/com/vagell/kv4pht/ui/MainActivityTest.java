@@ -36,6 +36,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.HashSet;
 import java.util.Set;
+import com.vagell.kv4pht.radio.RadioMode;
+import com.vagell.kv4pht.radio.Protocol;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -44,6 +49,7 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
@@ -149,5 +155,59 @@ public class MainActivityTest {
 
         activity.singleBeaconButtonClicked(null);
         assertTrue(sent[0]);
+    }
+
+    @Test public void pttIsIgnoredWhileAnAccessToneRuns() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).get();
+        activity.setContentView(R.layout.activity_main);
+        List<String> calls = new ArrayList<>();
+        boolean[] sending = {true};
+        setField(activity, "radioAudioService", new RadioAudioService() {
+            @Override public boolean isSendingAccessTone() { return sending[0]; }
+            @Override public boolean isTxAllowed() { return true; }
+            @Override public RadioMode getMode() { return RadioMode.TX; }
+            @Override public void startPtt() { calls.add("start"); }
+            @Override public void endPtt() { calls.add("end"); }
+        });
+        for (boolean sticky : new boolean[] {false, true}) {
+            setField(activity, "stickyPTT", sticky);
+            invoke(activity, "handlePttPress");
+            sending[0] = false;
+            invoke(activity, "handlePttRelease");
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+            sending[0] = true;
+        }
+        assertEquals(List.of(), calls);
+    }
+
+    @Test public void aRecreatedScreenTakesTheFrequencyFromTheRadio() throws Exception {
+        Shadows.shadowOf((android.app.Application) org.robolectric.RuntimeEnvironment.getApplication())
+            .grantPermissions("com.vagell.kv4pht.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).create().get();
+        RadioAudioService service = Robolectric.buildService(RadioAudioService.class).get();
+        // Flag 1 is RADIO_CONFIG_VALID, which this package cannot name.
+        ReflectionHelpers.callInstanceMethod(service.getRadioModule(), "seedFromDeviceState",
+            ReflectionHelpers.ClassParameter.from(Protocol.DeviceState.class, Protocol.DeviceState.builder()
+                .flags(1).memoryId(-1).freqRx(146.54f).freqTx(146.54f).build()));
+        setField(activity, "radioAudioService", service);
+
+        invoke(activity, "syncWithRunningRadio");
+        ShadowLooper.idleMainLooper();
+
+        Field frequency = MainActivity.class.getDeclaredField("activeFrequencyStr");
+        frequency.setAccessible(true);
+        assertEquals("146.5400", frequency.get(activity));
+    }
+
+    private static void setField(MainActivity activity, String name, Object value) throws Exception {
+        Field field = MainActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(activity, value);
+    }
+
+    private static void invoke(MainActivity activity, String name) throws Exception {
+        Method method = MainActivity.class.getDeclaredMethod(name);
+        method.setAccessible(true);
+        method.invoke(activity);
     }
 }

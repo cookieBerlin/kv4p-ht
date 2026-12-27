@@ -28,6 +28,7 @@ import android.content.pm.PackageManager;
 import android.content.ServiceConnection;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.text.Editable;
@@ -97,6 +98,7 @@ public class SettingsActivity extends AppCompatActivity {
     public static final String EXTRA_FILTER_HIGH = "filterHigh";
     public static final String EXTRA_FILTER_LOW = "filterLow";
     public static final String EXTRA_APRS_ICON = "aprsIcon";
+    public static final String EXTRA_SHOW_BEACON = "showBeacon";
 
     private RadioAudioService radioAudioService = null;
     private boolean radioAudioServiceBound = false;
@@ -277,6 +279,13 @@ public class SettingsActivity extends AppCompatActivity {
             (parent, view, position, id) -> saveAppSettingAsync(setting, stored.get(position)));
     }
 
+    /** Scrolls to the beacon frequency, for those who come from the notice about it. */
+    private void showBeaconSetting() {
+        View field = findViewById(R.id.aprsVhfBeaconFreqTextView);
+        field.post(() -> field.requestRectangleOnScreen(
+            new Rect(0, 0, field.getWidth(), field.getHeight()), true));
+    }
+
     private void showAccessTone(Map<String, String> settings) {
         AccessTone tone = AccessTone.fromSettings(settings.get(AppSetting.SETTING_ACCESS_TONE_HZ),
             settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
@@ -438,6 +447,9 @@ public class SettingsActivity extends AppCompatActivity {
                     BeaconFrequency.resolve(settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY),
                         RadioAudioService.RadioModuleType.UHF));
                 showAccessTone(settings);
+                if (getIntent().getBooleanExtra(EXTRA_SHOW_BEACON, false)) {
+                    showBeaconSetting();
+                }
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_POSITION_ACCURACY, R.id.aprsPositionAccuracyTextView);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_ICON, R.id.aprsIconTextView);
                 this.<AutoCompleteTextView>findViewById(R.id.aprsDestinationFilterTextView).setText(

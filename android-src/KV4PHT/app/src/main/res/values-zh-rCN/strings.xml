@@ -249,4 +249,7 @@
     <string name="access_tone_hz">%1$d Hz</string>
     <string name="access_tone_ms">%1$d 毫秒</string>
     <string name="access_tone_help">按住 PTT 旁的信号音按钮以打开中继台。</string>
+    <string name="beacon_notice_title">APRS 信标频率已更改</string>
+    <string name="beacon_notice_message">位置信标现在在 144.800 MHz 上发送，而不是在当前调谐的信道上。其他地区使用其他频率，例如北美为 144.390 MHz。在您选择频率之前，UHF 信标保持关闭。</string>
+    <string name="beacon_notice_settings">信标设置</string>
 </resources>

@@ -60,6 +60,7 @@ public class MainRadioControlsTest {
     private int memoryId = -1;
     private String frequency = "145.5000";
     private ChannelMemory tunedMemory;
+    private int notices;
 
     private static final class FakeService extends RadioAudioService {
         RadioMode mode = RadioMode.RX;
@@ -105,6 +106,7 @@ public class MainRadioControlsTest {
             @Override public void stopScanning() { service.mode = RadioMode.RX; }
             @Override public void saveSetting(String name, String value) { saved.put(name, value); }
             @Override public void showMessage(String message) { messages.add(message); }
+            @Override public void showBeaconNotice() { notices++; }
         });
         service.controls = controls;
     }
@@ -256,5 +258,47 @@ public class MainRadioControlsTest {
         controls.onAccessToneEnded(AccessToneSession.Result.FINISHED);
         assertEquals(List.of(activity.getString(R.string.access_tone_cut_short),
             activity.getString(R.string.access_tone_not_sent)), messages);
+    }
+
+    @Test public void stepsDoNothingWhileTheFrequencyIsUnknown() {
+        load();
+        frequency = "0.0000";
+        view(R.id.stepUpButton).performClick();
+        view(R.id.stepDownButton).performClick();
+        assertTrue(service.tuned.isEmpty());
+    }
+
+    @Test public void seedingBeforeTheSettingsAreLoadedKeepsTheStoredVfo() {
+        controls.seedRadio();
+        ShadowLooper.idleMainLooper();
+        assertTrue(service.tuned.isEmpty());
+
+        load(AppSetting.SETTING_VFO_A_FREQUENCY, "146.7000");
+
+        assertEquals(List.of("146.7000"), service.tuned);
+    }
+
+    @Test public void theBeaconNoticeIsShownOnce() {
+        String[] upgraded = {AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+            AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, "Current"};
+        load(upgraded);
+        load(upgraded);
+        assertEquals(1, notices);
+    }
+
+    @Test public void renderingAgainLeavesUnchangedTextAlone() {
+        load(AppSetting.SETTING_ACCESS_TONE_HZ, "1750");
+        int[] changes = {0};
+        for (int id : new int[] {R.id.squelchValue, R.id.moduleStateLabel, R.id.aprsIndicator,
+                R.id.toneButton}) {
+            this.<TextView>view(id).addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { changes[0]++; }
+                @Override public void afterTextChanged(android.text.Editable s) { }
+            });
+        }
+        controls.refresh();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, changes[0]);
     }
 }

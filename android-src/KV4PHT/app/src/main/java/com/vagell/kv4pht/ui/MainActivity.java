@@ -141,6 +141,8 @@ public class MainActivity extends AppCompatActivity {
 
     private MainViewModel viewModel;
     private MainRadioControls radioControls;
+    private boolean pttPressIgnored;
+    private boolean showBeaconSetting;
     private MemoriesAdapter memoriesAdapter;
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
@@ -473,6 +475,8 @@ public class MainActivity extends AppCompatActivity {
 
                 @Override
                 public void txEnded() {
+                    // Tuning, scanning or a reconnect end a transmission without the button.
+                    runOnUiThread(MainActivity.this::endPttUi);
                     if (activeMemoryId == -1) {
                         return;
                     }
@@ -581,6 +585,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             };
             radioAudioService.setCallbacks(callbacks);
+            syncWithRunningRadio();
             if (!aprsMessagesObserved) {
                 radioAudioService.getAprsFeed().observe(MainActivity.this, aprsFeed -> {
                     boolean autoScroll = aprsAutoFollow && !aprsUserScrolling;
@@ -794,6 +799,21 @@ public class MainActivity extends AppCompatActivity {
 
         @Override public void showMessage(String message) {
             showSimpleSnackbar(message);
+        }
+
+        @Override public void showBeaconNotice() {
+            new MaterialAlertDialogBuilder(MainActivity.this)
+                .setTitle(R.string.beacon_notice_title)
+                .setMessage(R.string.beacon_notice_message)
+                .setPositiveButton(R.string.beacon_notice_settings, (dialog, which) -> {
+                    saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true");
+                    showBeaconSetting = true;
+                    startSettingsActivity();
+                })
+                .setNegativeButton(android.R.string.ok, (dialog, which) ->
+                    saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true"))
+                .setCancelable(false)
+                .show();
         }
     }
 
@@ -1092,7 +1112,7 @@ public class MainActivity extends AppCompatActivity {
                 // It's so they can use the typical quick double-tap to toggle PTT on and off. So
                 // if stickyPTT isn't being used, don't handle a click on the PTT button (they need
                 // to hold since it's not sticky).
-                if (!stickyPTT) {
+                if (!stickyPTT || isAccessToneRunning()) {
                     return;
                 }
 
@@ -1183,7 +1203,15 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private boolean isAccessToneRunning() {
+        return radioAudioService != null && radioAudioService.isSendingAccessTone();
+    }
+
     private void handlePttPress() {
+        pttPressIgnored = isAccessToneRunning();
+        if (pttPressIgnored) {
+            return;
+        }
         if (radioAudioService != null && !radioAudioService.isTxAllowed()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -1220,6 +1248,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handlePttRelease() {
+        if (pttPressIgnored) {
+            pttPressIgnored = false;
+            return;
+        }
         pttButtonDebounceHandler.removeCallbacksAndMessages(null);
         if (!stickyPTT) {
             pttButtonDebounceHandler.postDelayed(() -> {
@@ -1340,6 +1372,13 @@ public class MainActivity extends AppCompatActivity {
             pendingInitialRadioUiSync = false;
             initialRadioUiSynced = true;
         }
+    }
+
+    /** A recreated screen joins a running radio: show and keep what it is tuned to. */
+    private void syncWithRunningRadio() {
+        initialRadioUiSynced = false;
+        pendingInitialRadioUiSync = true;
+        trySyncInitialRadioUi();
     }
 
     /**
@@ -1953,6 +1992,8 @@ public class MainActivity extends AppCompatActivity {
 
         Intent intent = new Intent("com.vagell.kv4pht.SETTINGS_ACTION");
         intent.putExtra(EXTRA_REQUEST_CODE, REQUEST_SETTINGS);
+        intent.putExtra(SettingsActivity.EXTRA_SHOW_BEACON, showBeaconSetting);
+        showBeaconSetting = false;
         RadioModuleController radioModule = radioAudioService == null ? null : radioAudioService.getRadioModule();
         if (radioAudioService != null && radioAudioService.isRadioConnected() && radioModule != null) {
             intent.putExtra("hasHighLowPowerSwitch", radioAudioService.isHasHighLowPowerSwitch());

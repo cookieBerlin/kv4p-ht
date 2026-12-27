@@ -48,6 +48,7 @@ public class AppSetting {
     public static final String SETTING_APRS_IGATE = "aprsIgate";
     public static final String SETTING_APRS_IS_DISPLAY = "aprsIsDisplay";
     public static final String SETTING_REPEATERBOOK_API_TOKEN = "repeaterbookApiToken";
+    public static final String SETTING_BEACON_NOTICE_SEEN = "beaconNoticeSeen";
     public static final String SETTING_VFO_A_FREQUENCY = "vfoAFrequency";
     public static final String SETTING_VFO_B_FREQUENCY = "vfoBFrequency";
     public static final String SETTING_VFO_ACTIVE = "vfoActive";

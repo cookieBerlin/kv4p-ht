@@ -40,6 +40,7 @@ import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.radio.AccessTone;
 import com.vagell.kv4pht.radio.AccessToneSession;
 import com.vagell.kv4pht.radio.AprsIndicator;
+import com.vagell.kv4pht.radio.BeaconNotice;
 import com.vagell.kv4pht.radio.FrequencyStepper;
 import com.vagell.kv4pht.radio.MemoryStepper;
 import com.vagell.kv4pht.radio.RadioAudioService;
@@ -66,6 +67,7 @@ class MainRadioControls {
         void stopScanning();
         void saveSetting(String name, String value);
         void showMessage(String message);
+        void showBeaconNotice();
     }
 
     private final Activity activity;
@@ -87,6 +89,8 @@ class MainRadioControls {
     private boolean squelched;
     private boolean beaconing;
     private boolean digipeating;
+    private boolean seedPending;
+    private boolean beaconNoticeShown;
     private AccessTone tone;
 
     MainRadioControls(Activity activity, Host host) {
@@ -156,6 +160,14 @@ class MainRadioControls {
             settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
         beaconing = Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_BEACON_POSITION));
         digipeating = Boolean.parseBoolean(settings.get(AppSetting.SETTING_DIGIPEAT_PACKETS));
+        if (seedPending) {
+            seedPending = false;
+            seedRadio();
+        }
+        if (!beaconNoticeShown && BeaconNotice.isDue(settings)) {
+            beaconNoticeShown = true;
+            host.showBeaconNotice();
+        }
         render();
     }
 
@@ -170,6 +182,10 @@ class MainRadioControls {
 
     /** A radio without a stored configuration starts on the active VFO. */
     void seedRadio() {
+        if (!vfo.isRestored()) {
+            seedPending = true; // Until then the stored VFOs are unknown.
+            return;
+        }
         RadioAudioService service = host.service();
         if (service != null && !service.getRadioModule().hasRadioConfig()) {
             tune(service, vfo.active());
@@ -245,6 +261,7 @@ class MainRadioControls {
         float min = service.getMinRadioFreq();
         float max = service.getMaxRadioFreq();
         if (host.activeMemoryId() < 0) {
+            if (!isKnownFrequency(host.activeFrequency())) return;
             boolean wide = "25kHz".equals(service.getRadioModule().getBandwidthLabel());
             service.tuneToFreq(FrequencyStepper.step(host.activeFrequency(), direction, wide, min, max));
             return;
@@ -253,6 +270,14 @@ class MainRadioControls {
             host.shownMemories(), host.activeMemoryId(), direction, min, max);
         if (next != null) {
             host.tuneToMemory(next);
+        }
+    }
+
+    private static boolean isKnownFrequency(String frequency) {
+        try {
+            return Float.parseFloat(frequency) > 0;
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 
@@ -288,7 +313,7 @@ class MainRadioControls {
     }
 
     private void showSquelch(int value) {
-        squelchValue.setText(activity.getString(R.string.squelch_value, value));
+        setText(squelchValue, activity.getString(R.string.squelch_value, value));
     }
 
     private void render() {
@@ -328,7 +353,7 @@ class MainRadioControls {
         } else {
             button.setIcon(null);
         }
-        button.setContentDescription(activity.getString(
+        setDescription(button, activity.getString(
             active ? R.string.vfo_active : R.string.vfo_inactive, activity.getString(name)));
     }
 
@@ -375,9 +400,26 @@ class MainRadioControls {
     }
 
     private void showLight(TextView light, int dot, int text, int description) {
-        light.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0);
-        light.setText(text);
-        light.setContentDescription(activity.getString(description));
+        if (!Integer.valueOf(dot).equals(light.getTag())) {
+            light.setTag(dot);
+            light.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0);
+        }
+        setText(light, activity.getString(text));
+        setDescription(light, activity.getString(description));
+    }
+
+    // Setting the same text again would have TalkBack announce it again.
+    private static void setText(TextView view, String text) {
+        if (!text.contentEquals(view.getText())) {
+            view.setText(text);
+        }
+    }
+
+    private static void setDescription(View view, String description) {
+        if (view.getContentDescription() == null
+                || !description.contentEquals(view.getContentDescription())) {
+            view.setContentDescription(description);
+        }
     }
 
     private void showToneButton(@Nullable RadioAudioService service, boolean connected) {
@@ -386,8 +428,8 @@ class MainRadioControls {
                 == PackageManager.PERMISSION_GRANTED;
         toneButton.setVisibility(shown ? View.VISIBLE : View.GONE);
         if (!shown) return;
-        toneButton.setText(activity.getString(R.string.access_tone_button, tone.frequency));
-        toneButton.setContentDescription(
+        setText(toneButton, activity.getString(R.string.access_tone_button, tone.frequency));
+        setDescription(toneButton,
             activity.getString(R.string.access_tone_button_description, tone.frequency));
     }
 }
