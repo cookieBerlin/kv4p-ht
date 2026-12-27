@@ -288,8 +288,7 @@ public struct FirmwareVersion: Equatable, Sendable {
 public struct Hello: Equatable, Sendable {
     /// Of the fixed part, which is all that firmware 17 sends.
     public static let byteCount = FirmwareVersion.byteCount + DeviceState.byteCount
-    /// `KV4P_DEVICE_NAME_MAX_LEN`, in bytes.
-    public static let maxNameLength = 24
+    public static let maxNameLength = KV4P.deviceNameMaxLength
     /// The first firmware that always sends the name.
     public static let firstNamedVersion: UInt16 = 19
 

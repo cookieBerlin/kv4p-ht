@@ -16,6 +16,10 @@ public enum KV4P {
     public static let ax25MaxDataLength = 10 * 7 + 2 + 256
     /// Audio sample rate on the wire (§5): mono, 16-bit PCM before IMA ADPCM encoding.
     public static let audioSampleRate = 16_000
+    /// `AUDIO_FRAME_BYTES`: one IMA ADPCM block. Firmware 19 takes `HOST_TX_AUDIO` only in whole blocks.
+    public static let audioBlockBytes = 128
+    /// `KV4P_DEVICE_NAME_MAX_LEN`, in bytes.
+    public static let deviceNameMaxLength = 24
     /// Samples in one 128-byte IMA ADPCM block, the payload of `RX_AUDIO` and `HOST_TX_AUDIO`.
     public static let audioBlockSamples = 249
     /// Maximum decoded KISS frame: command byte, vendor header and payload.

@@ -12,6 +12,11 @@ struct DeviceFrameEncoderTests {
         latestRssi: 0xC0
     )
 
+    @Test("the crash report is sent as text")
+    func crashDump() {
+        #expect(parse(DeviceFrameEncoder.crashDump("panic")) == [.command(.debugCrashDump, payload: Array("panic".utf8))])
+    }
+
     @Test("HELLO round-trips through the KISS parser")
     func hello() {
         let version = FirmwareVersion(
