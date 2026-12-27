@@ -616,8 +616,10 @@ offer **Open Settings**, which leads straight to the update.
 |---|---|
 | *The radio did not answer.* | Switch the radio on; it needs current firmware. After USB use, switch it off and on to get Bluetooth back. |
 | *Firmware … is too old.* | Update the firmware (see [Firmware updates](#firmware-updates)). |
+| *The radio rejected the settings. Tune again to retry.* | Tune the frequency or memory again. If it stays, restart the radio. |
+| *The radio did not start transmitting.* | The app ended **Push to talk** after 2 s. Press it again; if it stays, restart the radio. |
 | *This radio has firmware 17 without the FreeDV modem…* | Update it to firmware 19 (see [Firmware updates](#firmware-updates)). |
-| *The SA818 radio module did not respond.* | Restart the radio. The app sends no settings in this state, because the firmware would stop responding. |
+| *The SA818 radio module did not respond.* | Restart the radio. The app sends no settings in this state, because firmware 17 would stop responding. |
 | *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to firmware 19 ([Firmware updates](#firmware-updates)). |
 | *Bluetooth access is not allowed.* | 🖥 System Settings / 📱 Settings → Privacy & Security → Bluetooth. |
 | *… cannot be opened.* | Close other apps that use the USB port. |

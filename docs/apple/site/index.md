@@ -132,8 +132,8 @@ The pictures follow the colour scheme of the switch at the top, or of your devic
 ## Requirements
 
 - iPhone or iPad with iOS or iPadOS 27 or later, or a Mac with Apple Silicon and macOS 27 or later.
-- A kv4p HT radio with the firmware for this app, the nightly build of the kv4p HT project. The Mac app can write
-  it; see [Which firmware do I need?](../faq.md#which-firmware-do-i-need).
+- A kv4p HT radio with firmware 19; the nightly build of firmware 17 still works. The Mac app can write firmware
+  19; see [Which firmware do I need?](../faq.md#which-firmware-do-i-need).
 - A valid amateur radio licence to transmit. Receiving works without one.
 
 ## Get the beta

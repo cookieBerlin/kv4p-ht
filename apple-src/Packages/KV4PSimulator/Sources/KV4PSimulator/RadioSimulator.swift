@@ -32,6 +32,8 @@ public struct RadioSimulator: Sendable {
     public private(set) var kissParameters: [KISS.Parameter: UInt8] = [:]
     public private(set) var carrier: Carrier?
     /// `HOST_TX_AUDIO` blocks accepted while transmitting, and the latest one.
+    /// `HOST_DESIRED_STATE` frames received, to see that the host sends one again.
+    public private(set) var receivedDesiredStates = 0
     public private(set) var transmittedAudioBlocks = 0
     public private(set) var lastTransmittedAudio: [UInt8]?
     /// `HOST_TX_DIGITAL` frames accepted while transmitting in FreeDV mode, and the latest one.
@@ -298,6 +300,7 @@ public struct RadioSimulator: Sendable {
         case .kissParameter(let parameter, let value):
             kissParameters[parameter] = value
         case .command(.desiredState, let payload):
+            receivedDesiredStates += 1
             if let state = try? RadioState(decoding: payload) {
                 apply(state)
             }

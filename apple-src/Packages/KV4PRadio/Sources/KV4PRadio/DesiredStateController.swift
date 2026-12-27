@@ -153,7 +153,8 @@ public struct DesiredStateController: Sendable {
 
     /// Keeps the squelch open while this session asks for it (firmware 19).
     public mutating func setSquelchOpenOverride(_ on: Bool) {
-        setFlag(.squelchOpenOverride, on)
+        // Firmware before 19 never reports the flag back, so the state would stay unapplied.
+        setFlag(.squelchOpenOverride, on && firmware.map { $0.version < Hello.firstNamedVersion } != true)
     }
 
     public mutating func setHighPower(_ on: Bool) {
@@ -187,6 +188,13 @@ public struct DesiredStateController: Sendable {
     /// Clears RX audio, PTT, the squelch override and status reports.
     public mutating func stop() {
         updateDesired { $0.flags.subtract([.rxAudioOpen, .pttRequested, .enableStatusReports, .squelchOpenOverride]) }
+    }
+
+    /// Sends the desired state again, after the radio rejected it: it may take it this time.
+    public mutating func resend() {
+        guard attached, ready, let lastSent else { return }
+        retries = 0
+        outgoing.append(lastSent)
     }
 
     // MARK: Rules

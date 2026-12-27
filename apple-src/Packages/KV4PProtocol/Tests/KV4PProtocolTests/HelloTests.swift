@@ -63,6 +63,16 @@ struct HelloTests {
         }
     }
 
+    @Test("a later firmware may append fields after the name")
+    func appended() throws {
+        let bytes = Self.hello(version: 20, name: "kv4p").encoded() + [1, 2, 3]
+        #expect(try Hello(decoding: bytes).name == "kv4p")
+        let current = Self.hello(version: 19, name: "kv4p").encoded() + [1]
+        #expect(throws: ProtocolError.invalidLength(expected: 48, actual: 49)) {
+            try Hello(decoding: current)
+        }
+    }
+
     @Test("a name too long to send is cut to the maximum, as the firmware does")
     func cut() throws {
         let bytes = Self.hello(version: 19, name: String(repeating: "a", count: 30)).encoded()
