@@ -382,7 +382,6 @@
     <string name="newer_data_title">请更新应用</string>
     <string name="newer_data_message">这些数据由更新版本的应用写入。没有任何内容被更改或删除。请重新安装较新的版本以继续使用。</string>
     <string name="aprs_filter">筛选</string>
-    <string name="aprs_export">导出</string>
     <string name="aprs_clear_filter">清除筛选</string>
     <string name="aprs_filter_summary">筛选：%1$s</string>
     <string name="aprs_filter_callsign">呼号</string>
@@ -399,8 +398,6 @@
     <string name="aprs_type_status">状态</string>
     <string name="aprs_type_capabilities">台站能力</string>
     <string name="aprs_type_other">其他</string>
-    <string name="aprs_export_csv">CSV</string>
-    <string name="aprs_export_raw">原始数据包</string>
     <string name="aprs_exported">已导出。</string>
     <string name="aprs_export_failed">无法保存导出文件。</string>
     <string name="aprs_load_more">加载更多</string>
@@ -446,4 +443,31 @@
         <item>西</item>
         <item>西北</item>
     </string-array>
+    <string name="aprs_packets">数据包</string>
+    <string name="aprs_chats">聊天</string>
+    <string name="aprs_chats_count">聊天（%1$d）</string>
+    <string name="aprs_more">更多</string>
+    <string name="aprs_export_csv_action">导出为 CSV</string>
+    <string name="aprs_export_raw_action">导出原始数据包</string>
+    <string name="aprs_new_chat">新聊天</string>
+    <string name="aprs_new_chat_invalid">请输入台站呼号，例如 N0CALL-7。</string>
+    <string name="aprs_start_chat">开始</string>
+    <string name="aprs_chats_not_kept">“保存数据包”已关闭，聊天会随应用结束而删除。</string>
+    <string name="aprs_chats_empty">还没有聊天。</string>
+    <string name="aprs_unread">未读：%1$d</string>
+    <string name="aprs_chat_back">返回聊天列表</string>
+    <string name="aprs_delete_chat">删除聊天…</string>
+    <string name="aprs_delete_chat_title">删除此聊天？</string>
+    <string name="aprs_delete_chat_message">其中的消息也会从数据包列表中删除。</string>
+    <string name="aprs_delete_message_title">删除此消息？</string>
+    <string name="aprs_chat_messages_empty">还没有消息。消息通过无线电发送。仅在互联网上的台站只有在 iGate 转发时才能收到。</string>
+    <string name="aprs_chat_hint">消息</string>
+    <string name="aprs_chat_send">发送</string>
+    <string name="aprs_chat_not_connected">电台未连接。</string>
+    <string name="aprs_sent">已发送</string>
+    <string name="aprs_send_again">重新发送</string>
+    <string name="aprs_open_chat">打开聊天</string>
+    <string name="aprs_notify">有发给我的消息时通知</string>
+    <string name="aprs_notify_blocked">系统已阻止本应用的通知。</string>
+    <string name="aprs_notify_system_settings">打开系统设置</string>
 </resources>

@@ -71,6 +71,7 @@ final class AprsPage implements APRSAdapter.Rows {
         boolean isOnScreen();
         void fillRecipient(String callsign);
         void requestLocation(Runnable granted);
+        boolean listenOnly();
     }
 
     private final Activity activity;
@@ -83,6 +84,7 @@ final class AprsPage implements APRSAdapter.Rows {
     private double[] position;
     private long positionAskedMs;
     private boolean locationRefused;
+    private final AprsChatPage chats;
 
     AprsPage(Activity activity, Host host, AppDatabase database, APRSAdapter adapter) {
         this.activity = activity;
@@ -90,16 +92,12 @@ final class AprsPage implements APRSAdapter.Rows {
         this.database = database;
         this.adapter = adapter;
         adapter.setRows(this);
+        chats = new AprsChatPage(activity, host, database, executor);
         activity.findViewById(R.id.aprsFilterButton).setOnClickListener(v -> showFilter());
         activity.findViewById(R.id.aprsClearFilter).setOnClickListener(v -> setFilter(AprsListFilter.NONE));
-        activity.findViewById(R.id.aprsExportButton).setOnClickListener(this::showExport);
+        activity.findViewById(R.id.aprsMoreButton).setOnClickListener(this::showMore);
         activity.findViewById(R.id.aprsLoadMore).setOnClickListener(v -> {
             if (host.service() != null) host.service().loadMoreAprsHistory();
-        });
-        activity.findViewById(R.id.aprsShowDistances).setOnClickListener(v -> {
-            host.requestLocation(this::refreshPosition);
-            locationRefused = true;
-            showDistanceButton();
         });
     }
 
@@ -117,6 +115,21 @@ final class AprsPage implements APRSAdapter.Rows {
             service.pruneAprsHistory();
         }
         showFilterNotice();
+        chats.applySettings(settings);
+    }
+
+    /** When the page came on screen or left it, or something of the radio changed. */
+    void refresh() {
+        chats.render();
+        refreshPosition();
+    }
+
+    void openChat(String peer) {
+        chats.open(peer);
+    }
+
+    AprsChatPage chats() {
+        return chats;
     }
 
     /** After each change of the list. */
@@ -127,6 +140,7 @@ final class AprsPage implements APRSAdapter.Rows {
         emptyText.setText(filter.isEmpty() ? R.string.aprs_empty : R.string.aprs_empty_filtered);
         activity.findViewById(R.id.aprsLoadMore).setVisibility(
             host.service() != null && host.service().hasMoreAprsHistory() ? View.VISIBLE : View.GONE);
+        chats.reload();
         refreshPosition();
     }
 
@@ -160,9 +174,9 @@ final class AprsPage implements APRSAdapter.Rows {
     }
 
     private void showFilterNotice() {
-        activity.findViewById(R.id.aprsClearFilter).setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
-        activity.<TextView>findViewById(R.id.aprsFilterSummary).setText(filter.isEmpty()
-            ? "" : activity.getString(R.string.aprs_filter_summary, summary(activity, filter)));
+        activity.findViewById(R.id.aprsFilterNotice).setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
+        activity.<TextView>findViewById(R.id.aprsFilterSummary)
+            .setText(activity.getString(R.string.aprs_filter_summary, summary(activity, filter)));
     }
 
     BottomSheetDialog showFilter() {
@@ -218,15 +232,28 @@ final class AprsPage implements APRSAdapter.Rows {
 
     private AprsExport exportFormat = AprsExport.CSV;
 
-    private void showExport(View anchor) {
+    private void showMore(View anchor) {
         PopupMenu menu = new PopupMenu(activity, anchor);
-        menu.getMenu().add(Menu.NONE, AprsExport.CSV.ordinal(), 0, R.string.aprs_export_csv);
-        menu.getMenu().add(Menu.NONE, AprsExport.RAW.ordinal(), 1, R.string.aprs_export_raw);
-        menu.setOnMenuItemClickListener(item -> {
-            startExport(AprsExport.values()[item.getItemId()]);
+        addMoreActions(menu.getMenu());
+        menu.show();
+    }
+
+    void addMoreActions(Menu menu) {
+        menu.add(R.string.aprs_export_csv_action).setOnMenuItemClickListener(item -> {
+            startExport(AprsExport.CSV);
             return true;
         });
-        menu.show();
+        menu.add(R.string.aprs_export_raw_action).setOnMenuItemClickListener(item -> {
+            startExport(AprsExport.RAW);
+            return true;
+        });
+        if (offersDistances()) {
+            menu.add(R.string.aprs_show_distances).setOnMenuItemClickListener(item -> {
+                host.requestLocation(this::refreshPosition);
+                locationRefused = true;
+                return true;
+            });
+        }
     }
 
     /** Asks where to save, with the system's own screen. */
@@ -262,7 +289,14 @@ final class AprsPage implements APRSAdapter.Rows {
     // Rows
 
     @Override public void onOpen(AprsEvent event) {
-        reply(event);
+        String peer = chatPeer(event);
+        if (peer == null) reply(event);
+        else openChat(peer);
+    }
+
+    private String chatPeer(AprsEvent event) {
+        return event.getType() != AprsEvent.MESSAGE_TYPE ? null
+            : AprsCallsigns.chatPeer(event.getFromCallsign(), event.getToCallsign(), host.callsign());
     }
 
     @Override public void onMore(View anchor, AprsEvent event) {
@@ -275,6 +309,13 @@ final class AprsPage implements APRSAdapter.Rows {
         if (canReply(event)) {
             menu.add(R.string.aprs_reply).setOnMenuItemClickListener(item -> {
                 reply(event);
+                return true;
+            });
+        }
+        String peer = chatPeer(event);
+        if (peer != null) {
+            menu.add(R.string.aprs_open_chat).setOnMenuItemClickListener(item -> {
+                openChat(peer);
                 return true;
             });
         }
@@ -329,16 +370,14 @@ final class AprsPage implements APRSAdapter.Rows {
             == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** The list does not ask for access when it opens; the button does. After a refusal there is no hint. */
-    private void showDistanceButton() {
-        boolean offer = !mayLocate() && !locationRefused
+    /** The list does not ask for access when it opens; its menu does. After a refusal there is no hint. */
+    private boolean offersDistances() {
+        return !mayLocate() && !locationRefused
             && !activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION);
-        activity.findViewById(R.id.aprsShowDistances).setVisibility(offer ? View.VISIBLE : View.GONE);
     }
 
     /** Read only while the list is on screen; it stays on the device. */
     void refreshPosition() {
-        showDistanceButton();
         long now = SystemClock.elapsedRealtime();
         if (!host.isOnScreen() || !mayLocate()
                 || (positionAskedMs != 0 && now - positionAskedMs < LOCATION_INTERVAL_MS)) {

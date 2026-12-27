@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The chats, one per station, and the one that is open. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/aprsChatsPane"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/aprsChatListPane"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/aprsNewChat"
+            style="@style/Widget.KV4PHT.TextAction"
+            android:text="@string/aprs_new_chat" />
+
+        <TextView
+            android:id="@+id/aprsChatsNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/aprs_chats_not_kept"
+            android:textColor="@color/primary_deselected"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/aprsChatsEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="8dp"
+            android:text="@string/aprs_chats_empty"
+            android:textColor="@color/primary_deselected"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/aprsChatList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/aprsConversation"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/aprsChatBack"
+                style="@style/Widget.KV4PHT.ToolIcon"
+                android:contentDescription="@string/aprs_chat_back"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:id="@+id/aprsChatTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:textColor="@color/primary"
+                android:textSize="18sp" />
+
+            <ImageButton
+                android:id="@+id/aprsChatDelete"
+                style="@style/Widget.KV4PHT.ToolIcon"
+                android:contentDescription="@string/aprs_delete_chat"
+                android:src="@drawable/ic_delete_chat" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/aprsChatNoMessages"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="8dp"
+            android:text="@string/aprs_chat_messages_empty"
+            android:textColor="@color/primary_deselected"
+            android:textSize="14sp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/aprsChatMessages"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/aprsChatBlocked"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:textColor="@color/primary"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/aprsChatInputRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/aprsChatInput"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="@string/aprs_chat_hint"
+                android:inputType="textCapSentences|textMultiLine"
+                android:maxLines="3"
+                android:minHeight="48dp"
+                android:textColor="@color/primary"
+                android:textColorHint="@color/primary_deselected"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/aprsChatCounter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/primary_deselected"
+                android:textSize="12sp" />
+
+            <ImageButton
+                android:id="@+id/aprsChatSend"
+                style="@style/Widget.KV4PHT.ToolIcon"
+                android:contentDescription="@string/aprs_chat_send"
+                android:src="@drawable/ic_send" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

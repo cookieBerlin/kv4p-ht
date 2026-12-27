@@ -223,6 +223,13 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // The permission may have changed in the system's dialog or settings.
+        if (aprsHistorySection != null) aprsHistorySection.showNotificationState();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         threadPoolExecutor.shutdown();

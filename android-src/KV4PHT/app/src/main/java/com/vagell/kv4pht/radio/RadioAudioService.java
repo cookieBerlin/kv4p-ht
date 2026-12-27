@@ -87,8 +87,10 @@ import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.data.AprsFeedRepository;
 import com.vagell.kv4pht.data.AprsHistory;
 import com.vagell.kv4pht.data.AprsListFilter;
+import com.vagell.kv4pht.diagnostics.AppForeground;
 import com.vagell.kv4pht.data.AprsFeedRow;
 import com.vagell.kv4pht.data.AppDatabase;
+import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.RoomAprsRepository;
 import com.vagell.kv4pht.firmware.FirmwareUtils;
@@ -171,7 +173,6 @@ public class RadioAudioService extends Service {
     public static final int APRS_POSITION_APPROX = 1;
     public static final int APRS_BEACON_MINS = 5;
     public static final String MESSAGE_NOTIFICATION_CHANNEL_ID = "aprs_message_notifications";
-    public static final int MESSAGE_NOTIFICATION_TO_YOU_ID = 0;
     public static final List<Digipeater> DEFAULT_DIGIPEATERS = List.of(new Digipeater("WIDE1-1"), new Digipeater("WIDE2-1"));
     private static final long SCAN_SQUELCHED_ADVANCE_DELAY_MS = 250L;
 
@@ -398,7 +399,6 @@ public class RadioAudioService extends Service {
         default void forcedPttEnd() {}
         default void beaconNowRequested() {}
         default void setRadioType(RadioModuleType ratioType) {}
-        default void showNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {}
     }
 
     /**
@@ -669,6 +669,13 @@ public class RadioAudioService extends Service {
         });
     }
 
+    private void notifyMessage(AprsEvent event) {
+        AppDatabase database = AppDatabase.getInstance(getApplicationContext());
+        AppSetting notify = database.appSettingDao().getByName(AppSetting.SETTING_APRS_NOTIFY);
+        MessageNotifier.show(this, event, station.callsign,
+            notify == null || !Boolean.toString(false).equals(notify.value), AppForeground.isOnScreen());
+    }
+
     /** Empties the list and the store. */
     public void deleteAllAprsEvents() {
         executeAprs(() -> {
@@ -886,10 +893,8 @@ public class RadioAudioService extends Service {
 
     private final class ServiceAprsCallbacks implements AprsController.Callbacks {
         @Override public void onIncomingMessage(AprsEvent event, boolean forLocal) {
-            if (!forLocal) return;
-            handler.post(() -> callbacks.showNotification(MESSAGE_NOTIFICATION_CHANNEL_ID,
-                MESSAGE_NOTIFICATION_TO_YOU_ID, event.getFromCallsign() + " messaged you",
-                event.getBody(), INTENT_OPEN_CHAT));
+            // Also for another SSID of this callsign, so forLocal is too narrow.
+            executeAprs(() -> notifyMessage(event));
         }
 
         @Override public AprsController.RfTransmission submitRf(APRSPacket packet, Long requestedFrequencyHz,
@@ -3964,6 +3969,15 @@ public class RadioAudioService extends Service {
      * @param text The message text to send.
      */
     public void sendChatMessage(String to, String text) {
+        sendChatMessage(to, text, 0);
+    }
+
+    /** Sends a failed or rejected message of a chat once more, as a new one that takes its place. */
+    public void sendChatMessageAgain(String to, String text, long replacedId) {
+        sendChatMessage(to, text, replacedId);
+    }
+
+    private void sendChatMessage(String to, String text, long replacedId) {
         // Sanitize message text
         final String outText = text.replace('|', ' ').replace('~', ' ').replace('{', ' ');
         final String targetCallsign = (to == null || to.trim().isEmpty()) ? "BLN1CQ" : to;
@@ -3978,6 +3992,9 @@ public class RadioAudioService extends Service {
                 if (!aprsController.postMessage(targetCallsign, outText, frequencyHz)) {
                     Log.d(TAG, "Outgoing APRS message was not accepted");
                     handler.post(() -> callbacks.chatError(getString(R.string.aprs_message_not_accepted)));
+                } else if (replacedId != 0) {
+                    aprsHistory.markResent(replacedId);
+                    aprsFeedRepository.refresh();
                 }
             } catch (RuntimeException e) {
                 // Do not resend after a persistence failure: the frame may already be submitted.

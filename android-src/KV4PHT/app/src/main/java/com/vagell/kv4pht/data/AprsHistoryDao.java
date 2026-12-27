@@ -74,6 +74,16 @@ public interface AprsHistoryDao {
     @Query("DELETE FROM aprs_packets WHERE event_id IS NULL AND timestamp_ms < :beforeMs")
     void deleteLoosePackets(long beforeMs);
 
+    /** All messages from or to the callsign, with any SSID, oldest first. */
+    @Query("SELECT * FROM aprs_events WHERE type = :messageType "
+        + "AND (instr(upper(IFNULL(from_callsign, '')) || '-', :own || '-') = 1 "
+        + "OR instr(upper(IFNULL(to_callsign, '')) || '-', :own || '-') = 1) "
+        + "ORDER BY first_seen_ms, id")
+    List<AprsEventEntity> messages(int messageType, String own);
+
+    @Query("SELECT event_id FROM aprs_event_flags WHERE resent = 1")
+    List<Long> resentIds();
+
     @Query("SELECT COUNT(*) FROM aprs_events e LEFT JOIN aprs_event_flags x ON x.event_id = e.id "
         + "WHERE IFNULL(x.unkept, 0) = 0")
     int storedCount();

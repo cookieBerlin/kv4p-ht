@@ -425,7 +425,6 @@
     <string name="newer_data_title">Update the app</string>
     <string name="newer_data_message">This data was written by a newer version of the app. Nothing has been changed or deleted. Install the newer version again to use it.</string>
     <string name="aprs_filter">Filter</string>
-    <string name="aprs_export">Export</string>
     <string name="aprs_clear_filter">Clear filter</string>
     <string name="aprs_filter_summary">Filter: %1$s</string>
     <string name="aprs_filter_callsign">Callsign</string>
@@ -442,8 +441,6 @@
     <string name="aprs_type_status">Status</string>
     <string name="aprs_type_capabilities">Capabilities</string>
     <string name="aprs_type_other">Other</string>
-    <string name="aprs_export_csv">CSV</string>
-    <string name="aprs_export_raw">Raw packets</string>
     <string name="aprs_exported">Exported.</string>
     <string name="aprs_export_failed">The export could not be saved.</string>
     <string name="aprs_load_more">Load more</string>
@@ -489,4 +486,31 @@
         <item>W</item>
         <item>NW</item>
     </string-array>
+    <string name="aprs_packets">Packets</string>
+    <string name="aprs_chats">Chats</string>
+    <string name="aprs_chats_count">Chats (%1$d)</string>
+    <string name="aprs_more">More</string>
+    <string name="aprs_export_csv_action">Export as CSV</string>
+    <string name="aprs_export_raw_action">Export raw packets</string>
+    <string name="aprs_new_chat">New chat</string>
+    <string name="aprs_new_chat_invalid">Enter a station callsign, e.g. N0CALL-7.</string>
+    <string name="aprs_start_chat">Start</string>
+    <string name="aprs_chats_not_kept">Keep packets is off, so chats end with the app.</string>
+    <string name="aprs_chats_empty">No chats yet.</string>
+    <string name="aprs_unread">Unread: %1$d</string>
+    <string name="aprs_chat_back">Back to the chats</string>
+    <string name="aprs_delete_chat">Delete chat…</string>
+    <string name="aprs_delete_chat_title">Delete this chat?</string>
+    <string name="aprs_delete_chat_message">This also removes its messages from the packets.</string>
+    <string name="aprs_delete_message_title">Delete this message?</string>
+    <string name="aprs_chat_messages_empty">No messages yet. Messages go over the radio. A station only on the internet gets them if an iGate passes them on.</string>
+    <string name="aprs_chat_hint">Message</string>
+    <string name="aprs_chat_send">Send</string>
+    <string name="aprs_chat_not_connected">The radio is not connected.</string>
+    <string name="aprs_sent">Sent</string>
+    <string name="aprs_send_again">Send again</string>
+    <string name="aprs_open_chat">Open chat</string>
+    <string name="aprs_notify">Notify about messages to me</string>
+    <string name="aprs_notify_blocked">Notifications are blocked for this app.</string>
+    <string name="aprs_notify_system_settings">Open system settings</string>
 </resources>

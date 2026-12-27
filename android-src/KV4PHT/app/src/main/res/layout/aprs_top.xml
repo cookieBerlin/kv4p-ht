@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Packets or chats, and beside them what belongs to the packets. With large text the latter wraps. -->
+<com.vagell.kv4pht.ui.WrapRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/aprsTopRow"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/aprsModeToggle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/aprsModePackets"
+            style="@style/Widget.KV4PHT.Segment"
+            android:text="@string/aprs_packets" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/aprsModeChats"
+            style="@style/Widget.KV4PHT.Segment"
+            android:text="@string/aprs_chats" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <LinearLayout
+        android:id="@+id/aprsPacketTools"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/aprsFilterButton"
+            style="@style/Widget.KV4PHT.ToolIcon"
+            android:contentDescription="@string/aprs_filter"
+            android:src="@drawable/ic_filter"
+            android:tooltipText="@string/aprs_filter" />
+
+        <ImageButton
+            android:id="@+id/aprsMoreButton"
+            style="@style/Widget.KV4PHT.ToolIcon"
+            android:contentDescription="@string/aprs_more"
+            android:src="@drawable/ic_more"
+            android:tooltipText="@string/aprs_more" />
+    </LinearLayout>
+</com.vagell.kv4pht.ui.WrapRowLayout>

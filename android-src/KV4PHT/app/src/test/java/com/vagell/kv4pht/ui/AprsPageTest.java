@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.AppSetting;
@@ -35,6 +36,7 @@ public class AprsPageTest {
     private APRSAdapter adapter;
     private AprsPage page;
     private boolean canSend = true;
+    private boolean onScreen;
 
     @Before public void build() {
         activity = Robolectric.buildActivity(MainActivity.class).get();
@@ -52,12 +54,15 @@ public class AprsPageTest {
                 return canSend;
             }
             @Override public boolean isOnScreen() {
-                return false;
+                return onScreen;
             }
             @Override public void fillRecipient(String callsign) {
                 filled.add(callsign);
             }
             @Override public void requestLocation(Runnable granted) { }
+            @Override public boolean listenOnly() {
+                return !canSend;
+            }
         }, AppDatabase.getInstance(activity), adapter);
     }
 
@@ -86,14 +91,13 @@ public class AprsPageTest {
             Collections.singleton(AprsEvent.WEATHER_TYPE), false).encode());
         page.applySettings(settings);
 
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.aprsClearFilter).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.aprsFilterNotice).getVisibility());
         assertEquals("Filter: N2, Weather", text(R.id.aprsFilterSummary));
         page.onFeed(Collections.emptyList());
         assertEquals(activity.getString(R.string.aprs_empty_filtered), text(R.id.aprsEmpty));
 
         activity.findViewById(R.id.aprsClearFilter).performClick();
-        assertEquals(View.GONE, activity.findViewById(R.id.aprsClearFilter).getVisibility());
-        assertEquals("", text(R.id.aprsFilterSummary));
+        assertEquals(View.GONE, activity.findViewById(R.id.aprsFilterNotice).getVisibility());
     }
 
     @Test public void aRowSaysWhetherItIsKeptHowOftenItCameAndHowFarItIs() {
@@ -109,20 +113,51 @@ public class AprsPageTest {
         assertNull(page.distance(far.toBuilder().fromCallsign("N0CALL").build()));
     }
 
-    @Test public void aTapOnAMessageFillsInTheOtherStation() {
+    @Test public void aTapOnAMessageOfAChatOpensItAndOtherwiseFillsInTheSender() {
         row(message("N2CALL-5", "N0CALL"), true).performClick();
-        row(message("N0CALL", "N4CALL"), true).performClick();
+        assertEquals("N2CALL-5", text(R.id.aprsChatTitle));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.aprsConversation).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.aprsPacketsPane).getVisibility());
+        row(message("N4CALL", "BLN1CQ"), true).performClick();
         canSend = false;
-        row(message("N6CALL", "N0CALL"), true).performClick();
-        assertEquals(java.util.Arrays.asList("N2CALL-5", "N4CALL"), filled);
+        row(message("N6CALL", "BLN1CQ"), true).performClick();
+        assertEquals(Collections.singletonList("N4CALL"), filled);
     }
 
-    @Test public void theRowMenuOffersReplyForMessagesAndDeleteForAll() {
+    @Test public void theRowMenuOffersReplyAndTheChatForMessagesAndDeleteForAll() {
         PopupMenu menu = new PopupMenu(activity, new View(activity));
         page.addRowActions(menu.getMenu(), message("N2CALL", "N0CALL"));
-        assertEquals(2, menu.getMenu().size());
+        assertEquals(3, menu.getMenu().size());
         menu.getMenu().clear();
         page.addRowActions(menu.getMenu(), AprsEvent.builder().type(AprsEvent.POSITION_TYPE).build());
         assertEquals(1, menu.getMenu().size());
+    }
+
+    @Test public void theChatsListCountsWhatIsUnreadUntilTheChatIsOnScreen() {
+        AprsChatPage chats = page.chats();
+        chats.show(Collections.singletonList(AprsEvent.builder().id(1).type(AprsEvent.MESSAGE_TYPE)
+            .fromCallsign("N2CALL").toCallsign("N0CALL").body("Hello").firstSeenMs(5).build()),
+            Collections.emptySet());
+        assertEquals("Chats (1)", text(R.id.aprsModeChats));
+        assertEquals(1, ((BottomNavigationView) activity.findViewById(R.id.bottomNavigationView))
+            .getBadge(R.id.text_chat_mode).getNumber());
+        chats.open("N2CALL");
+        // Not on screen: still unread.
+        assertEquals("Chats (1)", text(R.id.aprsModeChats));
+        onScreen = true;
+        chats.render();
+        assertEquals("Chats", text(R.id.aprsModeChats));
+        assertNull(((BottomNavigationView) activity.findViewById(R.id.bottomNavigationView))
+            .getBadge(R.id.text_chat_mode));
+    }
+
+    @Test public void aChatSaysWhyNothingCanBeSent() {
+        canSend = false;
+        page.openChat("N2CALL");
+        assertEquals(activity.getString(R.string.aprs_listen_only_note), text(R.id.aprsChatBlocked));
+        assertEquals(View.GONE, activity.findViewById(R.id.aprsChatInputRow).getVisibility());
+        canSend = true;
+        page.refresh();
+        assertEquals(activity.getString(R.string.aprs_chat_not_connected), text(R.id.aprsChatBlocked));
     }
 }

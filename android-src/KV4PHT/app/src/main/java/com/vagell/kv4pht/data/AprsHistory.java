@@ -4,8 +4,10 @@ import io.github.dkaukov.aprs.AprsEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 
 /**
@@ -154,6 +156,32 @@ public class AprsHistory {
         database.aprsHistoryDao().deleteLoosePackets(packets);
         delete(expired);
         return !expired.isEmpty();
+    }
+
+    /** All messages from or to this station, oldest first. */
+    public List<AprsEvent> messages(String own) {
+        List<AprsEvent> messages = new ArrayList<>();
+        String base = AprsCallsigns.base(own);
+        if (base.isEmpty()) return messages;
+        for (AprsEventEntity entity : database.aprsHistoryDao().messages(AprsEvent.MESSAGE_TYPE, base)) {
+            messages.add(AprsPersistenceMapper.toDomain(entity));
+        }
+        return messages;
+    }
+
+    public Set<Long> resentIds() {
+        return new HashSet<>(database.aprsHistoryDao().resentIds());
+    }
+
+    /** A message that was sent again leaves its chat and stays in the list. */
+    public void markResent(long id) {
+        AprsEventFlags flags = database.aprsHistoryDao().flags(id);
+        if (flags == null) {
+            flags = new AprsEventFlags();
+            flags.eventId = id;
+        }
+        flags.resent = true;
+        database.aprsHistoryDao().save(flags);
     }
 
     public void delete(List<Long> ids) {

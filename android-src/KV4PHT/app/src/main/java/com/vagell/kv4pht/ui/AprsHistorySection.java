@@ -1,10 +1,17 @@
 package com.vagell.kv4pht.ui;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Switch;
 import android.widget.TextView;
+import androidx.core.app.NotificationManagerCompat;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AppDatabase;
@@ -55,6 +62,15 @@ final class AprsHistorySection {
         toggle(R.id.aprsKeepInternetSwitch).setOnCheckedChangeListener((button, checked) -> {
             if (!showing) save(AppSetting.SETTING_APRS_KEEP_INTERNET, Boolean.toString(checked));
         });
+        toggle(R.id.aprsNotifySwitch).setOnCheckedChangeListener((button, checked) -> {
+            if (showing) return;
+            save(AppSetting.SETTING_APRS_NOTIFY, Boolean.toString(checked));
+            if (checked) askForNotifications();
+            showNotificationState();
+        });
+        activity.findViewById(R.id.aprsNotifySystemSettings).setOnClickListener(v -> activity.startActivity(
+            new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())));
         activity.findViewById(R.id.aprsDeleteAll).setOnClickListener(v -> new MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.aprs_delete_all_title)
             .setMessage(R.string.aprs_delete_all_message)
@@ -103,8 +119,28 @@ final class AprsHistorySection {
         choose(R.id.aprsKeepMessagesTextView, labelOf(history.messageDays, MESSAGE_DAYS, MESSAGE_LABELS));
         toggle(R.id.aprsKeepPacketsSwitch).setChecked(history.keepPackets);
         toggle(R.id.aprsKeepInternetSwitch).setChecked(history.keepInternetPackets);
+        toggle(R.id.aprsNotifySwitch).setChecked(
+            !Boolean.toString(false).equals(settings.get(AppSetting.SETTING_APRS_NOTIFY)));
         showing = false;
+        showNotificationState();
         showCount();
+    }
+
+    private void askForNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity.checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            save(AppSetting.SETTING_APRS_NOTIFY_ASKED, Boolean.toString(true));
+            activity.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                AprsChatPage.REQUEST_NOTIFICATIONS);
+        }
+    }
+
+    /** Says so when notifications are wanted but the system does not show them. */
+    void showNotificationState() {
+        boolean blocked = toggle(R.id.aprsNotifySwitch).isChecked()
+            && !NotificationManagerCompat.from(activity).areNotificationsEnabled();
+        activity.findViewById(R.id.aprsNotifyBlocked).setVisibility(blocked ? View.VISIBLE : View.GONE);
+        activity.findViewById(R.id.aprsNotifySystemSettings).setVisibility(blocked ? View.VISIBLE : View.GONE);
     }
 
     private void save(String key, String value) {

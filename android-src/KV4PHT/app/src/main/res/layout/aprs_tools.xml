@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What stands above the packet list: filter, export and what the filter leaves out. -->
+<!-- What stands above the packet list: what the filter leaves out, and older packets. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/aprsFilterNotice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:visibility="gone">
 
-        <!-- Says what the filter leaves out; empty without one. -->
         <TextView
             android:id="@+id/aprsFilterSummary"
             android:layout_width="0dp"
@@ -23,34 +24,11 @@
             android:textSize="14sp" />
 
         <ImageButton
-            android:id="@+id/aprsShowDistances"
-            style="@style/Widget.KV4PHT.ToolIcon"
-            android:contentDescription="@string/aprs_show_distances"
-            android:src="@drawable/ic_distance"
-            android:tooltipText="@string/aprs_show_distances"
-            android:visibility="gone" />
-
-        <ImageButton
             android:id="@+id/aprsClearFilter"
             style="@style/Widget.KV4PHT.ToolIcon"
             android:contentDescription="@string/aprs_clear_filter"
             android:src="@drawable/ic_close_filter"
-            android:tooltipText="@string/aprs_clear_filter"
-            android:visibility="gone" />
-
-        <ImageButton
-            android:id="@+id/aprsFilterButton"
-            style="@style/Widget.KV4PHT.ToolIcon"
-            android:contentDescription="@string/aprs_filter"
-            android:src="@drawable/ic_filter"
-            android:tooltipText="@string/aprs_filter" />
-
-        <ImageButton
-            android:id="@+id/aprsExportButton"
-            style="@style/Widget.KV4PHT.ToolIcon"
-            android:contentDescription="@string/aprs_export"
-            android:src="@drawable/ic_export"
-            android:tooltipText="@string/aprs_export" />
+            android:tooltipText="@string/aprs_clear_filter" />
     </LinearLayout>
 
     <Button

@@ -21,8 +21,6 @@ package com.vagell.kv4pht.ui;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -60,7 +58,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.appcompat.widget.AppCompatButton;
 import androidx.appcompat.widget.PopupMenu;
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.databinding.DataBindingUtil;
 import androidx.lifecycle.Lifecycle;
@@ -83,6 +80,7 @@ import com.vagell.kv4pht.memories.MemoryRules;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
 import com.vagell.kv4pht.radio.AccessToneSession;
 import com.vagell.kv4pht.radio.TransmitPermission;
+import com.vagell.kv4pht.radio.MessageNotifier;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.RadioModuleController;
 import com.vagell.kv4pht.radio.RadioMode;
@@ -603,10 +601,6 @@ public class MainActivity extends AppCompatActivity {
                     runOnUiThread(() -> singleBeaconButtonClicked(null));
                 }
 
-                @Override
-                public void showNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {
-                    doShowNotification(notificationChannelId, notificationTypeId, title, message, tapIntentName);
-                }
             };
             radioAudioService.setCallbacks(callbacks);
             syncWithRunningRadio();
@@ -689,9 +683,6 @@ public class MainActivity extends AppCompatActivity {
      *   <li>{@link Manifest.permission#ACCESS_FINE_LOCATION} — required for
      *       {@code FOREGROUND_SERVICE_TYPE_LOCATION} when including GPS data
      *       in APRS beaconing.</li>
-     *   <li>{@link Manifest.permission#POST_NOTIFICATIONS} (API 33+) — required
-     *       to show the persistent foreground notification that accompanies any
-     *       foreground service.</li>
      * </ul>
      * These must be granted <b>before</b> calling
      * {@link android.content.Context#startForegroundService(Intent)} to avoid
@@ -703,7 +694,6 @@ public class MainActivity extends AppCompatActivity {
         List<String> permissions = new ArrayList<>();
         permissions.add(Manifest.permission.RECORD_AUDIO);
         permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        permissions.add(Manifest.permission.POST_NOTIFICATIONS);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             permissions.add(Manifest.permission.BLUETOOTH_SCAN);
             permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
@@ -769,6 +759,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         startAndBindRadioAudioService();
+        if (aprsPage != null) aprsPage.refresh();
     }
 
     @Override
@@ -778,6 +769,7 @@ public class MainActivity extends AppCompatActivity {
         // If we arrived here from an APRS text chat notification, open text chat.
         if (aprsEnabled && intent != null && INTENT_OPEN_CHAT.equals(intent.getAction())) {
             showScreen(ScreenType.SCREEN_CHAT);
+            openChatOf(intent);
         }
     }
 
@@ -787,8 +779,17 @@ public class MainActivity extends AppCompatActivity {
         radioControls.onConfigurationChanged(newConfig);
     }
 
+    private void openChatOf(Intent intent) {
+        String peer = intent.getStringExtra(MessageNotifier.EXTRA_PEER);
+        if (peer == null || aprsPage == null) return;
+        aprsPage.openChat(peer);
+        // The app may have started for this notification: its settings come later and keep the chat.
+        setIntent(new Intent(intent).setAction(null));
+    }
+
     private void refreshRadioControls() {
         if (radioControls != null) radioControls.refresh();
+        if (aprsPage != null) aprsPage.refresh();
     }
 
     /** What the VFO, step and squelch controls need from this screen. */
@@ -979,7 +980,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         activeScreenType = screenType;
-        if (screenType == ScreenType.SCREEN_CHAT && aprsPage != null) aprsPage.refreshPosition();
+        if (aprsPage != null) aprsPage.refresh();
         if (radioControls != null) radioControls.setVoiceScreen(screenType == ScreenType.SCREEN_VOICE);
     }
 
@@ -1186,6 +1187,10 @@ public class MainActivity extends AppCompatActivity {
         }
 
         aprsPage.applySettings(settings);
+        if (INTENT_OPEN_CHAT.equals(getIntent().getAction()) && aprsEnabled) {
+            showScreen(ScreenType.SCREEN_CHAT);
+            openChatOf(getIntent());
+        }
         RadioAudioService service = radioAudioService;
         if (service == null) {
             return;
@@ -2115,6 +2120,10 @@ public class MainActivity extends AppCompatActivity {
             findViewById(R.id.textChatInput).requestFocus();
         }
 
+        @Override public boolean listenOnly() {
+            return listenOnly;
+        }
+
         @Override public void requestLocation(Runnable granted) {
             ensurePermissions(List.of(Manifest.permission.ACCESS_FINE_LOCATION), allGranted -> {
                 if (Boolean.TRUE.equals(allGranted)) granted.run();
@@ -2297,41 +2306,5 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean canFlashFirmware() {
         return radioAudioService != null && radioAudioService.canFlashFirmware();
-    }
-
-    /**
-     * Shows a notification to the user.
-     *
-     * @param notificationChannelId The ID of the notification channel.
-     * @param notificationTypeId    The ID for the notification type.
-     * @param title                 The title of the notification.
-     * @param message               The message content of the notification.
-     * @param tapIntentName         The intent action name to handle taps on the notification.
-     */
-    public void doShowNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {
-        if (notificationChannelId == null || title == null || message == null) {
-            Log.d(LOG_TAG, "Unexpected null in showNotification.");
-            return;
-        }
-        // Has the user disallowed notifications?
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        // If they tap the notification when doing something else, come back to this app
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.setAction(tapIntentName);
-        intent.addCategory(Intent.CATEGORY_DEFAULT);
-        intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        // Notify the user they got a message.
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, notificationChannelId)
-            .setSmallIcon(R.drawable.ic_chat_notification)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true) // Dismiss on tap
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT);
-        NotificationManager notificationManager = getSystemService(NotificationManager.class);
-        notificationManager.notify(notificationTypeId, builder.build());
     }
 }

@@ -19,6 +19,8 @@
 - *Manage memories* in the settings: drag groups and memories into your order, move or delete several,
   rename or delete a group.
 - Import repeaters from a RepeaterBook CSV export or a DARC repeater list.
+- APRS chats, one per station, with unread counts, *Send again* and a notification for messages to
+  you (*Notify about messages to me* in the settings).
 - APRS: filter the list by callsign, for me or by type, and export it as CSV or raw packets.
 - APRS: distance and direction to a station, and metric or imperial units.
 - APRS: choose how long packets and messages are kept, delete single ones or all, and *Load more*
@@ -26,6 +28,8 @@
 
 ### Changed
 
+- The permission for notifications is asked when you first open the chats or switch them on, no
+  longer at the start.
 - APRS: the *Message filter* setting is now *Only for me* in the filter of the list.
 - APRS: packets older than 30 days and packets only from the internet are removed unless you choose
   otherwise; messages for you stay.
