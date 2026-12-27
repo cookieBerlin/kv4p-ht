@@ -1,3 +1,29 @@
 <resources>
     <dimen name="fab_margin">16dp</dimen>
+
+    <!-- Main screen. MainLayout switches to the compact values on low screens. -->
+    <dimen name="main_top_margin">8dp</dimen>
+    <dimen name="main_top_margin_compact">0dp</dimen>
+    <dimen name="main_memory_name_text">24dp</dimen>
+    <dimen name="main_memory_name_text_compact">18dp</dimen>
+    <dimen name="main_frequency_text">64dp</dimen>
+    <dimen name="main_frequency_text_compact">40dp</dimen>
+    <dimen name="main_nav_height">80dp</dimen>
+    <dimen name="main_nav_height_compact">56dp</dimen>
+    <dimen name="main_nav_icon_size">24dp</dimen>
+    <dimen name="main_nav_icon_size_compact">0dp</dimen>
+    <dimen name="main_nav_item_padding_top">12dp</dimen>
+    <dimen name="main_nav_item_padding_top_compact">20dp</dimen>
+    <dimen name="main_nav_margin">48dp</dimen>
+    <dimen name="main_nav_margin_compact">0dp</dimen>
+    <dimen name="main_ptt_size">96dp</dimen>
+    <dimen name="main_ptt_size_compact">72dp</dimen>
+    <dimen name="main_ptt_margin">-148dp</dimen>
+    <dimen name="main_ptt_margin_compact">-88dp</dimen>
+    <dimen name="main_scan_row_margin">24dp</dimen>
+    <dimen name="main_scan_row_margin_compact">56dp</dimen>
+    <dimen name="main_controls_margin">8dp</dimen>
+    <dimen name="main_controls_margin_compact">0dp</dimen>
+    <dimen name="main_controls_padding">16dp</dimen>
+    <dimen name="main_controls_max_width">480dp</dimen>
 </resources>

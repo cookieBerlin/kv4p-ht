@@ -53,10 +53,12 @@ import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
+import com.vagell.kv4pht.radio.AccessTone;
 import com.vagell.kv4pht.radio.BeaconFrequency;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.repeaterbook.RepeaterBookTokenStore;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -145,6 +147,7 @@ public class SettingsActivity extends AppCompatActivity {
         populateMicGainOptions();
         populateAprsOptions();
         populateAprsFrequencies();
+        populateAccessToneOptions();
         populateAprsIcons();
         populateRadioOptions();
         populateVersions();
@@ -246,6 +249,45 @@ public class SettingsActivity extends AppCompatActivity {
         setDropdownOptions(R.id.aprsPositionAccuracyTextView, List.of("Exact", "Approx"));
         setDropdownOptions(R.id.aprsDestinationFilterTextView, List.of(
             getString(R.string.aprs_show_all), getString(R.string.aprs_only_mine)));
+    }
+
+    private void populateAccessToneOptions() {
+        populateAccessTone(R.id.accessToneTextView, R.string.access_tone_hz, AccessTone.FREQUENCIES,
+            AppSetting.SETTING_ACCESS_TONE_HZ, getString(R.string.access_tone_off));
+        populateAccessTone(R.id.accessToneLengthTextView, R.string.access_tone_ms, AccessTone.LENGTHS_MS,
+            AppSetting.SETTING_ACCESS_TONE_LENGTH_MS, null);
+        populateAccessTone(R.id.accessToneWaitTextView, R.string.access_tone_ms, AccessTone.WAITS_MS,
+            AppSetting.SETTING_ACCESS_TONE_WAIT_MS, null);
+    }
+
+    /** A dropdown of numbers; {@code off}, if given, is the first choice and stands for 0. */
+    private void populateAccessTone(int viewId, int format, int[] values, String setting, String off) {
+        List<String> labels = new ArrayList<>();
+        List<String> stored = new ArrayList<>();
+        if (off != null) {
+            labels.add(off);
+            stored.add("0");
+        }
+        for (int value : values) {
+            labels.add(getString(format, value));
+            stored.add(Integer.toString(value));
+        }
+        setDropdownOptions(viewId, labels);
+        this.<AutoCompleteTextView>findViewById(viewId).setOnItemClickListener(
+            (parent, view, position, id) -> saveAppSettingAsync(setting, stored.get(position)));
+    }
+
+    private void showAccessTone(Map<String, String> settings) {
+        AccessTone tone = AccessTone.fromSettings(settings.get(AppSetting.SETTING_ACCESS_TONE_HZ),
+            settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
+            settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
+        setDropdownValue(R.id.accessToneTextView, tone == null ? getString(R.string.access_tone_off)
+            : getString(R.string.access_tone_hz, tone.frequency));
+        // Length and wait can be set before a tone is chosen.
+        AccessTone timing = AccessTone.fromSettings("1", settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
+            settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
+        setDropdownValue(R.id.accessToneLengthTextView, getString(R.string.access_tone_ms, timing.lengthMs));
+        setDropdownValue(R.id.accessToneWaitTextView, getString(R.string.access_tone_ms, timing.waitMs));
     }
 
     private void populateAprsFrequencies() {
@@ -395,6 +437,7 @@ public class SettingsActivity extends AppCompatActivity {
                 showBeaconFrequency(R.id.aprsUhfBeaconFreqTextView, R.id.aprsUhfBeaconHint,
                     BeaconFrequency.resolve(settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY),
                         RadioAudioService.RadioModuleType.UHF));
+                showAccessTone(settings);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_POSITION_ACCURACY, R.id.aprsPositionAccuracyTextView);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_ICON, R.id.aprsIconTextView);
                 this.<AutoCompleteTextView>findViewById(R.id.aprsDestinationFilterTextView).setText(
