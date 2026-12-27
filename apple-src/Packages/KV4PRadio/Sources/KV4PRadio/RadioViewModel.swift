@@ -92,14 +92,12 @@ public final class RadioViewModel {
         case flashing(percent: Int)
         /// Flashed and verified; the app reconnects.
         case finished
-        /// The firmware for the Android app is flashed and verified; this app stays disconnected from it.
-        case finishedForAndroid
         case failed(String)
 
         public var isRunning: Bool {
             switch self {
             case .connecting, .flashing: true
-            case .idle, .finished, .finishedForAndroid, .failed: false
+            case .idle, .finished, .failed: false
             }
         }
     }
@@ -619,8 +617,8 @@ public final class RadioViewModel {
     private var signalRamp: Task<Void, Never>?
     private let repository: (any MemoryRepository)?
     private let firmware: (any FirmwareFlashing)?
-    /// What the flasher can write, the one for this app first (ADR-0049).
-    public let firmwareChoices: [FirmwareChoice]
+    /// The bundled firmware that the flasher writes (ADR-0084).
+    public let firmwareImages: FirmwareImages?
     let aprsHistory: (any APRSHistoryStoring)?
     /// How many packets memory holds, and how many a step of the list brings.
     let aprsListLimit: Int
@@ -678,7 +676,7 @@ public final class RadioViewModel {
         backgroundLocation: (any BackgroundLocationKeeping)? = nil,
         internet: (any APRSInternetLink)? = nil,
         firmware: (any FirmwareFlashing)? = nil,
-        firmwareChoices: [FirmwareChoice] = [],
+        firmwareImages: FirmwareImages? = nil,
         aprsHistory: (any APRSHistoryStoring)? = nil,
         settings: (any SettingsStore)? = nil,
         syncedSettings: (any SyncedSettingsStore)? = nil,
@@ -700,7 +698,7 @@ public final class RadioViewModel {
     ) {
         repository = memories
         self.firmware = firmware
-        self.firmwareChoices = firmwareChoices
+        self.firmwareImages = firmwareImages
         self.aprsHistory = aprsHistory
         self.aprsListLimit = aprsListLimit
         settingsStore = settings
@@ -1143,7 +1141,7 @@ public final class RadioViewModel {
     public var isStatusFailure: Bool {
         switch firmwareUpdate {
         case .failed: true
-        case .connecting, .flashing, .finishedForAndroid: false
+        case .connecting, .flashing: false
         case .idle, .finished: hasFailed
         }
     }
@@ -1153,7 +1151,6 @@ public final class RadioViewModel {
         case .idle, .finished: nil
         case .connecting: "Starting the bootloader…"
         case .flashing(let percent): "Updating firmware… \(percent) %"
-        case .finishedForAndroid: "Firmware updated and verified. The radio is now set up for the Android app."
         case .failed(let message): message
         }
     }
@@ -1275,7 +1272,7 @@ public final class RadioViewModel {
 
     /// Flashing needs USB and the bundled firmware, so only the Mac can.
     public var canUpdateFirmware: Bool {
-        flashTarget != nil && !firmwareChoices.isEmpty && !firmwareUpdate.isRunning && !isTransmitting
+        flashTarget != nil && firmwareImages != nil && !firmwareUpdate.isRunning && !isTransmitting
     }
 
     /// What flashes the chosen radio: the flasher over USB, or on the Mac a stand-in for the simulator. Without a
@@ -1303,7 +1300,23 @@ public final class RadioViewModel {
         isFirmwareOutdated || snapshot.status == .failed(.transport(.serviceNotFound))
     }
 
-    /// Firmware that this app cannot update itself (iOS): a Mac or the Android nightly app can.
+    /// The firmware works but is older than the bundled one, which the app recommends.
+    public var firmwareRecommendation: String? {
+        guard snapshot.status == .ready, snapshot.recommendsFirmwareUpdate, let version = snapshot.firmware?.version
+        else { return nil }
+        return "Firmware \(version) works, but an update to firmware \(KV4P.packagedFirmwareVersion) is recommended."
+    }
+
+    /// As Android, which offers to write the board configuration; this app cannot (ADR-0084).
+    public var boardConfigurationWarning: String? {
+        snapshot.status == .ready && snapshot.isBoardConfigurationMissing
+            ? "The radio's board configuration (NVS) is missing. Write it with the Android app over USB." : nil
+    }
+
+    /// The radio's own name, which firmware 19 sends.
+    public var deviceName: String? { snapshot.deviceName }
+
+    /// Firmware that this app cannot update itself (iOS): a Mac or the Android app can.
     public var needsFirmwareUpdateElsewhere: Bool { firmware == nil && hasFirmwareProblem }
 
     /// Firmware that the settings can update (the Mac), so the app offers the way there.
@@ -1326,13 +1339,13 @@ public final class RadioViewModel {
         isFirmwareSettingsRequested = false
     }
 
-    /// `startFirmwareActivity`: disconnects and flashes `choice` into the radio on the selected USB device. Once it is
-    /// verified, the app reconnects to the firmware for this app (`renegotiateAfterFlashing`), not to the other.
-    public func updateFirmware(to choice: FirmwareChoice) async {
-        guard canUpdateFirmware, let target = flashTarget else { return }
+    /// `startFirmwareActivity`: disconnects, flashes the bundled firmware into the radio on the selected USB device
+    /// and, once it is verified, reconnects (`renegotiateAfterFlashing`).
+    public func updateFirmware() async {
+        guard canUpdateFirmware, let target = flashTarget, let images = firmwareImages else { return }
         await disconnect()
         firmwareUpdate = .connecting
-        diagnostics?.log(.info, .firmware, "Update started: \(choice.edition)")
+        diagnostics?.log(.info, .firmware, "Update started: firmware \(KV4P.packagedFirmwareVersion)")
         let (events, reporter) = AsyncStream.makeStream(of: FlashEvent.self)
         let progress = Task { [weak self] in
             for await event in events {
@@ -1344,14 +1357,13 @@ public final class RadioViewModel {
             }
         }
         do throws(FlashError) {
-            try await target.flasher.flash(choice.images, serialPath: target.path) { reporter.yield($0) }
+            try await target.flasher.flash(images, serialPath: target.path) { reporter.yield($0) }
             reporter.finish()
             await progress.value
-            let isForThisApp = choice.edition == .forThisApp
-            firmwareUpdate = isForThisApp ? .finished : .finishedForAndroid
+            firmwareUpdate = .finished
             diagnostics?.log(.info, .firmware, "Update finished")
-            if canConfigureSimulator { simulatorSettings.firmware = isForThisApp ? .current : .android }
-            if isForThisApp { await connect() }
+            if canConfigureSimulator { simulatorSettings.firmware = .current }
+            await connect()
         } catch {
             reporter.finish()
             await progress.value
@@ -1373,7 +1385,7 @@ public final class RadioViewModel {
 
     public func connect() async {
         switch firmwareUpdate {
-        case .failed, .finishedForAndroid: firmwareUpdate = .idle
+        case .failed: firmwareUpdate = .idle
         case .idle, .connecting, .flashing, .finished: break
         }
         bluetoothScan?.cancel()
@@ -2952,19 +2964,27 @@ public final class RadioViewModel {
         case .disconnected: "Not connected"
         case .connecting: "Connecting…"
         case .waitingForHello: "Waiting for the radio…"
-        case .ready: snapshot.isInSync ? "Connected" : "Connected, applying settings…"
+        case .ready: connectedText(for: snapshot)
         case .failed(let failure): message(for: failure)
         }
     }
 
+    /// With the radio's name, if it has one.
+    private static func connectedText(for snapshot: RadioSnapshot) -> String {
+        let connected = snapshot.deviceName.map { "Connected to \($0)" } ?? "Connected"
+        return snapshot.isInSync ? connected : connected + ", applying settings…"
+    }
+
+    private static var updateAdvice: String { "Update it to firmware \(KV4P.packagedFirmwareVersion)." }
+
     static func message(for failure: RadioFailure) -> String {
         switch failure {
-        case .helloTimeout: "The radio did not answer. Check that it is on and has the firmware for this app."
-        case .invalidHello: "The firmware of the radio is too old. Update it to the firmware for this app."
-        case .firmwareTooOld(let version): "Firmware \(version) is too old. Update it to the firmware for this app."
+        case .helloTimeout: "The radio did not answer. Check that it is on and has current firmware."
+        case .invalidHello: "This app cannot read the radio's firmware. \(updateAdvice)"
+        case .firmwareTooOld(let version): "Firmware \(version) is too old. \(updateAdvice)"
         case .firmwareForAndroid:
-            "This radio has the firmware for the Android app, with which this app has no sound. "
-                + "Update it to the firmware for this app."
+            "This radio has firmware \(KV4P.minimumFirmwareVersion) without the FreeDV modem, with which this app has "
+                + "no sound. \(updateAdvice)"
         case .radioModuleNotFound: "The SA818 radio module did not respond. Restart the radio."
         case .transport(let error): message(for: error)
         }
@@ -2999,8 +3019,7 @@ public final class RadioViewModel {
         case .bluetoothUnavailable(.poweredOff): "Bluetooth is off."
         case .bluetoothUnavailable: "Bluetooth is not available."
         case .serviceNotFound:
-            "This device is not a kv4p HT, or its firmware has no Bluetooth LE service. "
-                + "Update it to the firmware for this app."
+            "This device is not a kv4p HT, or its firmware has no Bluetooth LE service. " + updateAdvice
         case .connectionLost: "The connection to the radio was lost."
         case .portUnavailable(let path, _): "\(path) cannot be opened."
         default: "The connection failed."

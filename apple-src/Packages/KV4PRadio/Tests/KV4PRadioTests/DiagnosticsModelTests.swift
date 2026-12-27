@@ -526,7 +526,7 @@ struct DiagnosticsModelTests {
             settings: MemorySettingsStore(setup.settings.settings)
         )
         let report = restarted.problemReport(in: Self.environment)
-        #expect(report.contains("Firmware: 17, module sa818VHF"))
+        #expect(report.contains("Firmware: 19, module sa818VHF"))
         #expect(!SettingsSync.values(of: AppSettings()).keys.contains("lastFirmware"))
     }
 }
