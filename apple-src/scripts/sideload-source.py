@@ -41,10 +41,11 @@ def read_app(ipa):
 
 
 def source(info, ipa, repository, tag, date, notes):
-    if not re.fullmatch(r"[^/\s]+/[^/\s]+", repository):
-        fail(f"the repository \"{repository}\" is not owner/name")
-    owner, name = repository.split("/")
-    base = f"https://github.com/{repository}/releases/download/{tag}"
+    address = re.fullmatch(r"https://[A-Za-z0-9.-]+/([A-Za-z0-9_-]+)/([A-Za-z0-9._-]+)", repository)
+    if not address:
+        fail(f"\"{repository}\" is not https://<host>/<owner>/<name>")
+    owner, name = address.groups()
+    base = f"{repository}/releases/download/{tag}"
     icon = f"{base}/icon.png"
     app_name = info["CFBundleDisplayName"]
     data = ipa.read_bytes()
@@ -52,7 +53,7 @@ def source(info, ipa, repository, tag, date, notes):
         "name": f"{app_name} ({owner})",
         "identifier": f"io.github.{owner}.{name}.source".lower(),
         "iconURL": icon,
-        "website": f"https://github.com/{repository}",
+        "website": repository,
         "apps": [{
             "name": app_name,
             "bundleIdentifier": info["CFBundleIdentifier"],
@@ -83,13 +84,13 @@ def source(info, ipa, repository, tag, date, notes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ipa", type=Path, required=True)
-    parser.add_argument("--repository", required=True, help="owner/name on GitHub")
+    parser.add_argument("--repository-url", required=True, help="https://<host>/<owner>/<name>")
     parser.add_argument("--tag", required=True, help="the release that holds the IPA, the icon and the source")
     parser.add_argument("--date", required=True, help="ISO 8601")
     parser.add_argument("--notes", type=Path, required=True, help="what is new in this build")
     parser.add_argument("--output", type=Path, required=True)
     options = parser.parse_args()
-    result = source(read_app(options.ipa), options.ipa, options.repository, options.tag, options.date,
+    result = source(read_app(options.ipa), options.ipa, options.repository_url, options.tag, options.date,
                     options.notes.read_text(encoding="utf-8").strip())
     options.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"sideload-source: {options.output}")

@@ -43,6 +43,8 @@ if [[ -z "$dry_run" ]]; then
   plutil -insert manageAppVersionAndBuildNumber -bool false "$options"
 fi
 
+scripts/app-review-notes.sh >"$out/AppReviewNotes.txt"
+
 for platform in ${PLATFORMS:-iOS macOS}; do
   scripts/what-to-test.sh "$platform" >"$out/WhatToTest-$platform.txt"
   archive="$out/KV4PHT-$platform.xcarchive"

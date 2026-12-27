@@ -30,6 +30,6 @@ if [[ -z "$open" ]]; then
   exit 0
 fi
 echo "Open hardware tests. Please report results with the test ID."
-echo "Steps: https://github.com/cookieBerlin/kv4p-ht/blob/main/docs/apple/hardware-tests.md"
+echo "Steps: $(../tools/repository-url.sh)/blob/main/docs/apple/hardware-tests.md"
 echo
 echo "$open"

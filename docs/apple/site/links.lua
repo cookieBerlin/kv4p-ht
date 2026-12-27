@@ -2,7 +2,7 @@
 -- A link to a document that is a page of the site (faq.md, manual.md, CHANGELOG.md, ...) points to its .html page. Any other
 -- relative link points to the file on GitHub, so that the Markdown files keep working there unchanged.
 -- A link to another site opens in a new tab.
--- Metadata: `srcdir`, the repository-relative folder of the source file, and `repo`, the repository's GitHub URL.
+-- Metadata: `srcdir`, the repository-relative folder of the source file, and `repo`, the address of the repository that builds the site.
 
 local pages = {
   ["docs/apple/faq.md"] = "faq.html",

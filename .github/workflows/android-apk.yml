@@ -11,6 +11,7 @@ on:
     branches: [main, "claude/**"]
     paths:
       - android-src/**
+      - tools/repository-url.sh
       - .github/workflows/android-apk.yml
       - .github/scripts/build-android-apk.sh
       - .github/scripts/sign-android-apk.sh

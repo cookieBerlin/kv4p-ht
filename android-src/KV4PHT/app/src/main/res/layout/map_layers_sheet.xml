@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the map shows, in one panel which stays open while several things change. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/medium_gray">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            style="@style/Widget.KV4PHT.Heading"
+            android:layout_marginTop="0dp"
+            android:layout_marginBottom="4dp"
+            android:text="@string/map_kinds" />
+
+        <CheckBox
+            android:id="@+id/mapLayerRepeaters"
+            style="@style/Widget.KV4PHT.MapChoice"
+            android:text="@string/map_layer_repeaters" />
+
+        <CheckBox
+            android:id="@+id/mapLayerFrequencies"
+            style="@style/Widget.KV4PHT.MapChoice"
+            android:text="@string/map_layer_frequencies" />
+
+        <CheckBox
+            android:id="@+id/mapLayerBeacons"
+            style="@style/Widget.KV4PHT.MapChoice"
+            android:text="@string/map_layer_beacons" />
+
+        <TextView
+            style="@style/Widget.KV4PHT.Heading"
+            android:layout_marginBottom="4dp"
+            android:text="@string/map_band" />
+
+        <RadioGroup
+            android:id="@+id/mapBandGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton
+                android:id="@+id/mapBandRadio"
+                style="@style/Widget.KV4PHT.MapChoice"
+                android:text="@string/map_band_radio" />
+
+            <RadioButton
+                android:id="@+id/mapBandTwo"
+                style="@style/Widget.KV4PHT.MapChoice"
+                android:text="@string/band_2m" />
+
+            <RadioButton
+                android:id="@+id/mapBandSeventy"
+                style="@style/Widget.KV4PHT.MapChoice"
+                android:text="@string/band_70cm" />
+
+            <RadioButton
+                android:id="@+id/mapBandAll"
+                style="@style/Widget.KV4PHT.MapChoice"
+                android:text="@string/map_all" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:id="@+id/mapStationSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Widget.KV4PHT.Heading"
+                android:layout_marginBottom="4dp"
+                android:text="@string/map_aprs_heading" />
+
+            <CheckBox
+                android:id="@+id/mapLayerStations"
+                style="@style/Widget.KV4PHT.MapChoice"
+                android:text="@string/map_stations" />
+
+            <TextView
+                style="@style/Widget.KV4PHT.Note"
+                android:layout_marginBottom="0dp"
+                android:text="@string/map_heard_within" />
+
+            <RadioGroup
+                android:id="@+id/mapWindowGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <RadioButton
+                    android:id="@+id/mapWindowQuarter"
+                    style="@style/Widget.KV4PHT.MapChoice"
+                    android:text="@string/map_window_quarter" />
+
+                <RadioButton
+                    android:id="@+id/mapWindowHour"
+                    style="@style/Widget.KV4PHT.MapChoice"
+                    android:text="@string/map_window_hour" />
+
+                <RadioButton
+                    android:id="@+id/mapWindowSix"
+                    style="@style/Widget.KV4PHT.MapChoice"
+                    android:text="@string/map_window_six" />
+
+                <RadioButton
+                    android:id="@+id/mapWindowDay"
+                    style="@style/Widget.KV4PHT.MapChoice"
+                    android:text="@string/map_window_day" />
+
+                <RadioButton
+                    android:id="@+id/mapWindowAll"
+                    style="@style/Widget.KV4PHT.MapChoice"
+                    android:text="@string/map_all" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <Switch
+            android:id="@+id/mapTilesSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:minHeight="48dp"
+            android:text="@string/map_tiles_switch"
+            android:textColor="@color/primary"
+            android:textSize="16sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/mapReportIssue"
+            style="@style/Widget.KV4PHT.TextAction"
+            android:text="@string/map_report_issue" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/mapAbout"
+            style="@style/Widget.KV4PHT.TextAction"
+            android:text="@string/map_about" />
+    </LinearLayout>
+</ScrollView>

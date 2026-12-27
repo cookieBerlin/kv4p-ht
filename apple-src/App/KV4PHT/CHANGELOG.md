@@ -25,7 +25,8 @@ own, with its version, build and date.
 - VHF and UHF radios each have their own beacon frequency.
 - The RX/TX light replaces the speaker symbol.
 - On repeater channels the app no longer acknowledges messages or digipeats by itself.
-- *Report a problem* opens the issue in the repository that builds this version.
+- *Report a problem*, *Source code* in About and the link to the manual lead to the repository the app was built
+  from.
 - **Push to talk** waits while a beacon goes out first, and the status says so.
 - 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
 - With the nightly build of firmware 17 the app still works, and recommends the update.

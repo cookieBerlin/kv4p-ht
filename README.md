@@ -13,8 +13,9 @@ The firmware resource bundled in the Android app is from the last public release
 ### Clone
 
 ```bash
-git clone https://github.com/VanceVagell/kv4p-ht.git
-cd kv4p-ht
+# The address and name of the repository you are reading this in.
+git clone https://github.com/<owner>/<repository>.git
+cd <repository>
 ```
 
 ### Firmware (ESP32)

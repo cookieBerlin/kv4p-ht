@@ -90,7 +90,7 @@ struct ProblemReportSection: View {
             if let file {
                 ShareLink("Share the report…", item: file)
             }
-            if let issue = model.problemIssueURL(in: .current) {
+            if let issue = model.problemIssueURL(in: .current, links: .ofThisApp) {
                 Link("Open a GitHub issue", destination: issue)
                 Text("Issues are public. Look through the report before you attach it there.")
                     .font(.footnote)

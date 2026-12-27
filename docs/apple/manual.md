@@ -454,7 +454,9 @@ ended. A tap on the notification opens its chat. *Notify about messages to me* u
 **If something goes wrong:** the app keeps a log on your device, with frequencies and times but without callsigns, message texts or positions.
 ⚙ **Settings**, *Logging*, *Live log* shows what is being logged as it happens: you can search (ⓧ clears it), filter by level
 and category in one panel, pause and copy. On the same page, *Report a problem* shows a report, which you can share or attach to a
-GitHub issue after looking through it. Issues are public. Nothing leaves your device without you. There you can
+GitHub issue after looking through it. Issues are public. The issue, like **Source code** in About and the link to
+this manual, goes to the repository your app was built from; an issue only opens there if that repository has
+issues turned on. Nothing leaves your device without you. There you can
 also delete the log, and turn on *Detailed logging*, which ends by itself after a day. After a crash, the app asks once whether to report it.
 
 **History:** under ⚙ **Settings**, *APRS*, *History*, *Keep packets* keeps the list across restarts, for 1, 7

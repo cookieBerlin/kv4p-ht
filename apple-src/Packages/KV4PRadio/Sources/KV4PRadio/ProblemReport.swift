@@ -58,10 +58,10 @@ public enum ProblemReport {
         )
     }
 
-    /// A prepared issue on the project's page, without the log, which the user attaches after looking at it. Issues are
-    /// public.
-    public static func issueURL(environment: Environment, firmware: String) -> URL? {
-        var components = URLComponents(string: AboutInfo.issueAddress)
+    /// A prepared issue in the repository the app was built from, without the log, which the user attaches after looking
+    /// at it. Issues are public.
+    public static func issueURL(environment: Environment, firmware: String, links: ProjectLinks) -> URL? {
+        var components = URLComponents(string: links.newIssue)
         components?.queryItems = [
             URLQueryItem(name: "title", value: "Problem: "),
             URLQueryItem(

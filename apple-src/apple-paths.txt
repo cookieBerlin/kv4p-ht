@@ -10,3 +10,4 @@ tools/codec2-vectors
 .github/workflows/sideload-ios.yml
 .github/scripts/publish-rolling-release.sh
 .github/scripts/is-head-of-main.sh
+tools/repository-url.sh
