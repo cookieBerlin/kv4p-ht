@@ -225,7 +225,8 @@ enum Composition {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "Memories.store")
         let syncs = iCloud.syncsMemories(
-            userWants: AppSettings(data: UserDefaultsSettingsStore().load()).isSettingsSyncEnabled)
+            userWants: AppSettings(data: UserDefaultsSettingsStore().load()).isSettingsSyncEnabled
+        )
         do {
             return try SwiftDataMemoryRepository(storeURL: url, syncs: syncs)
         } catch {
