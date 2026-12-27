@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config;
 /** What the user sees of the simulator. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 32)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 public class SimulatorScreensTest {
     @Rule public final InstantTaskExecutorRule liveDataRule = new InstantTaskExecutorRule();
 
@@ -45,6 +46,31 @@ public class SimulatorScreensTest {
 
         SimulatorBanner.show(banner, state(true, false));
         assertEquals("Simulator: not connected", banner.getText().toString());
+    }
+
+    @Test public void largeTextPutsTheActionBelowAndKeepsTheNameWhole() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("en-w360dp-h760dp-hdpi");
+        org.robolectric.RuntimeEnvironment.setFontScale(2f);
+        android.app.Activity activity = Robolectric.buildActivity(android.app.Activity.class).get();
+        activity.setTheme(R.style.Theme_KV4PHT);
+        View row = activity.getLayoutInflater().inflate(R.layout.item_radio_device, null);
+        TextView name = row.findViewById(R.id.deviceName);
+        name.setText("Simulator");
+        TextView detail = row.findViewById(R.id.deviceDetail);
+        detail.setText("Simulated radio – nothing is transmitted");
+        detail.setVisibility(View.VISIBLE);
+        TextView action = row.findViewById(R.id.deviceAction);
+        action.setText("Disconnect");
+        row.measure(View.MeasureSpec.makeMeasureSpec(540, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        row.layout(0, 0, 540, row.getMeasuredHeight());
+
+        View texts = (View) name.getParent();
+        View actions = (View) action.getParent();
+        assertTrue(actions.getTop() >= texts.getBottom());
+        assertTrue(texts.getRight() <= 540);
+        assertEquals(1, name.getLineCount());
+        assertEquals(0, name.getLayout().getEllipsisCount(0));
     }
 
     @Test public void theChoicesChangeTheSimulatedRadio() {

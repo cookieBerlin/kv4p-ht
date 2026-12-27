@@ -9,10 +9,15 @@
     android:orientation="vertical"
     tools:context=".ui.ConnectRadioActivity">
 
-    <LinearLayout
+    <!-- Text and list scroll together, so that large text leaves the list reachable. -->
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_weight="1">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingTop="32dp">
 
@@ -53,12 +58,13 @@
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/connectRadioList"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false"
             android:clipToPadding="false"
             android:paddingTop="8dp"
             android:paddingBottom="8dp" />
     </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
     <LinearLayout
         android:layout_width="match_parent"
