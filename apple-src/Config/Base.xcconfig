@@ -46,5 +46,8 @@ KV4P_MAC_IDENTITY_ = -
 CODE_SIGN_IDENTITY[sdk=macosx*] = $(KV4P_MAC_IDENTITY_$(DEVELOPMENT_TEAM):default=Apple Development)
 ENABLE_HARDENED_RUNTIME = YES
 
+// The build phase "Repository Address" asks git for the origin remote and writes the answer into the app (ADR-0089).
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+
 // Required by current Xcode versions.
 ALWAYS_SEARCH_USER_PATHS = NO

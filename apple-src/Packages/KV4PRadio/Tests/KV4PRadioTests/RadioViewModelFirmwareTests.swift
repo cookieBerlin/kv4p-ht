@@ -247,10 +247,6 @@ struct RadioViewModelFirmwareTests {
         await flashing.connect()
         #expect(await RadioViewModelTests.eventually(flashing) { $0.isFirmwareOutdated })
         #expect(!flashing.needsFirmwareUpdateElsewhere)
-        #expect(
-            FirmwareHelp.manualAddress
-                == "https://github.com/cookieBerlin/kv4p-ht/blob/main/docs/apple/manual.md#firmware-updates"
-        )
     }
 
     @Test(

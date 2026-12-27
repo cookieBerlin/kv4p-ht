@@ -2013,8 +2013,8 @@ public final class RadioViewModel {
         )
     }
 
-    public func problemIssueURL(in environment: ProblemReport.Environment) -> URL? {
-        ProblemReport.issueURL(environment: environment, firmware: firmwareForReport)
+    public func problemIssueURL(in environment: ProblemReport.Environment, links: ProjectLinks?) -> URL? {
+        links.flatMap { ProblemReport.issueURL(environment: environment, firmware: firmwareForReport, links: $0) }
     }
 
     /// What the live view shows, to copy; the log holds no callsigns, but it is the same promise as for a report.

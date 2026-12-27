@@ -151,6 +151,7 @@
 				A80000000000000000000001 /* Sources */,
 				A50000000000000000000001 /* Frameworks */,
 				A80000000000000000000002 /* Resources */,
+				A80000000000000000000003 /* Repository Address */,
 			);
 			buildRules = (
 			);
@@ -259,6 +260,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A80000000000000000000003 /* Repository Address */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Repository Address";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/RepositoryURL.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\n# The address the app links to (ADR-0089).\n\"$SRCROOT/../../tools/repository-url.sh\" >\"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A80000000000000000000001 /* Sources */ = {
