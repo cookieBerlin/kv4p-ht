@@ -4,8 +4,7 @@ import SwiftUI
 enum ControlHelp {
     static let meter =
         "S-meter: the strength of the received signal. The mark above it is the squelch level; weaker signals stay "
-        + "muted; drag on the bars to change it, on iPhone and iPad after a short hold. The speaker icon shows whether "
-        + "the squelch is open."
+        + "muted; drag on the bars to change it, on iPhone and iPad after a short hold."
     static let frequency =
         "Scroll over a digit, or press ↑ or ↓ at the cursor, to step it in the channel raster; with ⌥ by the digit "
         + "exactly. Enter a frequency and press Return to tune to it."

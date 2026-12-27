@@ -513,4 +513,7 @@
     <string name="aprs_notify">Notify about messages to me</string>
     <string name="aprs_notify_blocked">Notifications are blocked for this app.</string>
     <string name="aprs_notify_system_settings">Open system settings</string>
+    <string name="settings_rejected">The radio rejected the settings. Tune again to retry.</string>
+    <string name="ptt_unanswered">The radio did not start transmitting. Press PTT again.</string>
+    <string name="ptt_waits_for_packet">An APRS packet is waiting for a clear channel. The radio transmits your voice after it.</string>
 </resources>

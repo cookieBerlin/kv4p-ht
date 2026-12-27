@@ -50,6 +50,21 @@ struct RootView: View {
                 Text(model.alertMessage ?? "")
             }
             .alert(
+                "APRS beacon frequency changed",
+                isPresented: Binding(
+                    get: { model.isBeaconNoticeDue && !model.isStationSetupPending && whatsNew == nil },
+                    set: { if !$0 { model.dismissBeaconNotice() } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(
+                    "Position beacons now go out on 144.800 MHz, not on the channel you are tuned to. Other regions "
+                        + "use other frequencies, for example 144.390 MHz in North America. UHF beacons stay off until "
+                        + "you choose a frequency. Choose in Settings → APRS."
+                )
+            }
+            .alert(
                 "The app has crashed",
                 isPresented: Binding(
                     get: { model.offersCrashReport },

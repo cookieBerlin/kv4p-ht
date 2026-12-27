@@ -36,10 +36,16 @@ struct AppSettingsTests {
         settings.aprsListFilter = APRSListFilter(isForMe: true)
         settings.txLimits.max2m = 146
         settings.selectedGroup = "Repeaters"
+        settings.isBeaconOnTunedChannel = true
+        settings.vfoA = 145.55
+        settings.vfoB = 146.52
+        settings.activeVFO = .b
         #expect(AppSettings(data: try settings.encoded()) == settings)
         let partial = Data(#"{"callsign": "N1CALL", "micGain": "loud"}"#.utf8)
         var expected = AppSettings()
         expected.callsign = "N1CALL"
+        // Settings stored without the marker are from before the beacon frequency default (ADR-0085).
+        expected.isBeaconNoticeSeen = false
         #expect(AppSettings(data: partial) == expected)
         #expect(AppSettings(data: Data("x".utf8)) == AppSettings())
         #expect(AppSettings(data: nil) == AppSettings())

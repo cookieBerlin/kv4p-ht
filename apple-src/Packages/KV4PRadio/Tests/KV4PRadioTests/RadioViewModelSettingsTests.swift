@@ -138,7 +138,7 @@ struct RadioViewModelSettingsTests {
         model.isBeaconEnabled = true
         #expect(await eventually { await simulator.value?.simulator.transmittedPackets.count == 1 })
         #expect(await simulator.value?.simulator.transmittedPackets.first?.channel?.freqTx == 144.39)
-        model.beaconFrequency = nil
+        model.beaconChoice = .tuned
         time.advance(by: RadioViewModel.beaconIntervalMs)
         #expect(await eventually { await simulator.value?.simulator.transmittedPackets.count == 2 })
         #expect(await simulator.value?.simulator.transmittedPackets.last?.channel?.freqTx == 146.52)

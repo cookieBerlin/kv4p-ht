@@ -29,10 +29,19 @@ public class ReportActivityTest {
 
     @Test public void theSharedFileOfLastTimeGoes() throws Exception {
         File file = leftover();
+        assertTrue(file.setLastModified(System.currentTimeMillis() - 2 * 3_600_000L));
 
         Robolectric.buildActivity(ReportActivity.class).create().get();
 
         assertFalse(file.exists());
+    }
+
+    @Test public void aFileJustSharedStaysForItsReader() throws Exception {
+        File file = leftover();
+
+        Robolectric.buildActivity(ReportActivity.class).create().get();
+
+        assertTrue(file.exists());
     }
 
     @Test public void leavingWhileTheLogIsDeletedIsHarmless() throws Exception {

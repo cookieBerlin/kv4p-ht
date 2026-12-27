@@ -44,3 +44,6 @@
 ### Fixed
 
 - After going back to an older version, the app no longer crashes on data written by a newer one: it says so, leaves the data as it is and asks to update.
+- When the radio rejects the settings, the app says so, and tuning again retries.
+- When the radio does not start transmitting, PTT ends with a message. While an APRS packet waits
+  for a clear channel, the app says that instead.

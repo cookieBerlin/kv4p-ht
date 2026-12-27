@@ -90,7 +90,7 @@ struct SettingsSyncTests {
         #expect(
             Set(SettingsSync.values(of: AppSettings()).keys) == [
                 "callsign", "isStickyPTT", "accessToneHz", "accessToneLengthMs", "accessToneWaitMs", "beaconSymbol",
-                "beaconAccuracy", "beaconFrequency", "txLimits", "units",
+                "beaconAccuracy", "beaconFrequency", "isBeaconOnTunedChannel", "txLimits", "units",
                 "beaconIntervalMinutes",
             ]
         )
