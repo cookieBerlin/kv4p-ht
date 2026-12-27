@@ -64,6 +64,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.databinding.DataBindingUtil;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -77,6 +78,8 @@ import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
+import com.vagell.kv4pht.memories.MemoryOrder;
+import com.vagell.kv4pht.memories.MemoryRules;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
 import com.vagell.kv4pht.radio.AccessToneSession;
 import com.vagell.kv4pht.radio.TransmitPermission;
@@ -85,6 +88,8 @@ import com.vagell.kv4pht.radio.RadioModuleController;
 import com.vagell.kv4pht.radio.RadioMode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -148,6 +153,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean pttPressIgnored;
     private boolean showBeaconSetting;
     private MemoriesAdapter memoriesAdapter;
+    private final HiddenMemoriesFooter hiddenFooter = new HiddenMemoriesFooter();
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
 
@@ -225,13 +231,12 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onMemoryDelete(ChannelMemory memory) {
-                String freq = memory.frequency;
-                viewModel.deleteMemoryAsync(memory, () -> viewModel.loadDataAsync(() -> runOnUiThread(() -> {
-                    memoriesAdapter.notifyDataSetChanged();
-                    if (radioAudioService != null) {
-                        radioAudioService.tuneToFreq(freq); // Stay on the same freq as the now-deleted memory
-                    }
-                })));
+                new MaterialAlertDialogBuilder(MainActivity.this)
+                    .setTitle(getString(R.string.delete_memory_title, memory.name))
+                    .setNegativeButton(R.string.cancel_display, null)
+                    .setPositiveButton(R.string.delete, (dialog, which) -> viewModel.deleteMemoryAsync(
+                        memory, () -> reloadMemories()))
+                    .show();
             }
 
             @Override
@@ -243,11 +248,13 @@ public class MainActivity extends AppCompatActivity {
                 startActivityForResult(intent, REQUEST_EDIT_MEMORY);
             }
         });
-        memoriesRecyclerView.setAdapter(memoriesAdapter);
+        memoriesRecyclerView.setAdapter(new ConcatAdapter(memoriesAdapter, hiddenFooter));
+        memoriesAdapter.setShownListener(this::showShownMemories);
 
         // Observe the channel memories LiveData in MainViewModel (so the RecyclerView can populate with the memories)
         viewModel.getChannelMemories().observe(this, channelMemories -> {
             memoriesAdapter.setMemoriesList(channelMemories);
+            followStoredMemories(channelMemories);
             memoriesAdapter.notifyDataSetChanged();
             trySyncInitialRadioUi();
         });
@@ -483,6 +490,8 @@ public class MainActivity extends AppCompatActivity {
                 public void txEnded() {
                     // Tuning, scanning or a reconnect end a transmission without the button.
                     runOnUiThread(MainActivity.this::endPttUi);
+                    // Posted: the service is still changing its mode.
+                    new Handler(Looper.getMainLooper()).post(MainActivity.this::retuneActiveMemory);
                     if (activeMemoryId == -1) {
                         return;
                     }
@@ -788,6 +797,10 @@ public class MainActivity extends AppCompatActivity {
             return memoriesAdapter.memoriesList;
         }
 
+        @Override public ChannelMemory activeMemory() {
+            return findMemory(activeMemoryId);
+        }
+
         @Override public void tuneToMemory(ChannelMemory memory) {
             radioAudioService.tuneToMemory(memory);
             viewModel.highlightMemory(memory);
@@ -822,6 +835,77 @@ public class MainActivity extends AppCompatActivity {
                     saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true"))
                 .setCancelable(false)
                 .show();
+        }
+    }
+
+    /** Says how many memories the band hides, and lets a scan step through the shown ones. */
+    private void showShownMemories() {
+        int hidden = memoriesAdapter.hiddenCount();
+        String text = null;
+        if (hidden > 0 && radioAudioService != null) {
+            boolean uhf = radioAudioService.getRadioType() == RadioAudioService.RadioModuleType.UHF;
+            text = getResources().getQuantityString(R.plurals.hidden_memories, hidden, hidden,
+                getString(uhf ? R.string.band_2m : R.string.band_70cm),
+                getString(uhf ? R.string.band_70cm : R.string.band_2m));
+        }
+        hiddenFooter.show(text);
+        if (radioAudioService != null) {
+            Set<Integer> shown = new HashSet<>();
+            for (ChannelMemory memory : memoriesAdapter.memoriesList) {
+                shown.add(memory.memoryId);
+            }
+            radioAudioService.setScanList(shown);
+        }
+    }
+
+    @Nullable
+    private ChannelMemory findMemory(int memoryId) {
+        List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+        if (memories != null) {
+            for (ChannelMemory memory : memories) {
+                if (memory.memoryId == memoryId) {
+                    return memory;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The memories were stored anew: mark the active one, and leave what no longer exists. */
+    private void followStoredMemories(List<ChannelMemory> memories) {
+        if (selectedMemoryGroup != null && !MemoryOrder.groups(memories).contains(selectedMemoryGroup)) {
+            // Not stored: a renamed group comes back with the settings.
+            selectedMemoryGroup = null;
+            memoriesAdapter.setGroupFilter(null);
+            this.<TextView>findViewById(R.id.groupSelector).setText(getString(R.string.all_memories) + " ▼");
+        }
+        ChannelMemory active = findMemory(activeMemoryId);
+        if (active != null) {
+            active.setHighlighted(true);
+            showMemoryName(active.name);
+            retuneActiveMemory();
+        } else if (activeMemoryId >= 0 && radioAudioService != null) {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Stay where the deleted memory was.
+        }
+        refreshRadioControls();
+    }
+
+    /**
+     * Tunes to the active memory again if it was stored with other values. Without effect while the
+     * radio cannot be tuned, so it is called again when a transmission or a scan ends.
+     */
+    private void retuneActiveMemory() {
+        ChannelMemory memory = findMemory(activeMemoryId);
+        if (memory == null || radioAudioService == null || radioAudioService.getMode() != RadioMode.RX
+                || !radioAudioService.isRadioConnected() || radioAudioService.isTunedTo(memory)) {
+            return;
+        }
+        if (MemoryRules.isReceivable(memory, radioAudioService.getMinRadioFreq(),
+                radioAudioService.getMaxRadioFreq())) {
+            radioAudioService.tuneToMemory(memory);
+            tuneToMemoryUi(memory.memoryId);
+        } else {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Show what is still tuned.
         }
     }
 
@@ -1031,7 +1115,10 @@ public class MainActivity extends AppCompatActivity {
     private void applyGroupSetting(Map<String, String> settings) {
         String group = settings.get(AppSetting.SETTING_LAST_GROUP);
         if (group != null && !group.isEmpty()) {
-            selectMemoryGroup(group);
+            // Before the memories are loaded, followStoredMemories() sees to a group that is gone.
+            List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+            boolean gone = memories != null && !MemoryOrder.groups(memories).contains(group);
+            selectMemoryGroup(gone ? getString(R.string.all_memories) : group);
         }
     }
 
@@ -1857,6 +1944,8 @@ public class MainActivity extends AppCompatActivity {
         AppCompatButton scanButton = findViewById(R.id.scanButton);
         if (!scanning) {
             runOnUiThread(() -> scanButton.setText(R.string.scan));
+            // Posted: the scan button stops the scan after this.
+            new Handler(Looper.getMainLooper()).post(this::retuneActiveMemory);
 
         } else { // Start scanning
             runOnUiThread(() -> scanButton.setText(R.string.stop_scan));
@@ -1951,20 +2040,11 @@ public class MainActivity extends AppCompatActivity {
         viewModel.loadDataAsync(() -> runOnUiThread(() -> tuneToEditedMemory(editedMemoryId)));
     }
 
+    /** Retunes if the edited memory is the active one and the radio still receives it. */
     private void tuneToEditedMemory(int memoryId) {
         memoriesAdapter.notifyDataSetChanged();
-        List<ChannelMemory> channelMemories = viewModel.getChannelMemories().getValue();
-        if (channelMemories == null) {
-            return;
-        }
-        for (ChannelMemory memory : channelMemories) {
-            if (memory.memoryId == memoryId) {
-                viewModel.highlightMemory(memory);
-                if (radioAudioService != null) {
-                    radioAudioService.tuneToMemory(memory);
-                }
-                return;
-            }
+        if (memoryId == activeMemoryId) {
+            retuneActiveMemory();
         }
     }
 

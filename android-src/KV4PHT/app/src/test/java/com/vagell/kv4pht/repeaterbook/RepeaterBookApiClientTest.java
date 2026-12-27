@@ -24,6 +24,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner.class)
+@org.robolectric.annotation.Config(sdk = 28)
 public class RepeaterBookApiClientTest {
     private static final String VALID_TOKEN =
             "rbuapp_0000000000000000000000000000000000000000000000000000000000000000";
@@ -61,6 +63,20 @@ public class RepeaterBookApiClientTest {
 
         String switzerlandUrl = RepeaterBookApiClient.buildExportUrl("Switzerland", "Zurich");
         assertTrue(switzerlandUrl.contains("/exportROW.php?country=Switzerland"));
+    }
+
+    @Test
+    public void keepsThePositionAndLandmarkOfARepeater() throws Exception {
+        String json = "{\"results\":[{\"FM Analog\":\"Yes\",\"Use\":\"OPEN\",\"Operational Status\":\"On-air\","
+                + "\"Frequency\":\"146.940\",\"Input Freq\":\"146.340\",\"Lat\":\"1.5\",\"Long\":\"2.5\","
+                + "\"Nearest City\":\"Example City\",\"Landmark\":\"Example Hill\",\"Callsign\":\"N0CALL\"}]}";
+
+        RepeaterBookApiClient.RepeaterInfo repeater =
+                RepeaterBookApiClient.parseAndFilter(json, 1.5, 2.5, 134, 174).get(0);
+
+        assertEquals(1.5, repeater.latitude, 0);
+        assertEquals(2.5, repeater.longitude, 0);
+        assertEquals("Example Hill", repeater.landmark);
     }
 
     @Test

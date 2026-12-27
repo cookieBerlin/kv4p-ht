@@ -58,6 +58,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.ChannelMemory;
+import com.vagell.kv4pht.memories.MemoryStore;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.RadioServiceConnector;
 import com.vagell.kv4pht.repeaterbook.RepeaterBookApiClient;
@@ -769,14 +770,17 @@ public class FindRepeatersActivity extends AppCompatActivity {
             memory.rxTone = getString(R.string.none_display);
             memory.offsetKhz = Math.abs((int) Math.round(repeater.offset * 1000));
             memory.skipDuringScan = false;
+            memory.kind = ChannelMemory.KIND_REPEATER;
+            // The location is in the name already, so only another landmark is worth a comment.
+            memory.comment = repeater.location.equals(repeater.landmark) ? "" : repeater.landmark;
+            memory.latitude = repeater.latitude;
+            memory.longitude = repeater.longitude;
 
             memoriesToAdd.add(memory);
         }
 
         threadPoolExecutor.execute(() -> {
-            for (ChannelMemory memory : memoriesToAdd) {
-                viewModel.getAppDb().channelMemoryDao().insertAll(memory);
-            }
+            new MemoryStore(viewModel.getAppDb()).insert(memoriesToAdd);
             setResult(Activity.RESULT_OK);
             finish();
         });

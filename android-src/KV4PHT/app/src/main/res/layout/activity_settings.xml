@@ -99,6 +99,22 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:fontFamily="@font/jost"
+                    android:text="@string/memories_heading"
+                    android:textColor="@color/primary_deselected"
+                    android:textSize="16sp"
+                    android:accessibilityHeading="true" />
+
+                <Button
+                    android:id="@+id/manageMemoriesButton"
+                    style="@style/Widget.KV4PHT.TextAction"
+                    android:text="@string/manage_memories"
+                    android:onClick="manageMemoriesButtonClicked" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:fontFamily="@font/jost"
                     android:text="@string/squelch"
                     android:textColor="@color/primary_deselected"

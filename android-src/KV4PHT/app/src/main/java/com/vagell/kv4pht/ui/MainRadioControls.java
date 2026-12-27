@@ -37,6 +37,7 @@ import com.google.android.material.slider.Slider;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
+import com.vagell.kv4pht.memories.AccessToneChoice;
 import com.vagell.kv4pht.radio.AccessTone;
 import com.vagell.kv4pht.radio.AccessToneSession;
 import com.vagell.kv4pht.radio.AprsIndicator;
@@ -63,6 +64,13 @@ class MainRadioControls {
         int activeMemoryId();
         String activeFrequency();
         List<ChannelMemory> shownMemories();
+        /** Null in VFO mode. */
+        @Nullable default ChannelMemory activeMemory() {
+            for (ChannelMemory memory : shownMemories()) {
+                if (memory.memoryId == activeMemoryId()) return memory;
+            }
+            return null;
+        }
         void tuneToMemory(ChannelMemory memory);
         void stopScanning();
         void saveSetting(String name, String value);
@@ -92,7 +100,9 @@ class MainRadioControls {
     private boolean digipeating;
     private boolean seedPending;
     private boolean beaconNoticeShown;
-    private AccessTone tone;
+    private String toneHz;
+    private String toneLengthMs;
+    private String toneWaitMs;
 
     MainRadioControls(Activity activity, Host host) {
         this.activity = activity;
@@ -156,9 +166,9 @@ class MainRadioControls {
         vfo.restore(settings.get(AppSetting.SETTING_VFO_A_FREQUENCY),
             settings.get(AppSetting.SETTING_VFO_B_FREQUENCY),
             settings.get(AppSetting.SETTING_VFO_ACTIVE));
-        tone = AccessTone.fromSettings(settings.get(AppSetting.SETTING_ACCESS_TONE_HZ),
-            settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
-            settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
+        toneHz = settings.get(AppSetting.SETTING_ACCESS_TONE_HZ);
+        toneLengthMs = settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS);
+        toneWaitMs = settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS);
         aprsEnabled = !"false".equals(settings.get(AppSetting.SETTING_APRS_ENABLED));
         beaconing = Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_BEACON_POSITION));
         digipeating = Boolean.parseBoolean(settings.get(AppSetting.SETTING_DIGIPEAT_PACKETS));
@@ -295,6 +305,7 @@ class MainRadioControls {
 
     private void pressTone() {
         RadioAudioService service = host.service();
+        AccessTone tone = activeTone();
         if (tone == null || !isConnected(service) || service.isSendingAccessTone()) return;
         if (service.getMode() == RadioMode.SCAN) {
             host.stopScanning();
@@ -307,6 +318,13 @@ class MainRadioControls {
             toneButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         }
         render();
+    }
+
+    /** The tone of the active memory, or else of the settings. */
+    @Nullable
+    private AccessTone activeTone() {
+        ChannelMemory memory = host.activeMemoryId() < 0 ? null : host.activeMemory();
+        return AccessToneChoice.of(toneHz, toneLengthMs, toneWaitMs, memory);
     }
 
     private void releaseTone() {
@@ -431,6 +449,7 @@ class MainRadioControls {
     }
 
     private void showToneButton(@Nullable RadioAudioService service, boolean connected) {
+        AccessTone tone = activeTone();
         boolean shown = tone != null && connected && service.canSendOnAir()
             && !service.isFreeDv2400bEnabled()
             && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)

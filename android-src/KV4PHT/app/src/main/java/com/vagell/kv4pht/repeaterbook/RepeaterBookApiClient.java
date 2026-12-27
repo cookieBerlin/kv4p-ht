@@ -73,6 +73,9 @@ public class RepeaterBookApiClient {
         public double miles;
         public String bearing;
         public double degrees;
+        public double latitude;
+        public double longitude;
+        public String landmark;
 
         @Override
         public String toString() {
@@ -288,6 +291,9 @@ public class RepeaterBookApiClient {
 
             RepeaterInfo repeater = new RepeaterInfo();
             repeater.freq = freq;
+            repeater.latitude = repeaterLat;
+            repeater.longitude = repeaterLon;
+            repeater.landmark = cleanLocation(item.optString("Landmark"));
             repeater.input = input;
             repeater.offset = freq - input;
             repeater.tone = ToneHelper.normalizeTone(item.optString("PL"));
