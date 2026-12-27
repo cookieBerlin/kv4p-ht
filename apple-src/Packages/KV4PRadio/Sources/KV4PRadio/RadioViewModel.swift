@@ -1908,6 +1908,7 @@ public final class RadioViewModel {
     private func updateBeaconSession() {
         let isWanted =
             isAPRSEnabled && isBackgroundBeaconEnabled && isBeaconEnabled && canSendOnAir && isReady
+            && !isBeaconFrequencyMissing
             && !isDenied(.location)
         if isWanted, !isBeaconSessionRunning, isAppActive, let backgroundLocation {
             backgroundLocation.start()
