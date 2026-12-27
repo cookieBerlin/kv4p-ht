@@ -21,14 +21,18 @@ final class ProblemReport {
         return withoutCallsign(report.toString(), callsign);
     }
 
-    private static final String NEW_ISSUE = "https://github.com/maggo1404/kv4p-ht/issues/new";
-
-    /** A prepared issue without the log, which the user attaches after looking at it. */
-    static String issueUrl(String system, String firmware) {
+    /**
+     * A prepared issue without the log, which the user attaches after looking at it, in the repository the app was built
+     * from (ADR-0089); null if the build could not name one.
+     */
+    static String issueUrl(String repository, String system, String firmware) {
+        if (repository.isEmpty()) {
+            return null;
+        }
         String body = "**What happened?**\n\n\n**What did you expect?**\n\n\n"
             + "**Attach the report file here, after looking through it. Issues are public.**\n\n"
             + system + "Firmware: " + (firmware.isEmpty() ? "no radio connected yet" : firmware);
-        return NEW_ISSUE + "?title=" + Uri.encode("Problem: ") + "&body=" + Uri.encode(body);
+        return repository + "/issues/new?title=" + Uri.encode("Problem: ") + "&body=" + Uri.encode(body);
     }
 
     /** Replaces the callsign by its base call, in any case and with any SSID. */

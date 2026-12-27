@@ -12,7 +12,7 @@ current status.
 
 Through Apple's TestFlight app, with the [public invitation](https://testflight.apple.com/join/YyNEfBpK). The app
 is not in the App Store yet. See the [manual](manual.md#installation) and the
-[website](https://cookieberlin.github.io/kv4p-ht/).
+[website](site/index.md).
 
 ## Can I install the app without TestFlight?
 
@@ -23,7 +23,7 @@ and at most 3 sideloaded apps are active at once. The sideloaded app has no iClo
 ## What changed in a build?
 
 The [changelog](../../apple-src/App/KV4PHT/CHANGELOG.md) lists what changed in each TestFlight build, newest first; it
-is also on the [website](https://cookieberlin.github.io/kv4p-ht/changelog.html). In the app, **What's New** in About
+is also the *Changelog* page of the [website](site/index.md). In the app, **What's New** in About
 shows it, and after an update the app shows once what is new in that build.
 
 ## Why Bluetooth instead of USB on iPhone and iPad?
@@ -223,7 +223,7 @@ kept in your own iCloud account, to reach your other devices; you can turn that 
 ## Which licences apply?
 
 The app is free software under the GNU GPL 3.0, like the whole kv4p HT project
-([source code](https://github.com/cookieBerlin/kv4p-ht)). It contains Codec2 1.2.0
+([source code](../../)). It contains Codec2 1.2.0
 (GNU LGPL 2.1) and the esptool flasher stub (GNU GPL 2.0 or later), both
 unmodified, and ports code from the Android app, java-aprs, javAX25 and
 esp32-flash-lib. **About Pocket Ham** lists them with their licence texts. It also contains the names of

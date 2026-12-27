@@ -9,6 +9,7 @@ on:
     branches: [main, "claude/**"]
     paths:
       - apple-src/**
+      - tools/repository-url.sh
       - .github/workflows/sideload-ios.yml
       - .github/scripts/publish-rolling-release.sh
       - .github/scripts/is-head-of-main.sh

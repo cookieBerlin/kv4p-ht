@@ -7,7 +7,9 @@ No changes to the firmware or the Android app are required.
 
 **Status:** the [roadmap](04-roadmap.md) shows which milestones are done.
 
-**Website:** <https://cookieberlin.github.io/kv4p-ht/>, built from [site/](site/) ([ADR-0067](adr/0067-website.md)).
+**Website:** built from [site/](site/) and published with GitHub Pages of the repository that builds it, at
+`https://<owner>.github.io/<repository>/`; `tools/repository-url.sh pages` prints the address
+([ADR-0067](adr/0067-website.md), [ADR-0089](adr/0089-links-follow-the-building-repository.md)).
 
 ## Documents
 

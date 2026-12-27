@@ -3,17 +3,24 @@
 # an IPA, with the source JSON that SideStore, AltStore and SideInstaller read. Everything to publish goes to
 # .build/sideload/dist: KV4PHT-<build>.ipa, apps.json and icon.png. The version is that of sideload-version.sh.
 #   TAG           the GitHub release that holds those files (required)
-#   REPOSITORY    owner/name on GitHub; default: GITHUB_REPOSITORY, or the origin remote
+#   REPOSITORY    owner/name on GitHub; default: that of the building repository (../tools/repository-url.sh)
 #   BUILD_NUMBER  default: the UTC time, so that every build is newer than the one before
 # Usage: sideload.sh (run by `make sideload`)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 tag="${TAG:?sideload: set TAG}"
-repository="${REPOSITORY:-${GITHUB_REPOSITORY:-}}"
-if [[ -z "$repository" ]]; then
-  repository=$(git remote get-url origin | sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')
+if [[ -n "${REPOSITORY:-}" ]]; then
+  export KV4P_REPOSITORY_URL="https://github.com/$REPOSITORY"
 fi
+# The app's links and the source's addresses name the same repository (ADR-0089).
+repository=$(../tools/repository-url.sh)
+# The rule ignores a value it refuses; here that must not publish for another repository.
+if [[ -n "${REPOSITORY:-}" && "$repository" != "https://github.com/$REPOSITORY" ]]; then
+  echo "sideload: REPOSITORY is not owner/name" >&2
+  exit 1
+fi
+export KV4P_REPOSITORY_URL="$repository"
 
 out=.build/sideload
 rm -rf "$out"
@@ -53,6 +60,6 @@ cp -R "$app" "$out/Payload/"
 ipa="KV4PHT-$build.ipa"
 (cd "$out" && zip -qry "dist/$ipa" Payload)
 cp App/KV4PHT/Assets.xcassets/AppIcon.appiconset/AppIcon.png "$out/dist/icon.png"
-scripts/sideload-source.py --ipa "$out/dist/$ipa" --repository "$repository" --tag "$tag" --date "$now" \
+scripts/sideload-source.py --ipa "$out/dist/$ipa" --repository-url "$repository" --tag "$tag" --date "$now" \
   --notes "$out/notes.md" --output "$out/dist/apps.json"
-echo "sideload: the source will be https://github.com/$repository/releases/download/$tag/apps.json"
+echo "sideload: the source will be $repository/releases/download/$tag/apps.json"

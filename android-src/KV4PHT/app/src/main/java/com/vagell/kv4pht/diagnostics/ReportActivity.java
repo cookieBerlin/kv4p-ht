@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 
 import com.google.android.material.snackbar.Snackbar;
+import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.AppSetting;
@@ -43,6 +44,9 @@ public class ReportActivity extends AppCompatActivity {
         findViewById(R.id.shareReportButton).setOnClickListener(this::share);
         findViewById(R.id.deleteLogButton).setOnClickListener(this::delete);
         findViewById(R.id.openIssueButton).setOnClickListener(this::openIssue);
+        if (BuildConfig.REPOSITORY_URL.isEmpty()) {
+            findViewById(R.id.openIssueButton).setVisibility(View.GONE);
+        }
         // Not one just shared: the app that got it may still be reading it, also after a rotation.
         if (System.currentTimeMillis() - sharedFile().lastModified() > SHARED_FILE_KEPT_MS) {
             deleteSharedFile();
@@ -118,7 +122,8 @@ public class ReportActivity extends AppCompatActivity {
 
     /** Opens the prepared issue in the browser; nothing is sent before the user submits it. */
     private void openIssue(View view) {
-        String url = ProblemReport.issueUrl(DiagnosticLog.system(), DiagnosticLog.store().lastFirmware());
+        String url = ProblemReport.issueUrl(BuildConfig.REPOSITORY_URL, DiagnosticLog.system(),
+            DiagnosticLog.store().lastFirmware());
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (ActivityNotFoundException e) {
