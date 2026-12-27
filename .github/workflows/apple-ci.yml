@@ -143,6 +143,11 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+      # The simulator without the background services the tests do not need (ADR-0085).
+      - if: matrix.device != 'Mac'
+        run: make sim-slim A11Y_DEVICES="$DEVICE"
+        env:
+          DEVICE: ${{ matrix.device }}
       - run: make a11y A11Y_DEVICES="$DEVICE" UI_TESTS="$TESTS"
         working-directory: apple-src
         env:

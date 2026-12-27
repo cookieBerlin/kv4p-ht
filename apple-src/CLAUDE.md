@@ -64,6 +64,7 @@ make ci         # everything CI runs, in the same order
 make vectors    # regenerate golden test vectors (Android code, vendored Codec2, Robot36) and the app version
 make vectors-check # make vectors, then fail if the committed vectors or Codec2 sources differ
 make sstv-check # SSTV test signals through the radio's ADPCM, decoded by Robot36 (ADR-0063); needs python3 and JDK 17
+make sim-slim   # turn off the background services of the a11y simulators with a pinned SimSlim (ADR-0085); SIM_SLIM=off undoes it
 make nightly-firmware # replace the bundled nightly firmware from the upstream release; commit after a hardware test
 swift run kv4p-probe [--ble | --serial [<device>] [--reset] | --list] [--tune <MHz>] [--listen <s>]  # hardware check
 swift run kv4p-probe --flash <directory> [<device>]  # flash bootloader/partitions/boot_app0/firmware.bin over USB
