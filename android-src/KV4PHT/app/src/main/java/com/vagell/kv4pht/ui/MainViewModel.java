@@ -41,6 +41,10 @@ public class MainViewModel extends AndroidViewModel {
     private final AppDatabase appDb;
 
     AtomicBoolean loaded = new AtomicBoolean(false);
+    /** Whether the question for the callsign is open; null until the settings were read. */
+    @Getter
+    @lombok.Setter
+    private Boolean askStation;
     // LiveData holding the list of ChannelMemory objects
     private final MutableLiveData<List<ChannelMemory>> channelMemories = new MutableLiveData<>();
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();

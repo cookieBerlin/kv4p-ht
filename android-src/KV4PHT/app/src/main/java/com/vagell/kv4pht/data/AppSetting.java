@@ -56,6 +56,9 @@ public class AppSetting {
     public static final String SETTING_ACCESS_TONE_LENGTH_MS = "accessToneLengthMs";
     public static final String SETTING_ACCESS_TONE_WAIT_MS = "accessToneWaitMs";
 
+    public static final String SETTING_LISTEN_ONLY = "listenOnly";
+    public static final String SETTING_APRS_ENABLED = "aprsEnabled";
+
     public AppSetting(@NonNull String name, String value) {
         this.name = name;
         this.value = value;

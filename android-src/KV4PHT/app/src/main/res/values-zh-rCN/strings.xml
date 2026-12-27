@@ -252,4 +252,20 @@
     <string name="beacon_notice_title">APRS 信标频率已更改</string>
     <string name="beacon_notice_message">位置信标现在在 144.800 MHz 上发送，而不是在当前调谐的信道上。其他地区使用其他频率，例如北美为 144.390 MHz。在您选择频率之前，UHF 信标保持关闭。</string>
     <string name="beacon_notice_settings">信标设置</string>
+    <string name="listen_only">仅收听</string>
+    <string name="listen_only_help">应用不发射：没有 PTT、接入音、APRS 消息、信标或数字中继。设置呼号后，iGate 和 APRS-IS 数据仍可使用。</string>
+    <string name="station_warning">没有呼号时不会发射任何信号。请输入呼号，或选择仅收听。</string>
+    <string name="station_title">由谁发射？</string>
+    <string name="station_licence_note">发射需要业余无线电执照。没有执照请选择仅收听。</string>
+    <string name="station_choices">继续：应用可以用此呼号发射。\n仅收听：应用不发射。两者以后都可在设置中更改。</string>
+    <string name="station_continue">继续</string>
+    <string name="no_callsign">未设置呼号</string>
+    <string name="no_transmit_listen_only">仅收听：本应用不发射。</string>
+    <string name="no_transmit_no_callsign">没有呼号时不会发射任何信号。</string>
+    <string name="aprs_listen_only_note">仅收听：不发送消息和信标。</string>
+    <string name="aprs_is_off">APRS 已在“设置 › 页面”中关闭。</string>
+    <string name="pages">页面</string>
+    <string name="aprs_page_help">关闭后，应用完全不收发 APRS，并隐藏 APRS 聊天和设置。APRS 设置会保留。</string>
+    <string name="whats_new">更新内容</string>
+    <string name="report_problem">报告问题</string>
 </resources>

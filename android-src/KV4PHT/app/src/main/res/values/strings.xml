@@ -292,4 +292,20 @@
     <string name="beacon_notice_title">APRS beacon frequency changed</string>
     <string name="beacon_notice_message">Position beacons now go out on 144.800 MHz, not on the channel you are tuned to. Other regions use other frequencies, for example 144.390 MHz in North America. UHF beacons stay off until you choose a frequency.</string>
     <string name="beacon_notice_settings">Beacon settings</string>
+    <string name="listen_only">Listen only</string>
+    <string name="listen_only_help">The app does not transmit: no PTT, access tone, APRS messages, beacons or digipeating. With a callsign, the iGate and the APRS-IS feed stay available.</string>
+    <string name="station_warning">Without a callsign, nothing goes out. Enter one, or choose Listen only.</string>
+    <string name="station_title">Who is on air?</string>
+    <string name="station_licence_note">Transmitting needs an amateur radio licence. Without one, choose Listen only.</string>
+    <string name="station_choices">Continue: the app can transmit under this callsign.\nListen only: the app does not transmit. You can change both later in the settings.</string>
+    <string name="station_continue">Continue</string>
+    <string name="no_callsign">No callsign</string>
+    <string name="no_transmit_listen_only">Listen only: this app does not transmit.</string>
+    <string name="no_transmit_no_callsign">Without a callsign, nothing goes out.</string>
+    <string name="aprs_listen_only_note">Listen only: messages and beacons are not sent.</string>
+    <string name="aprs_is_off">APRS is switched off under Settings, Pages.</string>
+    <string name="pages">Pages</string>
+    <string name="aprs_page_help">Off, the app receives and sends no APRS at all, and hides the APRS chat and settings. Your APRS settings are kept.</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="report_problem">Report a problem</string>
 </resources>
