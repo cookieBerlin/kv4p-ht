@@ -83,15 +83,12 @@ public abstract class AppDatabase extends RoomDatabase {
     }
 
     /**
-     * Internal builder for the Room database.
-     * Add or remove `fallbackToDestructiveMigration()` depending on build type or app policy.
+     * Internal builder for the Room database. There is no destructive fallback: without a migration,
+     * as for a database of a newer version of the app, opening fails and the data stays.
      */
     private static AppDatabase buildDatabase(Context context) {
         return Room.databaseBuilder(context, AppDatabase.class, "kv4pht-db")
             .addMigrations(migrations())
-            // WARNING: This will delete all user data if migration is missing.
-            // Remove or guard this call in production.
-            .fallbackToDestructiveMigration(true)
             .build();
     }
 
