@@ -128,7 +128,6 @@ public class RadioAudioService extends Service {
     private static final String MEGAHERTZ = " MHz";
     private static final String MEMORY_FREQUENCY_SUFFIX = MEGAHERTZ + ")";
     private static final String SIMPLEX_PREFIX = "Simplex ";
-    private static final String CURRENT_FREQUENCY = "Current";
     private static final String NOTIFICATION_CHANNEL_ID = "KV4P_HT_RADIO_AUDIO";
 
     // === Constants ===
@@ -215,6 +214,11 @@ public class RadioAudioService extends Service {
     private short codec2PendingInput;
     private final AtomicReference<AudioRecord> audioRecord = new AtomicReference<>();
     private volatile boolean voiceCaptureActive;
+    private volatile boolean sendingAccessTone;
+    private volatile boolean accessToneComplete;
+    private AccessToneSession.Result accessToneResult;
+    private volatile int accessToneSequence;
+    private AudioTrack accessToneTrack;
     private boolean bluetoothCaptureNegotiating;
     private final AtomicInteger voiceCaptureSession = new AtomicInteger();
     private volatile boolean bluetoothCaptureRouteActive;
@@ -262,8 +266,9 @@ public class RadioAudioService extends Service {
     private String lastReconcileLogSummary;
 
     // === APRS State ===
-    private String aprsVhfBeaconFrequency = CURRENT_FREQUENCY;
-    private String aprsUhfBeaconFrequency = CURRENT_FREQUENCY;
+    // Null until the user has chosen; BeaconFrequency holds the default.
+    private String aprsVhfBeaconFrequency;
+    private String aprsUhfBeaconFrequency;
     // Confined to the ordered APRS worker while submitting one app-scheduled beacon.
     private Float aprsBeaconTxOverrideMhz;
     @Getter
@@ -284,7 +289,7 @@ public class RadioAudioService extends Service {
 
     // === Radio State ===
     @Getter
-    private @NonNull RadioMode mode = RadioMode.STARTUP;
+    private volatile @NonNull RadioMode mode = RadioMode.STARTUP;
     private @NonNull String callsign = "";
     @Getter
     private @NonNull String activeFrequencyStr = "";
@@ -292,6 +297,8 @@ public class RadioAudioService extends Service {
     private String button1Action = PhysicalButtonSetting.PTT;
     private String button2Action = PhysicalButtonSetting.PTT;
     private boolean physicalPttOwned;
+    /** The physical PTT went down during an access tone; it counts again after its release. */
+    private boolean physicalPttIgnored;
     private int scanBaseSquelch = -1;
     private static final int DEFAULT_SCAN_SQUELCH = 7;
     private Runnable pendingScanAdvance;
@@ -355,6 +362,9 @@ public class RadioAudioService extends Service {
         default void sMeterUpdate(int value) {}
         default void sentAprsBeacon(double latitude, double longitude, String frequencyStr, boolean wasSwitch) {}
         default void unknownLocation() {}
+        default void beaconFrequencyMissing() {}
+        default void accessToneEnded(AccessToneSession.Result result) {}
+        default void aprsPacketActivity() {}
         default void forcedPttStart() {}
         default void forcedPttEnd() {}
         default void beaconNowRequested() {}
@@ -401,22 +411,23 @@ public class RadioAudioService extends Service {
     }
 
     public void setAprsVhfBeaconFrequency(String frequency) {
-        this.aprsVhfBeaconFrequency = frequency != null ? frequency : CURRENT_FREQUENCY;
+        this.aprsVhfBeaconFrequency = frequency;
     }
 
     public void setAprsUhfBeaconFrequency(String frequency) {
-        this.aprsUhfBeaconFrequency = frequency != null ? frequency : CURRENT_FREQUENCY;
+        this.aprsUhfBeaconFrequency = frequency;
     }
 
+    /** A frequency, {@link BeaconFrequency#TUNED}, or null while beacons have none. */
     private String selectedAprsBeaconFrequency() {
-        switch (getRadioType()) {
-            case VHF:
-                return aprsVhfBeaconFrequency;
-            case UHF:
-                return aprsUhfBeaconFrequency;
-            default:
-                return CURRENT_FREQUENCY;
-        }
+        RadioModuleType band = getRadioType();
+        return BeaconFrequency.resolve(
+            band == RadioModuleType.UHF ? aprsUhfBeaconFrequency : aprsVhfBeaconFrequency, band);
+    }
+
+    /** True for a UHF module without a chosen beacon frequency. */
+    public boolean isBeaconFrequencyMissing() {
+        return getRadioType() == RadioModuleType.UHF && selectedAprsBeaconFrequency() == null;
     }
 
     public void setDigipeatPackets(boolean enabled) {
@@ -572,6 +583,28 @@ public class RadioAudioService extends Service {
             } else {
                 abandonAudioFocus();
             }
+            if (previousMode == RadioMode.TX) {
+                finishTransmission();
+            }
+        }
+    }
+
+    /**
+     * Unkeys the radio. {@link #setMode} calls it for every way out of TX: releasing PTT, tuning,
+     * scanning, a HELLO or a lost connection.
+     */
+    private void finishTransmission() {
+        boolean tone = sendingAccessTone;
+        AccessToneSession.Result result = accessToneResult != null ? accessToneResult
+            : accessToneComplete ? AccessToneSession.Result.FINISHED : AccessToneSession.Result.STOPPED;
+        endAccessTone();
+        stopVoiceCapture();
+        audioTrackVolume = 0.0f;
+        Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        radioModule.pttUp();
+        callbacks.txEnded();
+        if (tone) {
+            callbacks.accessToneEnded(result);
         }
     }
 
@@ -1037,7 +1070,10 @@ public class RadioAudioService extends Service {
         }
 
         String beaconFrequency = selectedAprsBeaconFrequency();
-        if (CURRENT_FREQUENCY.equals(beaconFrequency)) {
+        if (beaconFrequency == null) {
+            return false;
+        }
+        if (BeaconFrequency.isTunedChannel(beaconFrequency)) {
             return canTransmitOnFrequency(radioModule.getDesiredTxFrequency());
         }
 
@@ -1260,12 +1296,126 @@ public class RadioAudioService extends Service {
 
     public void endPtt() {
         if (mode == RadioMode.TX) {
-            stopVoiceCapture();
             setMode(RadioMode.RX);
-            audioTrackVolume = 0.0f;
-            Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
-            radioModule.pttUp();
-            callbacks.txEnded();
+        }
+    }
+
+    /**
+     * Keys the radio and sends {@code tone} instead of the microphone; it stops by itself after the
+     * tone. {@link #stopAccessTone()} ends it early.
+     */
+    public boolean startAccessTone(AccessTone tone) {
+        if (hostToEsp32 == null || mode != RadioMode.RX || !isTxAllowed() || freeDv2400bEnabled) {
+            return false;
+        }
+        synchronized (this) {
+            txAudioEncoder.reset();
+            pendingTxAudioBytes = 0;
+        }
+        final int sequence = ++accessToneSequence;
+        sendingAccessTone = true;
+        accessToneComplete = false;
+        accessToneResult = null;
+        setMode(RadioMode.TX);
+        callbacks.sMeterUpdate(0);
+        setTxRunAwayTimer();
+        audioTrackVolume = 0.0f;
+        Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        radioModule.pttDown();
+        // A TX state reported before this is left over from an earlier transmission.
+        final int keyed = radioModule.getDesiredSequence();
+        callbacks.txStarted();
+        new Thread(() -> runAccessTone(tone, sequence, keyed), "Access tone").start();
+        return true;
+    }
+
+    public boolean isSendingAccessTone() {
+        return sendingAccessTone;
+    }
+
+    public void stopAccessTone() {
+        if (sendingAccessTone) {
+            endPtt();
+        }
+    }
+
+    private void endAccessTone() {
+        if (!sendingAccessTone) return;
+        sendingAccessTone = false;
+        accessToneSequence++;
+        discardPendingTxAudio();
+        if (accessToneTrack != null) {
+            accessToneTrack.release();
+            accessToneTrack = null;
+        }
+    }
+
+    private void runAccessTone(AccessTone tone, int sequence, int keyed) {
+        AccessToneSession.Radio radio = new AccessToneSession.Radio() {
+            @Override public boolean isTransmitting() {
+                return radioModule.isDeviceTxActiveSince(keyed);
+            }
+
+            @Override public boolean isKeyed() {
+                return accessToneSequence == sequence && mode == RadioMode.TX;
+            }
+
+            @Override public void send(short[] block) {
+                sendAudioToESP32(block, false);
+            }
+
+            @Override public void toneFinished() {
+                if (accessToneSequence == sequence) accessToneComplete = true;
+            }
+
+            @Override public void toneStarted(short[] samples) {
+                handler.post(() -> {
+                    if (accessToneSequence == sequence) playAccessToneOnDevice(samples);
+                });
+            }
+        };
+        AccessToneSession.Clock clock = new AccessToneSession.Clock() {
+            @Override public long nanoTime() {
+                return System.nanoTime();
+            }
+
+            @Override public void sleepUntil(long deadline) throws InterruptedException {
+                TimeUnit.NANOSECONDS.sleep(deadline - System.nanoTime());
+            }
+        };
+        try {
+            AccessToneSession.Result result = new AccessToneSession(radio, clock).run(tone);
+            handler.post(() -> {
+                if (accessToneSequence != sequence) return;
+                accessToneResult = result;
+                endPtt();
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Lets the operator hear the tone, without the fade-in of received audio. */
+    private void playAccessToneOnDevice(short[] samples) {
+        short[] quiet = AccessTone.forDevice(samples);
+        try {
+            accessToneTrack = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build())
+                .setAudioFormat(new AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(AUDIO_SAMPLE_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build())
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(quiet.length * 2)
+                .build();
+            accessToneTrack.write(quiet, 0, quiet.length);
+            accessToneTrack.play();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not play the access tone on the device", e);
         }
     }
 
@@ -1289,7 +1439,9 @@ public class RadioAudioService extends Service {
             || (button2Pressed && PhysicalButtonSetting.BEACON.equals(button2Action))) {
             callbacks.beaconNowRequested();
         }
-        if (pttButtonDown && !physicalPttOwned && getMode() == RadioMode.RX && isTxAllowed()) {
+        physicalPttIgnored = pttButtonDown && (physicalPttIgnored || sendingAccessTone);
+        if (pttButtonDown && !physicalPttIgnored && !physicalPttOwned && getMode() == RadioMode.RX
+                && isTxAllowed()) {
             startPtt();
             if (getMode() == RadioMode.TX) {
                 physicalPttOwned = true;
@@ -2009,6 +2161,9 @@ public class RadioAudioService extends Service {
     }
 
     private void closePortAndReset() {
+        if (mode == RadioMode.TX) {
+            setMode(RadioMode.STARTUP); // Unkeys while the sender is still there.
+        }
         waitingForHello = false;
         cancelHelloTimeout();
         abandonAudioFocus();
@@ -3079,7 +3234,7 @@ public class RadioAudioService extends Service {
                 sendFreeDvAudio(sender, samples);
                 return;
             }
-            if (!dataMode) {
+            if (!dataMode && !sendingAccessTone) {
                 applyMicGain(samples, AUDIO_FRAME_SAMPLES);
             }
             RadioTransport transport = activeTransport.get();
@@ -3419,6 +3574,7 @@ public class RadioAudioService extends Service {
             APRSPacket queuedPacket = aprsPacket.copy();
             byte[] queuedFrame = rawAx25.clone();
             Long frequencyHz = activeFrequencyHz();
+            handler.post(() -> callbacks.aprsPacketActivity());
             executeAprs(() -> aprsController.handle(queuedPacket, AprsSource.RX_RF,
                 frequencyHz, queuedFrame));
         } catch (Exception e) {
@@ -3450,6 +3606,11 @@ public class RadioAudioService extends Service {
             Log.d(TAG, "Skipping position beacon: mode does not allow this beacon frequency.");
             return;
         }
+        if (isBeaconFrequencyMissing()) {
+            Log.d(TAG, "Skipping position beacon: no beacon frequency chosen.");
+            callbacks.beaconFrequencyMissing();
+            return;
+        }
         if (!canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
             return;
@@ -3479,7 +3640,7 @@ public class RadioAudioService extends Service {
             return;
         }
         String beaconFrequencySetting = selectedAprsBeaconFrequency();
-        if (CURRENT_FREQUENCY.equals(beaconFrequencySetting)) {
+        if (BeaconFrequency.isTunedChannel(beaconFrequencySetting)) {
             callbacks.startingAprsBeacon(activeFrequencyStr);
             sendPositionBeaconOnActiveChannel(latitude, longitude, activeFrequencyStr);
             return;
@@ -3600,6 +3761,7 @@ public class RadioAudioService extends Service {
         sender.txAx25OnFrequency(txFrequency, radioModule.getDesiredBandwidth(), radioModule.getDesiredTxTone(),
             ax25Packet.bytesWithoutCRC());
         Log.i(TAG, "Send AX25 packet on " + txFrequency + " MHz: " + ax25Packet);
+        handler.post(() -> callbacks.aprsPacketActivity());
         return true;
     }
 

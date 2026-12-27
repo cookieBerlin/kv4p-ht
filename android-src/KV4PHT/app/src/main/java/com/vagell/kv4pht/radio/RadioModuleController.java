@@ -362,6 +362,15 @@ public class RadioModuleController {
         return hasDeviceFlag(Protocol.DEVICE_STATE_SQUELCHED);
     }
 
+    synchronized int getDesiredSequence() {
+        return desiredState.getSequence();
+    }
+
+    /** TX_ACTIVE from a state that has applied {@code sequence}, not from an earlier transmission. */
+    synchronized boolean isDeviceTxActiveSince(int sequence) {
+        return isDeviceTxActive() && lastDeviceState.getAppliedSequence() >= sequence;
+    }
+
     synchronized boolean isDeviceTxActive() {
         return lastDeviceState != null && Protocol.DeviceMode.DEVICE_MODE_TX.equals(lastDeviceState.getMode());
     }

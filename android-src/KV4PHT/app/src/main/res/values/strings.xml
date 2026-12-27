@@ -104,7 +104,10 @@
     <string name="vhf_beacon_frequency">VHF beacon frequency</string>
     <string name="uhf_beacon_frequency">UHF beacon frequency</string>
     <string name="beaconing_aprs_on">Beaconing APRS on %1$s...</string>
-    <string name="current">Current</string>
+    <string name="current">Current frequency</string>
+    <string name="beacon_frequency_not_set">Not set (off)</string>
+    <string name="beacon_frequency_missing">No beacon frequency is chosen for UHF. Position beacons stay off until you choose one.</string>
+    <string name="beacon_tuned_channel_warning">Beacons go out on the tuned channel, which may be a repeater.</string>
     <string name="freq_144_3900" translatable="false">144.3900</string>
     <string name="freq_144_5750" translatable="false">144.5750</string>
     <string name="freq_144_6400" translatable="false">144.6400</string>
@@ -256,4 +259,37 @@
     <string name="firmware_flash_failed">Failed to update radio. If it keeps failing, use the web flasher at kv4p.com/firmware.html.</string>
     <string name="successfully_updated_firmware_and_nvs">Successfully updated firmware and radio configuration</string>
     <string name="flash_firmware_and_nvs_menu_message">This will replace the firmware and configuration on your kv4p HT. You\'ll choose your PCB version and band next.</string>
+    <string name="vfo_a">VFO A</string>
+    <string name="vfo_b">VFO B</string>
+    <string name="vfo_active">%1$s, active</string>
+    <string name="vfo_inactive">%1$s</string>
+    <string name="step_up">Up</string>
+    <string name="step_down">Down</string>
+    <string name="squelch_value">SQL %1$d</string>
+    <string name="radio_light_idle_text">RX/TX</string>
+    <string name="radio_light_rx_text">RX</string>
+    <string name="radio_light_no_radio">No radio</string>
+    <string name="radio_light_receiving">Receiving</string>
+    <string name="radio_light_transmitting">Transmitting</string>
+    <string name="radio_light_squelched">Squelched, no signal</string>
+    <string name="aprs_light_text">APRS</string>
+    <string name="aprs_light_off_text">APRS off</string>
+    <string name="aprs_light_off">APRS beacon or digipeater off</string>
+    <string name="aprs_light_on">APRS beacon or digipeater on</string>
+    <string name="aprs_light_packet">APRS packet received or sent</string>
+    <string name="access_tone_button">Tone\n%1$d</string>
+    <string name="access_tone_button_description">Hold to send the %1$d hertz repeater tone</string>
+    <string name="access_tone_cut_short">The tone was cut short, so the repeater may not have opened.</string>
+    <string name="access_tone_not_sent">The radio did not start transmitting, so no tone went out.</string>
+    <string name="access_tone_title">Repeater access tone</string>
+    <string name="access_tone_frequency">Tone</string>
+    <string name="access_tone_length">Length</string>
+    <string name="access_tone_wait">Wait before the tone</string>
+    <string name="access_tone_off">Off</string>
+    <string name="access_tone_hz">%1$d Hz</string>
+    <string name="access_tone_ms">%1$d ms</string>
+    <string name="access_tone_help">Hold the Tone button next to PTT to open a repeater.</string>
+    <string name="beacon_notice_title">APRS beacon frequency changed</string>
+    <string name="beacon_notice_message">Position beacons now go out on 144.800 MHz, not on the channel you are tuned to. Other regions use other frequencies, for example 144.390 MHz in North America. UHF beacons stay off until you choose a frequency.</string>
+    <string name="beacon_notice_settings">Beacon settings</string>
 </resources>
