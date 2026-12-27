@@ -5,6 +5,9 @@
 	<!-- The app uses no encryption beyond what the OS provides (HTTPS links open in the browser). -->
 	<key>KV4PCommit</key>
 	<string>$(KV4P_COMMIT)</string>
+	<!-- NO in the sideloaded app, which has no iCloud entitlements (ADR-0083). -->
+	<key>KV4PICloud</key>
+	<string>$(KV4P_ICLOUD)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- The launch screen: the colours of the app icon with its radio, faint (ADR-0073). -->

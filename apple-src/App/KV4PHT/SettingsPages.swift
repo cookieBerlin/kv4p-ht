@@ -86,14 +86,22 @@ struct StationSettings: View {
                     .explained(ControlHelp.listenOnly)
             }
             Section {
-                Toggle("iCloud sync", isOn: $model.isSettingsSyncEnabled)
-                    .explained(ControlHelp.settingsSync)
-                if let hint = model.settingsSyncHint {
-                    Text(hint).font(.footnote).foregroundStyle(Color.strongSecondary)
-                }
-                if model.isSettingsSyncEnabled {
-                    lastSync("Settings last synced", model.lastSettingsSync)
-                    lastSync("Memories last synced", model.lastMemorySync)
+                if Composition.iCloud.isAvailable {
+                    Toggle("iCloud sync", isOn: $model.isSettingsSyncEnabled)
+                        .explained(ControlHelp.settingsSync)
+                    if let hint = model.settingsSyncHint {
+                        Text(hint).font(.footnote).foregroundStyle(Color.strongSecondary)
+                    }
+                    if model.isSettingsSyncEnabled {
+                        lastSync("Settings last synced", model.lastSettingsSync)
+                        lastSync("Memories last synced", model.lastMemorySync)
+                    }
+                } else {
+                    Text(
+                        "iCloud sync is not part of this sideloaded version of the app. Your settings and memories stay "
+                            + "on this device."
+                    )
+                    .foregroundStyle(Color.strongSecondary)
                 }
             } header: {
                 Text("iCloud").foregroundStyle(Color.strongSecondary)

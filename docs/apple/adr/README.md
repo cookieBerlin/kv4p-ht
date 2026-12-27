@@ -39,7 +39,7 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0033](0033-store-readiness.md) | App icon, privacy manifest and export compliance | Proposed |
 | [0034](0034-macos-release.md) | Signed and notarized macOS release | Superseded by 0036 |
 | [0035](0035-testflight.md) | TestFlight distribution | Proposed |
-| [0036](0036-no-distribution-outside-app-store.md) | No distribution outside the App Store | Proposed |
+| [0036](0036-no-distribution-outside-app-store.md) | No distribution outside the App Store | Superseded in part by 0083 |
 | [0037](0037-version-and-build-id.md) | App version, build ID and commit | Proposed, version superseded by 0070 |
 | [0038](0038-ble-device-selection.md) | Choosing a radio over Bluetooth | Proposed |
 | [0039](0039-error-alerts.md) | Reporting a failed connection | Proposed |
@@ -86,3 +86,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0080](0080-page-bar-at-the-side-in-landscape.md) | The page bar of an iPhone stands at the side in landscape | Proposed |
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
 | [0082](0082-feature-parity-with-android.md) | Feature parity with the Android app | Accepted |
+| [0083](0083-sideloading-the-ios-app.md) | Sideloading the iOS app | Accepted |

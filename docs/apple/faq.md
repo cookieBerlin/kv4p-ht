@@ -14,6 +14,12 @@ Through Apple's TestFlight app, with the [public invitation](https://testflight.
 is not in the App Store yet. See the [manual](manual.md#installation) and the
 [website](https://cookieberlin.github.io/kv4p-ht/).
 
+## Can I install the app without TestFlight?
+
+📱 Yes, on iPhone and iPad with iOS/iPadOS 27 or later, by sideloading with SideInstaller, SideStore or AltStore; see
+the [manual](manual.md#sideloading-on-iphone-and-ipad). With a free Apple ID the app has to be refreshed every 7 days,
+and at most 3 sideloaded apps are active at once. The sideloaded app has no iCloud sync, which needs a developer team.
+
 ## What changed in a build?
 
 The [changelog](../../apple-src/App/KV4PHT/CHANGELOG.md) lists what changed in each TestFlight build, newest first; it

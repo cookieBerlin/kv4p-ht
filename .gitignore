@@ -6,3 +6,5 @@ backups/
 *.lck
 *.swp
 .idea
+# The output of .github/scripts/build-android-apk.sh
+dist-android/

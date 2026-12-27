@@ -762,7 +762,8 @@ public final class RadioViewModel {
             .app,
             "Settings: connection \(Self.kind(of: selectedConnection)), listen only \(isListenOnly), "
                 + "beacon \(isBeaconEnabled), internet feed \(isInternetFeedEnabled), iGate \(isIGateEnabled), "
-                + "digipeat \(isDigipeatingEnabled), keep packets \(isKeepingPackets), sync \(isSettingsSyncEnabled)"
+                + "digipeat \(isDigipeatingEnabled), keep packets \(isKeepingPackets), "
+                + "sync \(isSettingsSyncEnabled && syncedSettings != nil)"
         )
         syncedSettings?.observeChanges { [weak self] in
             Task { @MainActor [weak self] in

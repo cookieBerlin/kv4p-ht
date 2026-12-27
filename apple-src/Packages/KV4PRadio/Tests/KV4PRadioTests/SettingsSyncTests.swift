@@ -314,6 +314,18 @@ struct SettingsSyncTests {
         #expect(model.settingsSyncHint == nil)
     }
 
+    @Test("the log says sync is off without a store for it, whatever the setting says")
+    func logWithoutSync() {
+        let log = MemoryLogStore()
+        _ = RadioViewModel(
+            makeController: { _, _ in RadioController(transport: ScriptedTransport()) },
+            serialDevices: { [] },
+            settings: MemorySettingsStore(),
+            diagnostics: DiagnosticLog(store: log, now: { 0 })
+        )
+        #expect(log.read().contains("sync false"))
+    }
+
     @Test("sending and receiving note the time, a change for this device alone does not")
     func lastSync() async {
         let cloud = MemorySyncedSettings()

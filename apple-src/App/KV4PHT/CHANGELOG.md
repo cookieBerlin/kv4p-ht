@@ -5,6 +5,11 @@ own, with its version, build and date.
 
 ## Unreleased
 
+### Added
+
+- iPhone and iPad: the app can also be installed by sideloading, for example with SideInstaller. That version has no
+  iCloud sync.
+
 ### Changed
 
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not

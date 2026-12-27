@@ -10,7 +10,8 @@ android {
         applicationId "com.vagell.kv4pht"
         minSdk 26
         targetSdk 36
-        versionCode 56
+        // CI adds its run number, so that each of its builds is newer than the one before (ADR-0083).
+        versionCode 56 + (providers.gradleProperty('versionCodeOffset').getOrElse('0') as int)
         versionName "2.1.0.1"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

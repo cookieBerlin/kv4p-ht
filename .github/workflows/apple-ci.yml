@@ -92,6 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make coverage
+      - run: make sideload-test
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
