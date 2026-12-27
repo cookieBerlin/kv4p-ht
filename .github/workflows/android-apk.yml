@@ -1,0 +1,66 @@
+# The Android APK to install (README: the rolling pre-release android-latest). Branches claude/** only build.
+# Separate from android-build.yml and nightly.yml, which come from the original project and stay as they are.
+# Optional secrets for a release signature: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD; they are used on main only.
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - android-src/**
+      - .github/workflows/android-apk.yml
+      - .github/scripts/build-android-apk.sh
+      - .github/scripts/publish-rolling-release.sh
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+      - run: .github/scripts/build-android-apk.sh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-${{ github.sha }}
+          path: dist-android/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish the rolling pre-release
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-apk-${{ github.sha }}
+          path: dist-android
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          .github/scripts/publish-rolling-release.sh android-latest "Android APK (${GITHUB_SHA::7})"
+          dist-android/release-notes.md dist-android/kv4p-ht.apk dist-android/SHA256SUMS
