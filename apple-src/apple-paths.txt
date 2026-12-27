@@ -9,3 +9,4 @@ tools/codec2-vectors
 .github/workflows/apple-pages.yml
 .github/workflows/sideload-ios.yml
 .github/scripts/publish-rolling-release.sh
+.github/scripts/is-head-of-main.sh

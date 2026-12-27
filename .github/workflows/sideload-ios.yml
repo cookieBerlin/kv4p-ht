@@ -11,6 +11,7 @@ on:
       - apple-src/**
       - .github/workflows/sideload-ios.yml
       - .github/scripts/publish-rolling-release.sh
+      - .github/scripts/is-head-of-main.sh
 
 # One run at a time for each branch; a run on main is let finish, as it may be publishing.
 concurrency:

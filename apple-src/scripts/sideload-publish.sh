@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes what sideload.sh built as the rolling pre-release TAG (ADR-0083), the source last, as it points to the
-# IPA. Needs TAG and what publish-rolling-release.sh needs.
+# IPA; the IPAs of earlier builds go but for the one before. Needs TAG and what publish-rolling-release.sh needs.
 # Usage: sideload-publish.sh (run by `make sideload-publish`)
 set -euo pipefail
 
@@ -17,5 +17,5 @@ Add this source in SideInstaller, SideStore or AltStore:
 
 See the installation section of docs/apple/manual.md.
 NOTES
-../.github/scripts/publish-rolling-release.sh "$tag" "iOS sideload (${GITHUB_SHA::7})" .build/sideload/release-notes.md \
-  "$dist/KV4PHT.ipa" "$dist/icon.png" "$dist/apps.json"
+PRUNE_PATTERN='^KV4PHT-[0-9.]+\.ipa$' ../.github/scripts/publish-rolling-release.sh "$tag" "iOS sideload (${GITHUB_SHA::7})" .build/sideload/release-notes.md \
+  "$dist"/KV4PHT-*.ipa "$dist/icon.png" "$dist/apps.json"
