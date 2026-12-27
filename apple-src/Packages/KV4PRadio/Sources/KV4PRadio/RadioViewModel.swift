@@ -112,6 +112,7 @@ public final class RadioViewModel {
             case .serial, .simulator: break
             }
             refreshConnections()
+            followSimulator()
             saveSettings()
         }
     }
@@ -676,7 +677,10 @@ public final class RadioViewModel {
     /// Restoring the settings, which must not save them again.
     private var isRestoring = false
     private var controller: (any RadioControlling)?
-    private var connection: Connection?
+    private var connection: Connection? {
+        didSet { followSimulator() }
+    }
+    private var wasSimulatorInUse = false
     private var observer: Task<Void, Never>?
     /// The frequency shown when the field is reset.
     private var frequency: Float?
@@ -2416,6 +2420,10 @@ public final class RadioViewModel {
 
     /// `ServiceAprsCallbacks.submitAprsIs`.
     private func gateAPRS(_ request: APRSInternetRequest) -> Bool {
+        guard !isSimulatorInUse else {
+            noteAPRSBlock("the simulator stays off APRS-IS")
+            return false
+        }
         guard let internet, !callsign.isEmpty else {
             noteAPRSBlock("no internet link or callsign")
             return false
@@ -2434,6 +2442,20 @@ public final class RadioViewModel {
         lastAPRSBlock = reason
     }
 
+    /// What the simulator makes up, and what is written to it, stays in the app.
+    private var isSimulatorInUse: Bool {
+        connection == .simulator || selectedConnection == .simulator
+    }
+
+    /// The simulator begins or ends: nothing of one side is sent on the other.
+    private func followSimulator() {
+        guard isSimulatorInUse != wasSimulatorInUse else { return }
+        wasSimulatorInUse = isSimulatorInUse
+        aprs.abandonPendingTransmissions()
+        updateInternet()
+        showAPRS()
+    }
+
     /// `updateAprsIsConnection`: connected while the iGate or the feed is on; sending only for the iGate.
     private func updateInternet() {
         let active = isIGateEnabled || isInternetFeedEnabled
@@ -2441,7 +2463,7 @@ public final class RadioViewModel {
             APRSISSettings(
                 isEnabled: isAPRSEnabled && active && !callsign.isEmpty,
                 isReceiveEnabled: isInternetFeedEnabled,
-                isTransmitEnabled: isIGateEnabled,
+                isTransmitEnabled: isIGateEnabled && !isSimulatorInUse,
                 callsign: callsign,
                 latitude: internetLocation?.latitude,
                 longitude: internetLocation?.longitude

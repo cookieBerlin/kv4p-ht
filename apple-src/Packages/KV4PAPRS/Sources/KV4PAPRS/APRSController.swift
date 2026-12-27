@@ -464,6 +464,16 @@ public struct APRSController: Sendable {
         events = restored + events
     }
 
+    /// Forgets what still waits to be sent: queued acknowledgements go, messages that wait for theirs count as not
+    /// delivered. For a change between a real radio and the simulator, so that nothing of one reaches the other.
+    public mutating func abandonPendingTransmissions() {
+        pendingAcknowledgements = []
+        for index in events.indices where events[index].deliveryState == .pending {
+            events[index].deliveryState = .failed
+            events[index].nextRetryAtMs = nil
+        }
+    }
+
     /// Lets events go, with their packets.
     public mutating func removeEvents(where shouldRemove: (APRSEvent) -> Bool) {
         let removed = Set(events.filter(shouldRemove).map(\.id))

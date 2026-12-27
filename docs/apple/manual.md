@@ -144,6 +144,9 @@ under *Connection*, together with the state of the connection:
   2 s (the default), also with a reply after the time set in *Reply after*, by rejecting it, or not at all, which lets
   a message fail to try *Send again*. A long *Reply after* gives time to put the app in the background and see the
   notification. These take effect at once.
+  Nothing of the simulator goes to APRS-IS: while it is chosen, the iGate passes nothing on; the feed is still received.
+  A message that waits for its acknowledgement when you change between the simulator and a radio counts as not
+  delivered and is not repeated.
 
 **Connect at start**, on by default, connects to the radio chosen last when the app starts: 📱 in ⚙ **Settings**
 under *Connection*, otherwise under *Radio*. It does so only for a radio you chose, or the simulator, not for

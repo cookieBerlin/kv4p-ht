@@ -37,6 +37,7 @@ own, with its version, build and date.
 
 ### Fixed
 
+- Packets and messages of the simulator no longer go to APRS-IS or out over a real radio later.
 - Importing a repeater list with a broken offset no longer crashes the app.
 
 ## 0.3.0 (20261119.2005) – 2026-11-19
