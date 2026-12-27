@@ -72,8 +72,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var beaconIntervalMinutes = 5
     /// The beacon goes on with the screen locked; local to the device (ADR-0056).
     public var isBackgroundBeaconEnabled = true
-    /// MHz; `nil` beacons on the current TX frequency (Android "Current").
+    /// MHz; `nil` without a choice: 144.800 MHz with a VHF radio, none with a UHF radio (ADR-0085).
     public var beaconFrequency: Float?
+    /// The beacon goes on the tuned channel (Android "Current frequency"), by the user's choice.
+    public var isBeaconOnTunedChannel = false
+    /// Settings stored before ADR-0085 lack it, and then the user may have to be told about the new default.
+    public var isBeaconNoticeSeen = true
+    /// MHz of the two VFOs; `nil` for the module's default. Local to the device, as the radio and its tuning are.
+    public var vfoA: Float?
+    public var vfoB: Float?
+    public var activeVFO = VFO.a
     public var isDigipeatingEnabled = false
     public var isIGateEnabled = false
     public var isInternetFeedEnabled = false
@@ -128,6 +136,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// All stations share the APRS frequency, so there is no shorter one.
     public static let beaconIntervalOptions = [2, 5, 10, 15, 30, 60]
 
+    /// `SettingsActivity.populateAprsFrequencies` for UHF.
+    public static let uhfBeaconFrequencyOptions: [Float] = [432.5, 432.575, 433.8, 439.1]
     /// `SettingsActivity.populateAprsFrequencies`, after "Current".
     public static let beaconFrequencyOptions: [Float] = [144.39, 144.575, 144.64, 144.66, 144.8, 145.175, 145.825]
 
@@ -175,6 +185,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let wasApproximate = (try? former.decodeIfPresent(Bool.self, forKey: .isBeaconApproximate)) == true
         beaconAccuracy = values.value(.beaconAccuracy, or: wasApproximate ? .within1000m : defaults.beaconAccuracy)
         beaconFrequency = values.value(.beaconFrequency, or: defaults.beaconFrequency)
+        isBeaconOnTunedChannel = values.value(.isBeaconOnTunedChannel, or: defaults.isBeaconOnTunedChannel)
+        isBeaconNoticeSeen = values.value(.isBeaconNoticeSeen, or: false)
+        vfoA = values.value(.vfoA, or: defaults.vfoA)
+        vfoB = values.value(.vfoB, or: defaults.vfoB)
+        activeVFO = values.value(.activeVFO, or: defaults.activeVFO)
         beaconIntervalMinutes = values.value(.beaconIntervalMinutes, or: defaults.beaconIntervalMinutes)
         isBackgroundBeaconEnabled = values.value(.isBackgroundBeaconEnabled, or: defaults.isBackgroundBeaconEnabled)
         isDigipeatingEnabled = values.value(.isDigipeatingEnabled, or: defaults.isDigipeatingEnabled)

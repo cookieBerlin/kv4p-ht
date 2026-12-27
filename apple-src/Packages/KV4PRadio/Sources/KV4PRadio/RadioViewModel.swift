@@ -532,10 +532,30 @@ public final class RadioViewModel {
     public var beaconAccuracy = BeaconAccuracy.exact {
         didSet { saveSettings() }
     }
-    /// MHz, one of `AppSettings.beaconFrequencyOptions`; `nil` beacons on the current TX frequency.
+    /// MHz, if the user chose a beacon frequency; `beaconChoice` says what counts.
     public var beaconFrequency: Float? {
         didSet { saveSettings() }
     }
+    /// The user chose to beacon on the tuned channel.
+    public var isBeaconOnTunedChannel = false {
+        didSet { saveSettings() }
+    }
+    /// The user has not yet seen that beacons without a choice now go out on 144.800 MHz (ADR-0085).
+    public private(set) var isBeaconNoticeDue = false
+    private var isBeaconNoticeSeen = true
+    /// The warning that beacons have no frequency was shown.
+    private var didReportMissingBeaconFrequency = false
+
+    /// The two VFOs, on this device like the radio and its tuning (ADR-0051); `nil` for the module's default.
+    private var vfoA: Float?
+    private var vfoB: Float?
+    public private(set) var activeVFO = VFO.a
+    /// A packet was received or sent a moment ago.
+    private var isAPRSFlashing = false
+    private var aprsFlashTask: Task<Void, Never>?
+    private let aprsFlashSleep: @Sendable (Duration) async throws -> Void
+    /// How long the APRS indicator flashes.
+    static let aprsFlash = Duration.milliseconds(400)
     /// Repeat packets for WIDE1-1 and our callsign.
     public var isDigipeatingEnabled: Bool {
         get { aprs.isDigipeatingEnabled }
@@ -692,6 +712,7 @@ public final class RadioViewModel {
         otherAudioSleep: @escaping @Sendable (Duration) async throws -> Void = RadioViewModel.systemSleep,
         settingsSyncSleep: @escaping @Sendable (Duration) async throws -> Void = RadioViewModel.systemSleep,
         simulatorAnswerSleep: @escaping @Sendable (Duration) async throws -> Void = RadioViewModel.systemSleep,
+        aprsFlashSleep: @escaping @Sendable (Duration) async throws -> Void = RadioViewModel.systemSleep,
         now: @escaping () -> Int64 = RadioViewModel.systemTimeMs,
         aprsTickInterval: Duration = .milliseconds(500),
         aprsListLimit: Int = 500
@@ -705,6 +726,7 @@ public final class RadioViewModel {
         self.syncedSettings = syncedSettings
         self.settingsSyncSleep = settingsSyncSleep
         self.simulatorAnswerSleep = simulatorAnswerSleep
+        self.aprsFlashSleep = aprsFlashSleep
         self.bluetoothScanner = bluetoothScanner
         self.failureAlerts = failureAlerts
         self.messageNotifier = messageNotifier
@@ -801,6 +823,11 @@ public final class RadioViewModel {
         settings.beaconSymbol = beaconSymbol
         settings.beaconAccuracy = beaconAccuracy
         settings.beaconFrequency = beaconFrequency
+        settings.isBeaconOnTunedChannel = isBeaconOnTunedChannel
+        settings.isBeaconNoticeSeen = isBeaconNoticeSeen
+        settings.vfoA = vfoA
+        settings.vfoB = vfoB
+        settings.activeVFO = activeVFO
         settings.beaconIntervalMinutes = beaconIntervalMinutes
         settings.isBackgroundBeaconEnabled = isBackgroundBeaconEnabled
         settings.isDigipeatingEnabled = isDigipeatingEnabled
@@ -854,6 +881,12 @@ public final class RadioViewModel {
         otherAudioMode = otherAudioModes.contains(settings.otherAudioMode) ? settings.otherAudioMode : .keepPlaying
         otherAudioResumeSeconds = settings.otherAudioResumeSeconds
         isBeaconEnabled = settings.isBeaconEnabled
+        vfoA = settings.vfoA
+        vfoB = settings.vfoB
+        activeVFO = settings.activeVFO
+        // Only who beacons without a choice sees the notice; anyone else never will.
+        isBeaconNoticeDue = !settings.isBeaconNoticeSeen && settings.isBeaconEnabled && beaconChoice == .standard
+        isBeaconNoticeSeen = !isBeaconNoticeDue
         isDigipeatingEnabled = settings.isDigipeatingEnabled
         isIGateEnabled = settings.isIGateEnabled
         isInternetFeedEnabled = settings.isInternetFeedEnabled
@@ -877,6 +910,7 @@ public final class RadioViewModel {
         beaconSymbol = settings.beaconSymbol
         beaconAccuracy = settings.beaconAccuracy
         beaconFrequency = settings.beaconFrequency
+        isBeaconOnTunedChannel = settings.isBeaconOnTunedChannel
         beaconIntervalMinutes = settings.beaconIntervalMinutes
         self[.main].filter = settings.aprsListFilter
         self[.packetsPage].filter = settings.aprsPageFilter
@@ -1508,6 +1542,7 @@ public final class RadioViewModel {
         guard snapshot.revision >= self.snapshot.revision else { return }  // already showing a newer one
         logChanges(to: snapshot)
         let hadFailed = hasFailed
+        let wasReady = isReady
         self.snapshot = snapshot
         updateBeaconSession()
         if case .failed(let failure) = snapshot.status {
@@ -1531,6 +1566,11 @@ public final class RadioViewModel {
             waitingStep = nil
             Task { await tune(to: step) }
         }
+        // A radio that was never tuned starts on the active VFO.
+        if !wasReady, isReady, !snapshot.desired.flags.contains(.radioConfigValid) {
+            Task { await tune(to: vfoFrequency(activeVFO)) }
+        }
+        rememberVFO()
         // The access tone keeps the microphone closed, so nothing of other apps goes on air.
         let isUsingMicrophone = isTransmitting && !snapshot.isSendingAccessTone
         otherAudio?.update(isBusy: isUsingMicrophone || (isReceiving && squelch > 0))
@@ -1618,6 +1658,7 @@ public final class RadioViewModel {
     /// Frames that are not APRS are ignored, as on Android.
     private func receive(_ frame: [UInt8]) {
         guard isAPRSEnabled, let packet = try? APRSParser.parse(ax25: frame) else { return }
+        flashAPRSIndicator()
         aprs.receive(
             packet,
             frame: frame,
@@ -1763,9 +1804,19 @@ public final class RadioViewModel {
             aprs.tick(atMs: time, transmit: transmitAPRS)
         }
         updateBeaconSession()
-        if isAPRSEnabled, isBeaconEnabled, canSendOnAir, canReadLocationNow, time >= nextBeaconAtMs, let location {
-            nextBeaconAtMs = time + beaconIntervalMs
-            Task { await beacon(from: location) }
+        // A beacon that is due waits while the radio transmits or scans.
+        let isBeaconDue = isAPRSEnabled && isBeaconEnabled && canSendOnAir && time >= nextBeaconAtMs
+        if isBeaconDue, canReadLocationNow, !isTransmitting, !isOnAir, !isScanning, let location {
+            if let channel = beaconChannel {
+                didReportMissingBeaconFrequency = false
+                nextBeaconAtMs = time + beaconIntervalMs
+                Task { await beacon(from: location, on: channel) }
+            } else {
+                if !didReportMissingBeaconFrequency {
+                    didReportMissingBeaconFrequency = true
+                    message = Self.beaconFrequencyMissingText
+                }
+            }
         }
         showAPRS()
     }
@@ -1859,8 +1910,9 @@ public final class RadioViewModel {
         }
     }
 
-    /// `sendPositionBeacon`: compressed, messaging capable, primary table, on the current TX frequency.
-    private func beacon(from location: any LocationProvider) async {
+    /// `sendPositionBeacon`: compressed, messaging capable, primary table, on the beacon frequency. The radio returns
+    /// to its own channel by itself.
+    private func beacon(from location: any LocationProvider, on channel: BeaconChannel) async {
         guard let point = await location.currentLocation() else {
             message = "Your location is unknown."
             if !didReportBeaconFailure {
@@ -1877,7 +1929,10 @@ public final class RadioViewModel {
             symbolTable: "/",
             symbolCode: beaconSymbol.code
         )
-        beaconOverride = beaconFrequency
+        switch channel {
+        case .tuned: beaconOverride = nil
+        case .frequency(let frequency): beaconOverride = frequency
+        }
         diagnostics?.log(.info, .aprs, "Beacon due")
         _ = aprs.submitBeacon(beacon, atMs: now(), transmit: transmitAPRS, gate: gateAPRS)
         beaconOverride = nil
@@ -2477,6 +2532,7 @@ public final class RadioViewModel {
             return .later
         }
         noteAPRSBlock(nil)
+        flashAPRSIndicator()
         answerAsSimulatedStation(request)
         diagnostics?.log(.detail, .aprs, "Sending a packet on \(HamFrequency.format(megahertz)) MHz")
         Task { try? await controller.transmitAX25(frame, frequency: megahertz) }  // the controller logs a refusal
@@ -2518,6 +2574,187 @@ public final class RadioViewModel {
         isPTTHeld = false
         await controller.stopTransmitting()
         show(await controller.snapshot)
+    }
+
+    // MARK: Beacon frequency
+
+    /// The VHF APRS frequency of most of the world.
+    static let standardBeaconFrequency: Float = 144.8
+    static let beaconFrequencyMissingText =
+        "No beacon frequency is chosen for UHF. Position beacons stay off until you choose one."
+
+    public var beaconChoice: BeaconChoice {
+        get {
+            if isBeaconOnTunedChannel { return .tuned }
+            return beaconFrequency.map(BeaconChoice.fixed) ?? .standard
+        }
+        set {
+            switch newValue {
+            case .standard: beaconFrequency = nil
+            case .tuned: beaconFrequency = nil
+            case .fixed(let frequency): beaconFrequency = frequency
+            }
+            isBeaconOnTunedChannel = newValue == .tuned
+        }
+    }
+
+    private enum BeaconChannel {
+        case tuned, frequency(Float)
+    }
+
+    /// Where the beacon goes with the connected radio; `nil` if nowhere. A frequency of the other band counts as no
+    /// choice.
+    private var beaconChannel: BeaconChannel? {
+        let module = snapshot.firmware?.moduleType
+        switch beaconChoice {
+        case .tuned: return .tuned
+        case .fixed(let frequency) where module?.frequencyRange.contains(frequency) ?? true:
+            return .frequency(frequency)
+        case .fixed, .standard:
+            return module == .sa818UHF ? nil : .frequency(Self.standardBeaconFrequency)
+        }
+    }
+
+    /// A UHF radio without a chosen beacon frequency sends no beacon.
+    public var isBeaconFrequencyMissing: Bool { beaconChannel == nil }
+
+    /// What to know about the choice, below it.
+    public var beaconFrequencyNote: String? {
+        switch beaconChannel {
+        case .none: Self.beaconFrequencyMissingText
+        case .tuned: "Beacons go out on the tuned channel, which may be a repeater."
+        case .frequency: nil
+        }
+    }
+
+    /// The name of the choice without a choice.
+    public var beaconDefaultText: String {
+        snapshot.firmware?.moduleType == .sa818UHF
+            ? "Not set (off)" : "Default (\(shown(Self.standardBeaconFrequency)) MHz)"
+    }
+
+    /// The frequencies of the connected radio's band, of both before one is known, and the chosen one.
+    public var beaconFrequencyOptions: [Float] {
+        var options =
+            switch snapshot.firmware?.moduleType {
+            case .sa818VHF: AppSettings.beaconFrequencyOptions
+            case .sa818UHF: AppSettings.uhfBeaconFrequencyOptions
+            case nil: AppSettings.beaconFrequencyOptions + AppSettings.uhfBeaconFrequencyOptions
+            }
+        if let beaconFrequency, !options.contains(beaconFrequency) {
+            options.append(beaconFrequency)
+        }
+        return options
+    }
+
+    public func dismissBeaconNotice() {
+        isBeaconNoticeDue = false
+        isBeaconNoticeSeen = true
+        saveSettings()
+    }
+
+    // MARK: Indicators
+
+    public var radioIndicator: RadioIndicator {
+        guard isReady else { return .noRadio }
+        if isOnAir { return .tx }
+        return isReceiving ? .rx : .idle
+    }
+
+    /// `nil` without APRS, which shows no indicator then.
+    public var aprsIndicator: APRSIndicator? {
+        guard isAPRSEnabled else { return nil }
+        let isBeaconing = isBeaconEnabled && !isBeaconFrequencyMissing
+        guard canSendOnAir, isBeaconing || isDigipeatingEnabled else { return .off }
+        return isAPRSFlashing ? .flash : .on
+    }
+
+    private func flashAPRSIndicator() {
+        isAPRSFlashing = true
+        aprsFlashTask?.cancel()
+        aprsFlashTask = Task { [weak self, aprsFlashSleep] in
+            guard (try? await aprsFlashSleep(Self.aprsFlash)) != nil else { return }
+            self?.isAPRSFlashing = false
+        }
+    }
+
+    // MARK: VFOs and up and down
+
+    /// The frequency of a VFO; the module's default if it has none the module can tune.
+    public func vfoFrequency(_ vfo: VFO) -> Float {
+        let module = snapshot.firmware?.moduleType ?? .sa818VHF
+        let range = snapshot.firmware.map { $0.minRadioFreq...$0.maxRadioFreq } ?? module.frequencyRange
+        if let stored = vfo == .a ? vfoA : vfoB, range.contains(stored) {
+            return stored
+        }
+        return module == .sa818UHF ? 435 : 144
+    }
+
+    public func vfoText(_ vfo: VFO) -> String {
+        shown(vfoFrequency(vfo)) + " MHz"
+    }
+
+    /// The VFO the radio is on; `nil` on a memory.
+    public var shownVFO: VFO? { activeMemoryId == nil ? activeVFO : nil }
+
+    /// The name of the memory or the VFO the radio is on.
+    public var tuningTitle: String {
+        activeMemoryId == nil ? activeVFO.name : activeMemoryName ?? "Memory"
+    }
+
+    public var canSelectVFO: Bool { isReady && !isTransmitting && !isOnAir }
+
+    /// Tunes to the frequency of `vfo`, also from a memory or a scan.
+    public func selectVFO(_ vfo: VFO) async {
+        guard canSelectVFO, let controller else { return }
+        if isScanning {
+            await controller.stopScan()
+        }
+        activeVFO = vfo
+        saveSettings()
+        message = nil
+        waitingStep = nil
+        let target = vfoFrequency(vfo)
+        frequency = target
+        frequencyText = shown(target)
+        await tune(to: target)
+    }
+
+    /// The simplex frequency the radio is on belongs to the active VFO, however it got there. Not before the radio has
+    /// the frequency the app asked for.
+    private func rememberVFO() {
+        guard isReady, !isScanning, askedFrequency == nil, waitingStep == nil, snapshot.desired.memoryId < 0,
+            snapshot.desired.flags.contains(.radioConfigValid)
+        else { return }
+        store(snapshot.desired.freqRx, in: activeVFO)
+    }
+
+    private func store(_ frequency: Float, in vfo: VFO) {
+        guard frequency != (vfo == .a ? vfoA : vfoB) else { return }
+        if vfo == .a {
+            vfoA = frequency
+        } else {
+            vfoB = frequency
+        }
+        saveSettings()
+    }
+
+    public var canStepUpDown: Bool { isReady && !isTransmitting && !isOnAir && !isScanning }
+
+    public var upLabel: String { activeMemoryId == nil ? "Frequency up" : "Next memory" }
+
+    public var downLabel: String { activeMemoryId == nil ? "Frequency down" : "Previous memory" }
+
+    /// The next channel up (1) or down (-1); on a memory, the next or previous one of the shown group.
+    public func stepUpDown(_ direction: Int) async {
+        guard canStepUpDown else { return }
+        guard let id = activeMemoryId else {
+            await stepFrequency(digit: FrequencyStep.digits[FrequencyStep.digits.count - 1], by: direction)
+            return
+        }
+        if let memory = MemoryStep.neighbour(in: visibleMemories, of: id, by: direction) {
+            await tune(to: memory)
+        }
     }
 
     // MARK: Access tone
@@ -2874,7 +3111,10 @@ public final class RadioViewModel {
             askedFrequency = nil
             diagnostics?.log(.info, .connection, "Tuning refused: \(error)")
         }
-        show(await controller.snapshot)
+        let latest = await controller.snapshot
+        // A disconnect meanwhile leaves nothing of this radio to show.
+        guard self.controller === controller else { return }
+        show(latest)
     }
 
     /// 25 kHz instead of 12.5 kHz.
@@ -2882,6 +3122,9 @@ public final class RadioViewModel {
         get { snapshot.desired.bandwidth == 1 }
         set { update { $0.setBandwidth(newValue ? 1 : 0) } }
     }
+
+    /// The squelch of the home screen, with its level while there is a radio to have one.
+    public var squelchButtonTitle: String { isReady ? "Squelch \(squelch)" : "Squelch" }
 
     /// 0 (open) … 8.
     public var squelch: Int {

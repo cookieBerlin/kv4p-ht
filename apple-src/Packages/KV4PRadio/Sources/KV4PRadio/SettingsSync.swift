@@ -70,7 +70,7 @@ struct SettingsSync {
     }
 
     /// The same for every device of a user; what belongs to one device stays out: the radio, the simulator, the memory
-    /// group, other audio, mic gain, listen only and the switches that make the app send.
+    /// group, the VFOs, other audio, mic gain, listen only and the switches that make the app send.
     private static var fields: [Field] {
         [
             Field("callsign", \.callsign),
@@ -81,6 +81,7 @@ struct SettingsSync {
             Field("beaconSymbol", \.beaconSymbol),
             Field("beaconAccuracy", \.beaconAccuracy),
             Field("beaconFrequency", \.beaconFrequency),
+            Field("isBeaconOnTunedChannel", \.isBeaconOnTunedChannel),
             Field("beaconIntervalMinutes", \.beaconIntervalMinutes),
             Field("txLimits", \.txLimits),
             Field("units", \.units),
