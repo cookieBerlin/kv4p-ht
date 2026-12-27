@@ -764,6 +764,10 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             case .command(.deviceState, let payload):
                 if let state = try? DeviceState(decoding: payload) {
                     desiredState.update(state)
+                    // Only a report says so: the error of one before stays in `deviceState` until the next.
+                    if state.lastError != 0, !desiredState.isAppliedStateInSync {
+                        rejectedSequence = desiredState.desired.sequence
+                    }
                     follow(transmitting: state.radio.flags.contains(.txActive))
                     applyTXRule()
                     flush()
@@ -980,9 +984,6 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         )
         next.unansweredPTTs = unansweredPTTs
         next.isPacketWaiting = isPacketWaiting
-        if !next.isInSync, (next.deviceState?.lastError ?? 0) != 0 {
-            rejectedSequence = next.desired.sequence
-        }
         next.isRejected = status == .ready && !next.isInSync && rejectedSequence == next.desired.sequence
         guard next != snapshot else { return }
         if next.isRejected, !snapshot.isRejected {
