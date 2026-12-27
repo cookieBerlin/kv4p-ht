@@ -124,4 +124,28 @@
         <item name="android:layout_height">48dp</item>
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
     </style>
+
+    <!-- The buttons floating over the map and its list. -->
+    <style name="Widget.KV4PHT.MapButton" parent="">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/map_button</item>
+    </style>
+    <style name="Widget.KV4PHT.MapFloating" parent="Widget.Material3.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="backgroundTint">@color/medium_gray</item>
+    </style>
+    <style name="Widget.KV4PHT.MapChoice" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:buttonTint">@color/primary</item>
+    </style>
 </resources>

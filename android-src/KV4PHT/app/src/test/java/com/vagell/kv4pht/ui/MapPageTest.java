@@ -250,7 +250,7 @@ public class MapPageTest {
         show();
         assertEquals(Boolean.FALSE, engine.tiles);
         assertNotNull(dialog());
-        assertTrue(shadowOf(dialog()).getMessage().toString().contains("IP address"));
+        assertTrue(dialog().<TextView>findViewById(android.R.id.message).getText().toString().contains("IP address"));
         assertEquals(View.GONE, view(R.id.mapAttribution).getVisibility());
         dialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
         shadowOf(Looper.getMainLooper()).idle();
