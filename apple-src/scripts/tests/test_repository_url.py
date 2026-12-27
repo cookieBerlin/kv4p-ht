@@ -59,6 +59,7 @@ class RepositoryUrlTests(unittest.TestCase):
             "https://www.github.com/example/kv4p-ht.git",
             "http://github.com/example/kv4p-ht",
             f"git{AT}github.com:example/kv4p-ht.git",
+            f"git{AT}github.com:/example/kv4p-ht.git",
             "github.com:example/kv4p-ht",
             f"ssh://git{AT}github.com/example/kv4p-ht.git",
             f"ssh://git{AT}ssh.github.com:443/example/kv4p-ht.git",
@@ -75,6 +76,7 @@ class RepositoryUrlTests(unittest.TestCase):
             f"http://local_proxy:s3cret{AT}127.0.0.1:41235/git/example/kv4p-ht",
             "http://localhost:8080/git/example/kv4p-ht.git",
             f"http://user:token{AT}[::1]:8080/git/example/kv4p-ht",
+            "http://127.255.10.3:8080/git/example/kv4p-ht",
         ]:
             with self.subTest(remote=remote):
                 self.origin(remote)
@@ -90,6 +92,10 @@ class RepositoryUrlTests(unittest.TestCase):
             "https://github.com.example.com/example/kv4p-ht",
             "http://127.0.0.1:3000/example/kv4p-ht",
             "http://192.0.2.7/git/example/kv4p-ht",
+            "http://127.evil.example/git/example/kv4p-ht",
+            "http://127.0.0.1.example.com/git/example/kv4p-ht",
+            "http://127.0.0.256/git/example/kv4p-ht",
+            "http://127.1/git/example/kv4p-ht",
             "/srv/mirrors/kv4p-ht.git",
             "file:///srv/mirrors/kv4p-ht.git",
             "../kv4p-ht",
@@ -160,6 +166,24 @@ class RepositoryUrlTests(unittest.TestCase):
                         "http://example.com/me/radio", "me/radio"]:
             with self.subTest(hostile=hostile):
                 self.assertEqual(self.address(KV4P_REPOSITORY_URL=hostile), FORK)
+
+    def test_git_refusing_the_checkout_is_named(self):
+        self.origin(FORK)
+        # git's own test switch for a checkout that belongs to somebody else.
+        result = self.run_script(GIT_TEST_ASSUME_DIFFERENT_OWNER="1")
+        self.assertEqual((result.returncode, result.stdout), (0, FALLBACK + "\n"), result.stderr)
+        self.assertIn("dubious ownership", result.stderr)
+        self.assertIn("safe.directory", result.stderr)
+        self.assertNotIn("no plausible origin", result.stderr)
+
+    def test_an_exported_cdpath_does_not_break_a_relative_call(self):
+        self.origin(FORK)
+        (self.root / "elsewhere" / "tools").mkdir(parents=True)
+        for search in [str(self.root), str(self.root / "elsewhere") + ":" + str(self.root)]:
+            with self.subTest(CDPATH=search):
+                result = subprocess.run(["bash", f"tools/{SCRIPT.name}"], capture_output=True, text=True,
+                                        cwd=self.root, env=self.environment(CDPATH=search))
+                self.assertEqual(result.stdout, FORK + "\n", result.stderr)
 
     def test_the_website_is_on_github_pages(self):
         self.origin("https://github.com/Example/kv4p-ht")

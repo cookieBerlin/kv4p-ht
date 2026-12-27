@@ -36,6 +36,30 @@ class ProjectLinksTests(unittest.TestCase):
         self.assertNotIn("{{", text)
         self.assertNotIn("# App Review notes", text)
 
+    def test_sideloading_refuses_an_invalid_repository(self):
+        for repository in ["project", "a/b/c", "a b/c", "https://github.com/example/radio"]:
+            with self.subTest(repository=repository), tempfile.TemporaryDirectory() as folder:
+                # A copy, as the script builds below its own folder.
+                scripts = Path(folder) / "apple-src" / "scripts"
+                scripts.mkdir(parents=True)
+                (scripts / "sideload.sh").write_bytes((SCRIPTS / "sideload.sh").read_bytes())
+                (Path(folder) / "tools").mkdir()
+                rule = Path(folder) / "tools" / "repository-url.sh"
+                rule.write_bytes((ROOT / "tools" / "repository-url.sh").read_bytes())
+                rule.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", str(scripts / "sideload.sh")], capture_output=True, text=True,
+                    env={**os.environ, "TAG": "ios-sideload", "REPOSITORY": repository})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("REPOSITORY is not owner/name", result.stderr)
+                self.assertFalse((scripts.parent / ".build").exists())
+
+    def test_only_the_app_target_runs_scripts_outside_the_sandbox(self):
+        config = SCRIPTS.parent / "Config"
+        self.assertNotIn("ENABLE_USER_SCRIPT_SANDBOXING", (config / "Base.xcconfig").read_text())
+        project = (SCRIPTS.parent / "App/KV4PHT.xcodeproj/project.pbxproj").read_text()
+        self.assertEqual(project.count("ENABLE_USER_SCRIPT_SANDBOXING = NO;"), 2)  # Debug and Release of the app
+
     def test_no_file_names_a_fork(self):
         # ADRs are history and stay as written. The bundle identifier io.github.<name> is no link.
         fork = re.compile(r"github\.com/(cookie" r"berlin|maggo" r"1404)|cookie" r"berlin\.github\.io|maggo" r"1404",

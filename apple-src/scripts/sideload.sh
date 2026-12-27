@@ -15,6 +15,11 @@ if [[ -n "${REPOSITORY:-}" ]]; then
 fi
 # The app's links and the source's addresses name the same repository (ADR-0089).
 repository=$(../tools/repository-url.sh)
+# The rule ignores a value it refuses; here that must not publish for another repository.
+if [[ -n "${REPOSITORY:-}" && "$repository" != "https://github.com/$REPOSITORY" ]]; then
+  echo "sideload: REPOSITORY is not owner/name" >&2
+  exit 1
+fi
 export KV4P_REPOSITORY_URL="$repository"
 
 out=.build/sideload

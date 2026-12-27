@@ -12,9 +12,14 @@
 #        repository-url.sh pages    prints the address of its GitHub Pages website (github.com only)
 set -euo pipefail
 export LC_ALL=C
+# An exported CDPATH would make `cd` find, and print, another folder for a relative call.
+unset CDPATH
 
 fallback=https://github.com/VanceVagell/kv4p-ht
 host_pattern='[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?'
+octet='(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])'
+
+refused=
 
 warn() { echo "repository-url: $1" >&2; }
 
@@ -63,7 +68,7 @@ from_remote() {
     else
       host="${authority%%:*}"
     fi
-  elif [[ "$remote" =~ ^([^/:@]+@)?([^/:@]+):([^/].*)$ ]]; then
+  elif [[ "$remote" =~ ^([^/:@]+@)?([^/:@]+):/?([^/].*)$ ]]; then
     host="${BASH_REMATCH[2]}" path="${BASH_REMATCH[3]}"
   else
     return 1
@@ -71,8 +76,11 @@ from_remote() {
   host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
   case "$host" in
     github.com | www.github.com | ssh.github.com) ;;
-    localhost | 127.* | \[::1\]) local_proxy=1 ;;
-    *) return 1 ;;
+    localhost | \[::1\]) local_proxy=1 ;;
+    *)
+      [[ "$host" =~ ^127\.$octet\.$octet\.$octet$ ]] || return 1
+      local_proxy=1
+      ;;
   esac
   if [[ -n "$local_proxy" ]]; then
     # Only a proxy that says so in its path: http://127.0.0.1:<port>/git/<owner>/<name>.
@@ -88,6 +96,11 @@ from_origin() {
   local root remote
   root="$(cd "$(dirname "$0")/.." && pwd)"
   [[ -e "$root/.git" ]] || return 1
+  # git reads nothing from a checkout of another user, as in a container; say why there is no origin.
+  if [[ "$(git -C "$root" rev-parse --git-dir 2>&1)" == *"dubious ownership"* ]]; then
+    refused=1
+    return 1
+  fi
   # As configured, then as git resolves it (url.<base>.insteadOf).
   remote=$(git -C "$root" config --get remote.origin.url 2>/dev/null) && from_remote "$remote" && return
   remote=$(git -C "$root" remote get-url origin 2>/dev/null) && from_remote "$remote" && return
@@ -96,7 +109,11 @@ from_origin() {
 
 repository_url() {
   from_override || from_actions || from_origin || {
-    warn "no plausible origin: the links lead to the original project; set KV4P_REPOSITORY_URL to change that"
+    local reason="no plausible origin"
+    if [[ -n "$refused" ]]; then
+      reason="git refuses this checkout (dubious ownership; see git config safe.directory)"
+    fi
+    warn "$reason: the links lead to the original project; set KV4P_REPOSITORY_URL to change that"
     echo "$fallback"
   }
 }

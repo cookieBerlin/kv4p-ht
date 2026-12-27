@@ -34,7 +34,8 @@ machine is put into the app.
 - Apple: the build phase *Repository Address* writes `RepositoryURL.txt` into the app's
   resources, so Xcode, `make app`, TestFlight and sideload builds do the same. A generated
   file, unlike a build setting, is not cut off at `//` by xcconfig. It needs
-  `ENABLE_USER_SCRIPT_SANDBOXING = NO`, as it reads the git configuration. The app passes
+  `ENABLE_USER_SCRIPT_SANDBOXING = NO` on the app target only, as it reads the git
+  configuration. The app passes
   `ProjectLinks` into the packages; without the file it offers no links.
   `app-plist-check.sh` compares the file with the rule.
 
