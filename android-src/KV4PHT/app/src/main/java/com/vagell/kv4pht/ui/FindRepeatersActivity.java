@@ -780,7 +780,7 @@ public class FindRepeatersActivity extends AppCompatActivity {
         }
 
         threadPoolExecutor.execute(() -> {
-            new MemoryStore(viewModel.getAppDb().channelMemoryDao()).insert(memoriesToAdd);
+            new MemoryStore(viewModel.getAppDb()).insert(memoriesToAdd);
             setResult(Activity.RESULT_OK);
             finish();
         });

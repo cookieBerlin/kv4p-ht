@@ -20,12 +20,16 @@ package com.vagell.kv4pht.memories;
 
 import static com.vagell.kv4pht.memories.Fixtures.memory;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
+
+import android.database.sqlite.SQLiteException;
 
 import androidx.room.Room;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.ChannelMemory;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.junit.After;
 import org.junit.Before;
@@ -44,7 +48,7 @@ public class MemoryStoreTest {
     @Before public void open() {
         database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase.class)
             .allowMainThreadQueries().build();
-        store = new MemoryStore(database.channelMemoryDao());
+        store = new MemoryStore(database);
     }
 
     @After public void close() {
@@ -121,5 +125,60 @@ public class MemoryStoreTest {
         assertEquals(Arrays.asList("C", "A", "B"), names());
         store.delete(Arrays.asList(find("A"), find("C")));
         assertEquals(Arrays.asList("B"), names());
+    }
+
+    /** Makes the database refuse one step of a change. */
+    private void refuse(String event, String row) {
+        database.getOpenHelper().getWritableDatabase().execSQL("CREATE TRIGGER refuse_" + event
+            + " BEFORE " + event + " ON channel_memories WHEN " + row + ".name = 'boom'"
+            + " BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    }
+
+    private void assertRefused(Runnable action) {
+        try {
+            action.run();
+            fail("Not refused");
+        } catch (SQLiteException expected) {
+            // The change did not happen.
+        }
+    }
+
+    @Test public void aFailedInsertAddsNothing() {
+        refuse("INSERT", "NEW");
+        assertRefused(() -> insert("A:", "boom:"));
+        assertEquals(Collections.emptyList(), names());
+    }
+
+    @Test public void aFailedDeleteRemovesNothing() {
+        insert("A:G", "boom:G");
+        refuse("DELETE", "OLD");
+        assertRefused(() -> store.deleteGroup("G", false));
+        assertEquals(Arrays.asList("A", "boom"), names());
+    }
+
+    @Test public void aFailedMoveOrRenameChangesNothing() {
+        insert("A:G", "boom:G");
+        refuse("UPDATE", "NEW");
+        assertRefused(() -> store.move(store.all(), "H"));
+        assertRefused(() -> store.renameGroup("G", "H"));
+        assertRefused(() -> store.deleteGroup("G", true));
+        assertEquals("G", find("A").group);
+    }
+
+    @Test public void aFailedReorderKeepsTheOrder() {
+        insert("boom:", "B:", "C:");
+        refuse("UPDATE", "NEW");
+        assertRefused(() -> store.reorder(Arrays.asList(find("C").memoryId, find("B").memoryId)));
+        assertEquals(Arrays.asList("boom", "B", "C"), names());
+    }
+
+    @Test public void aFailedImportChangesNothing() {
+        insert("boom:");
+        refuse("UPDATE", "NEW");
+        RepeaterImport.Preview preview = new RepeaterImport.Preview();
+        preview.memories.add(memory("New", "", 0));
+        preview.completed.add(find("boom"));
+        assertRefused(() -> store.apply(preview));
+        assertEquals(Arrays.asList("boom"), names());
     }
 }

@@ -52,7 +52,7 @@ public class MainViewModel extends AndroidViewModel {
     }
 
     private void loadData() {
-        channelMemories.postValue(new MemoryStore(getAppDb().channelMemoryDao()).all());
+        channelMemories.postValue(new MemoryStore(getAppDb()).all());
         loaded.set(true);
     }
 

@@ -133,7 +133,7 @@ public class AddEditMemoryActivity extends AppCompatActivity {
     /** Reads the memory and the groups; {@code fill} puts them into the fields. */
     private void load(Bundle extras, boolean fill) {
         executor.execute(() -> {
-            MemoryStore store = new MemoryStore(viewModel.getAppDb().channelMemoryDao());
+            MemoryStore store = new MemoryStore(viewModel.getAppDb());
             List<String> groups = MemoryOrder.groups(store.all());
             ChannelMemory memory = isAdd ? newMemory(extras)
                 : viewModel.getAppDb().channelMemoryDao().getById(extras.getInt("memoryId"));
@@ -299,7 +299,7 @@ public class AddEditMemoryActivity extends AppCompatActivity {
         ChannelMemory memory = mMemory;
         apply(memory);
         executor.execute(() -> {
-            MemoryStore store = new MemoryStore(viewModel.getAppDb().channelMemoryDao());
+            MemoryStore store = new MemoryStore(viewModel.getAppDb());
             Intent result = new Intent();
             if (isAdd) {
                 store.insert(Collections.singletonList(memory));

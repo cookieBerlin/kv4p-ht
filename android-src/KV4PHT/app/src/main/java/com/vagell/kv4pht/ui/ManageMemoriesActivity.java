@@ -126,9 +126,10 @@ public class ManageMemoriesActivity extends AppCompatActivity {
     /** Changes the stored memories and shows them afterwards. */
     private void change(Consumer<MemoryStore> change) {
         executor.execute(() -> {
-            MemoryStore store = new MemoryStore(
-                AppDatabase.getInstance(getApplicationContext()).channelMemoryDao());
-            change.accept(store);
+            AppDatabase database = AppDatabase.getInstance(getApplicationContext());
+            MemoryStore store = new MemoryStore(database);
+            // One transaction, also for a change that stores a setting besides the memories.
+            database.runInTransaction(() -> change.accept(store));
             List<ChannelMemory> stored = store.all();
             runOnUiThread(() -> show(stored));
         });

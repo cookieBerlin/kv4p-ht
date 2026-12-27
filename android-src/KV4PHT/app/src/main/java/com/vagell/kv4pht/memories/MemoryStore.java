@@ -18,6 +18,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 package com.vagell.kv4pht.memories;
 
+import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.data.ChannelMemoryDao;
 
@@ -26,12 +27,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Changes the stored memories and keeps their order. Call it off the main thread. */
+/**
+ * Changes the stored memories and keeps their order. Each change is one transaction: it happens
+ * completely or not at all. Call it off the main thread.
+ */
 public final class MemoryStore {
+    private final AppDatabase database;
     private final ChannelMemoryDao dao;
 
-    public MemoryStore(ChannelMemoryDao dao) {
-        this.dao = dao;
+    public MemoryStore(AppDatabase database) {
+        this.database = database;
+        this.dao = database.channelMemoryDao();
     }
 
     /** All memories in their order, those of a group next to each other. */
@@ -40,96 +46,112 @@ public final class MemoryStore {
     }
 
     public void insert(List<ChannelMemory> memories) {
-        int next = nextSortOrder();
-        for (ChannelMemory memory : memories) {
-            memory.sortOrder = next++;
-            dao.insertAll(memory);
-        }
+        database.runInTransaction(() -> {
+            int next = nextSortOrder();
+            for (ChannelMemory memory : memories) {
+                memory.sortOrder = next++;
+                dao.insertAll(memory);
+            }
+        });
     }
 
     /** Stores a changed memory; another group puts it at the end of that group. */
     public void update(ChannelMemory memory) {
-        ChannelMemory stored = dao.getById(memory.memoryId);
-        if (stored == null) {
-            return;
-        }
-        memory.sortOrder = MemoryOrder.groupOf(stored).equals(MemoryOrder.groupOf(memory))
-            ? stored.sortOrder : nextSortOrder();
-        dao.update(memory);
+        database.runInTransaction(() -> {
+            ChannelMemory stored = dao.getById(memory.memoryId);
+            if (stored == null) {
+                return;
+            }
+            memory.sortOrder = MemoryOrder.groupOf(stored).equals(MemoryOrder.groupOf(memory))
+                ? stored.sortOrder : nextSortOrder();
+            dao.update(memory);
+        });
     }
 
     public void delete(List<ChannelMemory> memories) {
-        for (ChannelMemory memory : memories) {
-            dao.delete(memory);
-        }
+        database.runInTransaction(() -> {
+            for (ChannelMemory memory : memories) {
+                dao.delete(memory);
+            }
+        });
     }
 
     /** Puts the memories into the order of {@code ids}; those not named follow in their order. */
     public void reorder(List<Integer> ids) {
-        Map<Integer, ChannelMemory> others = new LinkedHashMap<>();
-        for (ChannelMemory memory : all()) {
-            others.put(memory.memoryId, memory);
-        }
-        List<ChannelMemory> ordered = new ArrayList<>();
-        for (Integer id : ids) {
-            ChannelMemory memory = others.remove(id);
-            if (memory != null) {
-                ordered.add(memory);
+        database.runInTransaction(() -> {
+            Map<Integer, ChannelMemory> others = new LinkedHashMap<>();
+            for (ChannelMemory memory : all()) {
+                others.put(memory.memoryId, memory);
             }
-        }
-        ordered.addAll(others.values());
-        int position = 1;
-        for (ChannelMemory memory : ordered) {
-            if (memory.sortOrder != position) {
-                memory.sortOrder = position;
-                dao.update(memory);
+            List<ChannelMemory> ordered = new ArrayList<>();
+            for (Integer id : ids) {
+                ChannelMemory memory = others.remove(id);
+                if (memory != null) {
+                    ordered.add(memory);
+                }
             }
-            position++;
-        }
+            ordered.addAll(others.values());
+            int position = 1;
+            for (ChannelMemory memory : ordered) {
+                if (memory.sortOrder != position) {
+                    memory.sortOrder = position;
+                    dao.update(memory);
+                }
+                position++;
+            }
+        });
     }
 
     /** Moves memories to the end of {@code group}; "" for no group. */
     public void move(List<ChannelMemory> memories, String group) {
-        for (ChannelMemory memory : memories) {
-            memory.group = group;
-            update(memory);
-        }
+        database.runInTransaction(() -> {
+            for (ChannelMemory memory : memories) {
+                memory.group = group;
+                update(memory);
+            }
+        });
     }
 
     /** A name in use joins the two groups; a blank one changes nothing. */
     public void renameGroup(String group, String newName) {
-        String name = newName.trim();
-        if (name.isEmpty()) {
-            return;
-        }
-        for (ChannelMemory memory : all()) {
-            if (MemoryOrder.groupOf(memory).equals(group)) {
-                memory.group = name;
-                dao.update(memory);
+        database.runInTransaction(() -> {
+            String name = newName.trim();
+            if (name.isEmpty()) {
+                return;
             }
-        }
+            for (ChannelMemory memory : all()) {
+                if (MemoryOrder.groupOf(memory).equals(group)) {
+                    memory.group = name;
+                    dao.update(memory);
+                }
+            }
+        });
     }
 
     public void deleteGroup(String group, boolean keepMemories) {
-        List<ChannelMemory> members = new ArrayList<>();
-        for (ChannelMemory memory : all()) {
-            if (MemoryOrder.groupOf(memory).equals(group)) {
-                members.add(memory);
+        database.runInTransaction(() -> {
+            List<ChannelMemory> members = new ArrayList<>();
+            for (ChannelMemory memory : all()) {
+                if (MemoryOrder.groupOf(memory).equals(group)) {
+                    members.add(memory);
+                }
             }
-        }
-        if (keepMemories) {
-            move(members, "");
-        } else {
-            delete(members);
-        }
+            if (keepMemories) {
+                move(members, "");
+            } else {
+                delete(members);
+            }
+        });
     }
 
     /** Adds the new memories of an import and completes those it names. */
     public void apply(RepeaterImport.Preview preview) {
-        insert(preview.memories);
-        for (ChannelMemory memory : preview.completed) {
-            update(memory);
-        }
+        database.runInTransaction(() -> {
+            insert(preview.memories);
+            for (ChannelMemory memory : preview.completed) {
+                update(memory);
+            }
+        });
     }
 
     private int nextSortOrder() {
