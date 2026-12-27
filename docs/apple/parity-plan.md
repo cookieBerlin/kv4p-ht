@@ -48,7 +48,7 @@ Work packages for operator feedback and for the same feature set in both apps
 | ✅ | A3 | APRS: packet filter, search, export, history limits, distance, units |
 | ✅ | A4 | APRS chats with unread count and notifications |
 | ⬜ | A5 | Map with memories and APRS stations |
-| ⬜ | A6 | Simulator as a choice of radio |
+| ✅ | A6 | Simulator as a choice of radio |
 | ✅ | A7 | Log and problem report, *What's new*, pages that can be switched off |
 
 ## Wave 3: Apple catches up
