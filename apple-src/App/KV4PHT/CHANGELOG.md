@@ -23,7 +23,8 @@ own, with its version, build and date.
 - VHF and UHF radios each have their own beacon frequency.
 - The RX/TX light replaces the speaker symbol.
 - **Push to talk** waits while a beacon goes out first, and the status says so.
-
+- The note about hidden memories stands at the end of the list; with very large text, **Scan** and **+** scroll with
+  the list.
 - 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
 - With the nightly build of firmware 17 the app still works, and recommends the update.
 - When the radio rejects the settings, the status says so instead of *applying settings…*, and tuning again retries.
