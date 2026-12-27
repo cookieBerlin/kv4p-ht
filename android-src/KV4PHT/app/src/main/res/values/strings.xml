@@ -566,6 +566,54 @@
     <string name="map_open_chat">Open chat</string>
     <string name="map_tap_tunes">Tune</string>
     <string name="map_tap_packets">Show packets</string>
+    <string name="simulator">Simulator</string>
+    <string name="simulator_detail">Simulated radio – nothing is transmitted</string>
+    <string name="simulator_notification">kv4p HT – Simulator</string>
+    <string name="simulator_banner">Simulator: nothing is transmitted</string>
+    <string name="simulator_banner_disconnected">Simulator: not connected</string>
+    <string name="simulator_band">Band</string>
+    <string name="simulator_vhf">VHF</string>
+    <string name="simulator_uhf">UHF</string>
+    <string name="simulator_firmware">Firmware</string>
+    <string name="simulator_firmware_current">Current firmware</string>
+    <string name="simulator_firmware_old">Old firmware (needs an update)</string>
+    <string name="simulator_hardware">Simulated radio</string>
+    <string name="simulator_power_switch">Power switch</string>
+    <string name="simulator_radio_module">SA818 module found</string>
+    <string name="simulator_radio_answers">Radio answers</string>
+    <string name="simulator_next_connection">These take effect at the next connection.</string>
+    <string name="simulator_reconnect">Reconnect now</string>
+    <string name="simulator_actions">Simulator actions</string>
+    <string name="simulator_unavailable">Available while the simulated radio is connected.</string>
+    <string name="simulator_signal">Received signal: %1$s</string>
+    <string name="simulator_signal_title">Received signal</string>
+    <string name="simulator_signal_none">None</string>
+    <string name="simulator_signal_overload">Overload</string>
+    <string name="simulator_ramp">Ramp signal up and down</string>
+    <string name="simulator_ramp_stop">Stop signal ramp</string>
+    <string name="simulator_lose">Lose connection</string>
+    <string name="simulator_messages">Messages you send</string>
+    <string name="simulator_answer">Answer to messages: %1$s</string>
+    <string name="simulator_answer_title">Answer to messages</string>
+    <string name="simulator_reply_after">Reply after: %1$s</string>
+    <string name="simulator_reply_after_title">Reply after</string>
+    <string name="simulator_seconds">%1$d s</string>
+    <string name="simulator_minutes">%1$d min</string>
+    <string name="simulator_answer_help">How the station you write to over the simulator answers: with an acknowledgement after 2 s, also with a reply, by rejecting it, or not at all.</string>
+    <string name="simulator_aprs">APRS</string>
+    <string name="simulator_receive_message">Receive APRS message</string>
+    <string name="simulator_receive_position">Receive APRS position</string>
+    <string name="simulator_receive_object">Receive APRS object</string>
+    <string name="simulator_receive_weather">Receive APRS weather</string>
+    <string name="simulator_receive_status">Receive APRS status</string>
+    <string name="simulator_leave">Real radio</string>
+    <string name="simulator_real_radio">Use a real radio</string>
+    <string-array name="simulator_answers">
+        <item>Acknowledge</item>
+        <item>Acknowledge and reply</item>
+        <item>Reject</item>
+        <item>No answer</item>
+    </string-array>
     <string name="aprs_light_no_replies_text">APRS no auto</string>
     <string name="aprs_repeater_pause">Automatic replies pause on repeater channels.</string>
     <string name="digipeat_repeater_note">On repeater channels, automatic acknowledgements and digipeating pause.</string>

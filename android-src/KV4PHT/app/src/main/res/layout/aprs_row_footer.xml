@@ -17,6 +17,16 @@
         android:alpha="0.8" />
 
     <TextView
+        android:id="@+id/aprsSimulated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
+        android:text="@string/simulator"
+        android:textColor="@color/over_s9"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/aprsCount"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

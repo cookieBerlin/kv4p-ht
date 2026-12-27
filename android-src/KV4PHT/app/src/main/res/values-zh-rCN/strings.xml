@@ -523,6 +523,54 @@
     <string name="map_open_chat">打开聊天</string>
     <string name="map_tap_tunes">调谐</string>
     <string name="map_tap_packets">显示数据包</string>
+    <string name="simulator">模拟器</string>
+    <string name="simulator_detail">模拟电台 – 不会发射任何信号</string>
+    <string name="simulator_notification">kv4p HT – 模拟器</string>
+    <string name="simulator_banner">模拟器：不会发射任何信号</string>
+    <string name="simulator_banner_disconnected">模拟器：未连接</string>
+    <string name="simulator_band">频段</string>
+    <string name="simulator_vhf">VHF</string>
+    <string name="simulator_uhf">UHF</string>
+    <string name="simulator_firmware">固件</string>
+    <string name="simulator_firmware_current">当前固件</string>
+    <string name="simulator_firmware_old">旧固件（需要更新）</string>
+    <string name="simulator_hardware">模拟电台</string>
+    <string name="simulator_power_switch">功率开关</string>
+    <string name="simulator_radio_module">找到 SA818 模块</string>
+    <string name="simulator_radio_answers">电台有应答</string>
+    <string name="simulator_next_connection">这些设置在下次连接时生效。</string>
+    <string name="simulator_reconnect">立即重新连接</string>
+    <string name="simulator_actions">模拟器操作</string>
+    <string name="simulator_unavailable">模拟电台连接后可用。</string>
+    <string name="simulator_signal">接收信号：%1$s</string>
+    <string name="simulator_signal_title">接收信号</string>
+    <string name="simulator_signal_none">无</string>
+    <string name="simulator_signal_overload">过载</string>
+    <string name="simulator_ramp">信号强度上下扫描</string>
+    <string name="simulator_ramp_stop">停止信号扫描</string>
+    <string name="simulator_lose">断开连接（模拟故障）</string>
+    <string name="simulator_messages">你发送的消息</string>
+    <string name="simulator_answer">对消息的回应：%1$s</string>
+    <string name="simulator_answer_title">对消息的回应</string>
+    <string name="simulator_reply_after">回复延迟：%1$s</string>
+    <string name="simulator_reply_after_title">回复延迟</string>
+    <string name="simulator_seconds">%1$d 秒</string>
+    <string name="simulator_minutes">%1$d 分钟</string>
+    <string name="simulator_answer_help">你通过模拟器发送消息时对方电台如何回应：2 秒后确认、确认并回复、拒绝，或完全不回应。</string>
+    <string name="simulator_aprs">APRS</string>
+    <string name="simulator_receive_message">接收 APRS 消息</string>
+    <string name="simulator_receive_position">接收 APRS 位置</string>
+    <string name="simulator_receive_object">接收 APRS 物体</string>
+    <string name="simulator_receive_weather">接收 APRS 气象</string>
+    <string name="simulator_receive_status">接收 APRS 状态</string>
+    <string name="simulator_leave">真实电台</string>
+    <string name="simulator_real_radio">使用真实电台</string>
+    <string-array name="simulator_answers">
+        <item>确认</item>
+        <item>确认并回复</item>
+        <item>拒绝</item>
+        <item>不回应</item>
+    </string-array>
     <string name="aprs_light_no_replies_text">APRS 不自动</string>
     <string name="aprs_repeater_pause">在中继信道上暂停自动回复。</string>
     <string name="digipeat_repeater_note">在中继信道上，自动确认回执和数字中继会暂停。</string>

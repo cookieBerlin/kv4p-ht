@@ -14,6 +14,9 @@ public final class RadioConnectionState {
     private final boolean bluetoothReady;
     private final String bluetoothError;
     private final String connectionError;
+    /** The row of the simulator, connected or not; null before the service knows its choice. */
+    private final RadioDeviceInfo simulator;
+    private final boolean simulatorChosen;
 
     public RadioConnectionState(
             RadioDeviceInfo activeDevice,
@@ -24,6 +27,23 @@ public final class RadioConnectionState {
             boolean bluetoothReady,
             String bluetoothError,
             String connectionError) {
+        this(activeDevice, usbDevices, pairedBleDevices, discoveredBleDevices, scanning, bluetoothReady,
+                bluetoothError, connectionError, null, false);
+    }
+
+    public RadioConnectionState(
+            RadioDeviceInfo activeDevice,
+            List<RadioDeviceInfo> usbDevices,
+            List<RadioDeviceInfo> pairedBleDevices,
+            List<RadioDeviceInfo> discoveredBleDevices,
+            boolean scanning,
+            boolean bluetoothReady,
+            String bluetoothError,
+            String connectionError,
+            RadioDeviceInfo simulator,
+            boolean simulatorChosen) {
+        this.simulator = simulator;
+        this.simulatorChosen = simulatorChosen;
         this.activeDevice = activeDevice;
         this.usbDevices = immutable(usbDevices);
         this.pairedBleDevices = immutable(pairedBleDevices);
@@ -76,6 +96,14 @@ public final class RadioConnectionState {
         return connectionError;
     }
 
+    public RadioDeviceInfo getSimulator() {
+        return simulator;
+    }
+
+    public boolean isSimulatorChosen() {
+        return simulatorChosen;
+    }
+
     public boolean hasActiveDevice() {
         return activeDevice != null;
     }
@@ -91,6 +119,8 @@ public final class RadioConnectionState {
         RadioConnectionState that = (RadioConnectionState) other;
         return scanning == that.scanning
                 && bluetoothReady == that.bluetoothReady
+                && simulatorChosen == that.simulatorChosen
+                && Objects.equals(simulator, that.simulator)
                 && Objects.equals(activeDevice, that.activeDevice)
                 && Objects.equals(usbDevices, that.usbDevices)
                 && Objects.equals(pairedBleDevices, that.pairedBleDevices)
@@ -102,6 +132,6 @@ public final class RadioConnectionState {
     @Override
     public int hashCode() {
         return Objects.hash(activeDevice, usbDevices, pairedBleDevices, discoveredBleDevices,
-                scanning, bluetoothReady, bluetoothError, connectionError);
+                scanning, bluetoothReady, bluetoothError, connectionError, simulator, simulatorChosen);
     }
 }

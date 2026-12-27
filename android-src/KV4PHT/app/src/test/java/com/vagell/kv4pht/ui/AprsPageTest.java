@@ -1,6 +1,7 @@
 package com.vagell.kv4pht.ui;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -139,6 +140,26 @@ public class AprsPageTest {
         assertEquals(activity.getString(R.string.aprs_not_stored),
             row.findViewById(R.id.aprsStored).getContentDescription());
         assertNull(page.distance(far.toBuilder().fromCallsign("N0CALL").build()));
+    }
+
+    @Test public void aSimulatedPacketSaysSo() {
+        AprsFeedRow simulated = new AprsFeedRow();
+        simulated.event = message("N1CALL", "N0CALL");
+        simulated.simulated = true;
+        adapter.setAprsFeed(Collections.singletonList(simulated));
+        APRSAdapter.APRSViewHolder holder =
+            adapter.createViewHolder(new FrameLayout(activity), AprsEvent.MESSAGE_TYPE);
+        adapter.bindViewHolder(holder, 0);
+        assertEquals(View.VISIBLE, holder.itemView.findViewById(R.id.aprsSimulated).getVisibility());
+        assertEquals(View.GONE, row(message("N2CALL", "N0CALL"), true)
+            .findViewById(R.id.aprsSimulated).getVisibility());
+    }
+
+    @Test public void aMessageIsSentAgainOnlyTheWayItWasSent() {
+        assertTrue(AprsChatPage.sameKindOfRadio(false, false));
+        assertTrue(AprsChatPage.sameKindOfRadio(true, true));
+        assertFalse(AprsChatPage.sameKindOfRadio(true, false));
+        assertFalse(AprsChatPage.sameKindOfRadio(false, true));
     }
 
     @Test public void aTapOnAMessageOfAChatOpensItAndOtherwiseFillsInTheSender() {
