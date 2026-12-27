@@ -130,6 +130,7 @@
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:layout_marginTop">8dp</item>
+        <item name="android:layout_marginStart">8dp</item>
         <item name="android:background">@drawable/map_button</item>
     </style>
     <style name="Widget.KV4PHT.MapFloating" parent="Widget.Material3.Button">
@@ -139,6 +140,15 @@
         <item name="android:textColor">@color/primary</item>
         <item name="android:textSize">14sp</item>
         <item name="backgroundTint">@color/medium_gray</item>
+    </style>
+    <!-- Dialogs of the map: dark, as the app's colour for actions is light. -->
+    <style name="ThemeOverlay.KV4PHT.MapDialog" parent="ThemeOverlay.Material3.Dark">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorSurface">@color/medium_gray</item>
+        <item name="colorSurfaceContainerHigh">@color/medium_gray</item>
+        <item name="colorOnSurface">@color/primary</item>
+        <item name="colorOnSurfaceVariant">@color/primary</item>
+        <item name="android:textColorPrimary">@color/primary</item>
     </style>
     <style name="Widget.KV4PHT.MapChoice" parent="">
         <item name="android:layout_width">match_parent</item>

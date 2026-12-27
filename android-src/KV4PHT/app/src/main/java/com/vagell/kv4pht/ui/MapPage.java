@@ -23,6 +23,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Handler;
@@ -37,6 +38,7 @@ import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -84,6 +86,9 @@ final class MapPage {
     /** How often the ages of the stations and our position are looked at while the page is shown. */
     private static final long REFRESH_MS = 60_000L;
     private static final double CLUSTER_DP = 40;
+    /** As MainLayout: below this height things stand side by side. */
+    private static final int LOW_DP = 500;
+    private static final int CARD_DP = 260;
     private static final String TAG = "MapPage";
     private static final String OWN = "own";
     private static final String MEMORY = "memory:";
@@ -158,6 +163,7 @@ final class MapPage {
         RecyclerView list = activity.findViewById(R.id.mapList);
         list.setLayoutManager(new LinearLayoutManager(activity));
         list.setAdapter(rows);
+        arrange(activity.getResources().getConfiguration());
         click(R.id.mapModeMap, () -> setList(false));
         click(R.id.mapModeList, () -> setList(true));
         click(R.id.mapShowAll, this::showAll);
@@ -215,6 +221,10 @@ final class MapPage {
         }
     }
 
+    void onLowMemory() {
+        if (engine != null) engine.onLowMemory();
+    }
+
     void close() {
         main.removeCallbacks(tick);
         if (consent != null) consent.dismiss();
@@ -267,8 +277,28 @@ final class MapPage {
     }
 
     /** After MainLayout has set the margins anew. */
-    void onConfigurationChanged() {
+    void onConfigurationChanged(Configuration configuration) {
+        arrange(configuration);
         if (shown) takeNavigationMargin(true);
+    }
+
+    /** On a low screen the card stands beside the map, and the buttons over it in a row. */
+    private void arrange(Configuration configuration) {
+        boolean low = configuration.screenHeightDp < LOW_DP;
+        float density = activity.getResources().getDisplayMetrics().density;
+        activity.<LinearLayout>findViewById(R.id.mapPage)
+            .setOrientation(low ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        View frame = activity.findViewById(R.id.mapFrame);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) frame.getLayoutParams();
+        params.width = low ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+        params.height = low ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+        frame.setLayoutParams(params);
+        View card = activity.findViewById(R.id.mapCard);
+        params = (LinearLayout.LayoutParams) card.getLayoutParams();
+        params.width = low ? Math.round(CARD_DP * density) : ViewGroup.LayoutParams.MATCH_PARENT;
+        card.setLayoutParams(params);
+        activity.<LinearLayout>findViewById(R.id.mapButtons)
+            .setOrientation(low ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
     }
 
     private void enter() {
@@ -393,7 +423,7 @@ final class MapPage {
     /** Before the first tile is loaded: what the provider learns, and yes or no. */
     private void askForTiles() {
         if (consent != null && consent.isShowing()) return;
-        consent = new MaterialAlertDialogBuilder(activity)
+        consent = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_KV4PHT_MapDialog)
             .setTitle(R.string.map_consent_title)
             .setMessage(R.string.map_consent_message)
             .setPositiveButton(R.string.map_consent_load, (dialog, which) -> setTiles(true))
@@ -482,7 +512,7 @@ final class MapPage {
         } catch (IOException e) {
             Log.w(TAG, "No licence text");
         }
-        new MaterialAlertDialogBuilder(activity)
+        new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_KV4PHT_MapDialog)
             .setTitle(R.string.map_about)
             .setMessage(activity.getString(R.string.map_about_text, licence))
             .setPositiveButton(android.R.string.ok, null)
@@ -669,7 +699,7 @@ final class MapPage {
             String id = cluster.items.get(i).id;
             names[i] = id.startsWith(MEMORY) ? point(id).memory.name : station(id).label();
         }
-        new MaterialAlertDialogBuilder(activity)
+        new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_KV4PHT_MapDialog)
             .setTitle(R.string.map_cluster_title)
             .setItems(names, (dialog, which) -> select(cluster.items.get(which).id))
             .show();

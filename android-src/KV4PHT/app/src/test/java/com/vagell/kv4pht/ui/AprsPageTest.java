@@ -269,4 +269,15 @@ public class AprsPageTest {
         }
         return sum;
     }
+
+    @Test public void theMapShowsThePacketsOfOneStation() {
+        page.setFilter(new AprsListFilter("", Collections.emptySet(), false));
+        activity.<com.google.android.material.button.MaterialButtonToggleGroup>findViewById(R.id.aprsModeToggle)
+            .check(R.id.aprsModeChats);
+        page.showPacketsOf("N1CALL");
+        assertEquals("N1CALL", page.filter().callsign);
+        assertEquals(R.id.aprsModePackets, activity
+            .<com.google.android.material.button.MaterialButtonToggleGroup>findViewById(R.id.aprsModeToggle)
+            .getCheckedButtonId());
+    }
 }

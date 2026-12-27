@@ -441,6 +441,7 @@ public class SettingsActivity extends AppCompatActivity {
                 setTextIfPresent(settings, AppSetting.SETTING_CALLSIGN, R.id.callsignTextInputEditText);
                 setSwitchIfPresent(settings, AppSetting.SETTING_LISTEN_ONLY, R.id.listenOnlySwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_ENABLED, R.id.aprsPageSwitch);
+                setSwitchIfPresent(settings, AppSetting.SETTING_MAP_ENABLED, R.id.mapPageSwitch);
                 showStationWarning();
                 showAprsSection();
                 setSwitchIfPresent(settings, AppSetting.SETTING_STICKY_PTT, R.id.stickyPTTSwitch);
@@ -613,6 +614,8 @@ public class SettingsActivity extends AppCompatActivity {
         attachTextView(R.id.callsignTextInputEditText, text -> setCallsign(text.toUpperCase()));
         attachSwitch(R.id.listenOnlySwitch, this::setListenOnly);
         attachSwitch(R.id.aprsPageSwitch, this::setAprsPage);
+        attachSwitch(R.id.mapPageSwitch,
+            enabled -> saveAppSettingAsync(AppSetting.SETTING_MAP_ENABLED, Boolean.toString(enabled)));
         attachTextView(R.id.aprsPositionAccuracyTextView, this::setAprsPositionAccuracy);
         attachTextView(R.id.aprsIconTextView, this::setAprsIcon);
         attachSwitch(R.id.aprsRetryMessagesSwitch, this::setAprsRetryMessages);

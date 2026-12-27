@@ -335,7 +335,7 @@
                     android:textColor="@color/primary_deselected"
                     android:textSize="16sp" />
 
-                <!-- One switch per part of the app that can go; the map adds its own when it comes. -->
+                <!-- One switch per part of the app that can go. -->
                 <LinearLayout
                     android:id="@+id/pagesSection"
                     android:layout_width="match_parent"
@@ -357,6 +357,24 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/jost"
                         android:text="@string/aprs_page_help"
+                        android:textColor="@color/primary_deselected"
+                        android:textSize="14sp" />
+
+                    <Switch
+                        android:id="@+id/mapPageSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:minHeight="48dp"
+                        android:text="@string/map"
+                        android:textColor="@color/primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/jost"
+                        android:text="@string/map_page_help"
                         android:textColor="@color/primary_deselected"
                         android:textSize="14sp" />
                 </LinearLayout>
