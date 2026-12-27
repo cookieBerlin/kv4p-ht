@@ -48,7 +48,8 @@ official pages only, and consider an Apple ID made for this.
    address is
    `https://github.com/<owner>/<repository>/releases/download/ios-sideload/apps.json`, with the owner and name of the
    GitHub repository you got the app from. The notes of its release `ios-sideload` show it in full.
-3. Install **Pocket Ham** from that source. A newer build shows there as an update.
+3. Install **Pocket Ham** from that source. Each newer build has a higher version, such as 0.3.57 after 0.3.56, and
+   shows there as an update.
 
 With a free Apple ID, Apple limits sideloading:
 

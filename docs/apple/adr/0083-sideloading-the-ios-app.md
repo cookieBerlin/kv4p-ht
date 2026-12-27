@@ -42,14 +42,22 @@ one point; ADR-0036 stays in force for the Mac and for the original Apple app.
   changes. The background modes are Info.plist entries and need no entitlement.
 - The script `scripts/sideload-source.py` takes the version, the build, the
   minimum iOS version and the privacy texts from the Info.plist inside the IPA.
-  The build number is the UTC time, so each build is newer than the one before.
+- SideStore compares only the version, so each published build has its own:
+  major and minor of `Version.xcconfig`, then the number of the workflow run.
+  The build number is the UTC time. TestFlight versions are unchanged.
 - GitHub Actions publishes the IPA, the icon and the source from `main` as the
-  rolling pre-release `ios-sideload`, so the source keeps its URL.
+  rolling pre-release `ios-sideload`, so the source keeps its URL. The IPA has
+  the build in its name and goes up before the source; the one before stays.
+  Nothing is published unless the built commit is still the head of `main`.
 
 ## Consequences
 
 - Anyone can install the fork's iOS builds, without review, and has to refresh
   them every seven days with a free Apple ID.
+- A commit that reaches `main` while a build runs stops that build from being
+  published; a manual run of the workflow publishes then.
+- The run number starts anew if the workflow file is renamed; the minor version
+  must rise then.
 - No iCloud sync in these builds. The sideloaded app is another app than the
   TestFlight one, with its own data.
 - New features that need an entitlement must check what the build has.
