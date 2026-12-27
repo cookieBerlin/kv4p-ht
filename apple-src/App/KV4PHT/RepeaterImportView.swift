@@ -79,16 +79,19 @@ struct RepeaterImportView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }.accessibilityIdentifier("import-cancel")
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Import") {
-                    let csv = csv ?? ""
-                    let group = targetGroup
-                    let list = list
-                    let accessTone = chosenAccessTone
-                    Task { await model.importRepeaters(csv, of: list, group: group, accessTone: accessTone) }
-                    dismiss()
+            // Only with a file: the system greys a disabled button too faintly to read (ADR-0062).
+            if csv != nil {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") {
+                        let csv = csv ?? ""
+                        let group = targetGroup
+                        let list = list
+                        let accessTone = chosenAccessTone
+                        Task { await model.importRepeaters(csv, of: list, group: group, accessTone: accessTone) }
+                        dismiss()
+                    }
+                    .disabled(!canImport)
                 }
-                .disabled(!canImport)
             }
         }
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
