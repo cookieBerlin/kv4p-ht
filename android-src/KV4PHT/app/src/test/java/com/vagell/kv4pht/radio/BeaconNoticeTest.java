@@ -33,21 +33,34 @@ public class BeaconNoticeTest {
         return settings;
     }
 
+    private final RadioAudioService.RadioModuleType vhf = RadioAudioService.RadioModuleType.VHF;
+    private final RadioAudioService.RadioModuleType uhf = RadioAudioService.RadioModuleType.UHF;
+
+    @Test public void onlyTheConnectedBandCounts() {
+        Map<String, String> explicitVhf = settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+            AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, "144.3900",
+            AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY, "Current",
+            AppSetting.SETTING_APRS_BEACON_FREQUENCY, "Current");
+        assertFalse(BeaconNotice.isDue(vhf, explicitVhf));
+        assertTrue(BeaconNotice.isDue(uhf, explicitVhf));
+        assertFalse(BeaconNotice.isDue(RadioAudioService.RadioModuleType.UNKNOWN, explicitVhf));
+    }
+
     @Test public void dueForABeaconingUserWithAStoredCurrent() {
-        assertTrue(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+        assertTrue(BeaconNotice.isDue(vhf, settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
             AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, "Current")));
-        assertTrue(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+        assertTrue(BeaconNotice.isDue(uhf, settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
             AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY, "Current")));
-        assertTrue(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+        assertTrue(BeaconNotice.isDue(vhf, settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
             AppSetting.SETTING_APRS_BEACON_FREQUENCY, "Current")));
     }
 
     @Test public void notDueOtherwise() {
-        assertFalse(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, "Current")));
-        assertFalse(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true")));
-        assertFalse(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+        assertFalse(BeaconNotice.isDue(vhf, settings(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, "Current")));
+        assertFalse(BeaconNotice.isDue(vhf, settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true")));
+        assertFalse(BeaconNotice.isDue(vhf, settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
             AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, BeaconFrequency.TUNED)));
-        assertFalse(BeaconNotice.isDue(settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
+        assertFalse(BeaconNotice.isDue(vhf, settings(AppSetting.SETTING_APRS_BEACON_POSITION, "true",
             AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, "Current",
             AppSetting.SETTING_BEACON_NOTICE_SEEN, "true")));
     }

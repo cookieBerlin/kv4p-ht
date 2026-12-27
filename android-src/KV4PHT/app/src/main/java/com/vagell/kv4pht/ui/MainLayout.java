@@ -61,8 +61,10 @@ final class MainLayout {
         half(activity.findViewById(R.id.listPane), compact,
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
 
-        activity.<ReservingScrollView>findViewById(R.id.frequencyPane).setReserved(compact ? 0
-            : resources.getDimensionPixelSize(R.dimen.main_list_reserved));
+        // Upright, the list below keeps room for a memory; side by side it has the full height.
+        activity.<ReservingScrollView>findViewById(R.id.frequencyPane).reserve(
+            compact ? null : activity.findViewById(R.id.voiceModeBottomControls),
+            resources.getDimensionPixelSize(R.dimen.main_list_min_height));
 
         topMargin(activity, R.id.topBar, pixels(resources, compact,
             R.dimen.main_top_margin, R.dimen.main_top_margin_compact));

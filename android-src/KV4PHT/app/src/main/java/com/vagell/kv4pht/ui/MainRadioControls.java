@@ -164,7 +164,9 @@ class MainRadioControls {
             seedPending = false;
             seedRadio();
         }
-        if (!beaconNoticeShown && BeaconNotice.isDue(settings)) {
+        RadioAudioService service = host.service();
+        if (!beaconNoticeShown && service != null
+                && BeaconNotice.isDue(service.getRadioType(), settings)) {
             beaconNoticeShown = true;
             host.showBeaconNotice();
         }

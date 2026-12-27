@@ -319,7 +319,7 @@ public class RadioAudioServiceTest {
         service.tuneToFreq("433.0000");
         service.setAprsBeaconPosition(true);
         assertTrue(service.isBeaconFrequencyMissing());
-                assertFalse(service.canTransmitPositionBeacon());
+        assertFalse(service.canTransmitPositionBeacon());
         service.setAprsUhfBeaconFrequency("433.8000");
         assertFalse(service.isBeaconFrequencyMissing());
     }

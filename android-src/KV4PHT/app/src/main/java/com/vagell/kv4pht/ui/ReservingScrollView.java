@@ -20,27 +20,41 @@ package com.vagell.kv4pht.ui;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.View;
 import android.widget.ScrollView;
+
+import androidx.annotation.Nullable;
 
 /**
  * Takes the height of its content, but leaves some to the view below it: with large text the
- * frequency block scrolls rather than push Scan and the tone button off the screen.
+ * frequency block scrolls rather than push the memory list or the buttons below it off the screen.
  */
 public class ReservingScrollView extends ScrollView {
-    private int reserved;
+    private View below;
+    private int minimumLeft;
 
     public ReservingScrollView(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
 
-    void setReserved(int pixels) {
-        reserved = pixels;
+    /**
+     * Leaves room for {@code below}, as high as it is at this text size, and {@code minimum}
+     * pixels besides. A null {@code below} reserves nothing.
+     */
+    void reserve(@Nullable View below, int minimum) {
+        this.below = below;
+        minimumLeft = minimum;
         requestLayout();
     }
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
+        if (below != null && MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
+            int reserved = minimumLeft;
+            if (below.getVisibility() != GONE) {
+                below.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                reserved += below.getMeasuredHeight();
+            }
             heightSpec = MeasureSpec.makeMeasureSpec(
                 Math.max(0, MeasureSpec.getSize(heightSpec) - reserved), MeasureSpec.AT_MOST);
         }

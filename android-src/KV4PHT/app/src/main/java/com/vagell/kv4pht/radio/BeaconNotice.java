@@ -32,11 +32,21 @@ public final class BeaconNotice {
     private BeaconNotice() {
     }
 
-    public static boolean isDue(Map<String, String> settings) {
+    /** Judges the connected radio's band only: the upgrade stored "Current" for both. */
+    public static boolean isDue(RadioAudioService.RadioModuleType band, Map<String, String> settings) {
         return Boolean.parseBoolean(settings.get(AppSetting.SETTING_APRS_BEACON_POSITION))
             && !Boolean.parseBoolean(settings.get(AppSetting.SETTING_BEACON_NOTICE_SEEN))
-            && (LEGACY_CURRENT.equals(settings.get(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY))
-                || LEGACY_CURRENT.equals(settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY))
-                || LEGACY_CURRENT.equals(settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY)));
+            && LEGACY_CURRENT.equals(stored(band, settings));
+    }
+
+    private static String stored(RadioAudioService.RadioModuleType band, Map<String, String> settings) {
+        if (band == RadioAudioService.RadioModuleType.UHF) {
+            return settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY);
+        }
+        if (band != RadioAudioService.RadioModuleType.VHF) {
+            return null; // No radio yet: ask again once it is known.
+        }
+        String vhf = settings.get(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY);
+        return vhf != null ? vhf : settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY);
     }
 }

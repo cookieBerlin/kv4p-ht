@@ -71,6 +71,7 @@ public class MainRadioControlsTest {
 
         @Override public RadioMode getMode() { return mode; }
         @Override public boolean isRadioConnected() { return true; }
+        @Override public RadioModuleType getRadioType() { return RadioModuleType.VHF; }
         @Override public float getMinRadioFreq() { return 134f; }
         @Override public float getMaxRadioFreq() { return 174f; }
         @Override public boolean isTxAllowed() { return true; }

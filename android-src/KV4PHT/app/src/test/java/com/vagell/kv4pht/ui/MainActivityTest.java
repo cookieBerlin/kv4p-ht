@@ -180,25 +180,6 @@ public class MainActivityTest {
         assertEquals(List.of(), calls);
     }
 
-    @Test public void aRecreatedScreenTakesTheFrequencyFromTheRadio() throws Exception {
-        Shadows.shadowOf((android.app.Application) org.robolectric.RuntimeEnvironment.getApplication())
-            .grantPermissions("com.vagell.kv4pht.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
-        MainActivity activity = Robolectric.buildActivity(MainActivity.class).create().get();
-        RadioAudioService service = Robolectric.buildService(RadioAudioService.class).get();
-        // Flag 1 is RADIO_CONFIG_VALID, which this package cannot name.
-        ReflectionHelpers.callInstanceMethod(service.getRadioModule(), "seedFromDeviceState",
-            ReflectionHelpers.ClassParameter.from(Protocol.DeviceState.class, Protocol.DeviceState.builder()
-                .flags(1).memoryId(-1).freqRx(146.54f).freqTx(146.54f).build()));
-        setField(activity, "radioAudioService", service);
-
-        invoke(activity, "syncWithRunningRadio");
-        ShadowLooper.idleMainLooper();
-
-        Field frequency = MainActivity.class.getDeclaredField("activeFrequencyStr");
-        frequency.setAccessible(true);
-        assertEquals("146.5400", frequency.get(activity));
-    }
-
     private static void setField(MainActivity activity, String name, Object value) throws Exception {
         Field field = MainActivity.class.getDeclaredField(name);
         field.setAccessible(true);
@@ -209,5 +190,57 @@ public class MainActivityTest {
         Method method = MainActivity.class.getDeclaredMethod(name);
         method.setAccessible(true);
         method.invoke(activity);
+    }
+
+    @Test public void connectingToTheServiceShowsWhatTheRadioIsTunedTo() throws Exception {
+        MainActivity activity = createdActivity();
+        connect(activity, tunedService());
+
+        assertEquals("146.5400", field(activity, "activeFrequencyStr"));
+    }
+
+    @Test public void theEndOfATransmissionReleasesThePttButton() throws Exception {
+        MainActivity activity = createdActivity();
+        RadioAudioService service = tunedService();
+        connect(activity, service);
+        activity.startPttUi(false);
+
+        RadioAudioService.RadioAudioServiceCallbacks callbacks =
+            ReflectionHelpers.getField(service, "callbacks");
+        callbacks.txEnded();
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(R.drawable.ptt_button, Shadows.shadowOf(
+            activity.findViewById(R.id.pttButton).getBackground()).getCreatedFromResId());
+    }
+
+    private static MainActivity createdActivity() {
+        Shadows.shadowOf((android.app.Application) org.robolectric.RuntimeEnvironment.getApplication())
+            .grantPermissions("com.vagell.kv4pht.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
+        return Robolectric.buildActivity(MainActivity.class).create().get();
+    }
+
+    /** A service whose radio was left on 146.540 MHz. */
+    private static RadioAudioService tunedService() {
+        RadioAudioService service = Robolectric.buildService(RadioAudioService.class).get();
+        // Flag 1 is RADIO_CONFIG_VALID, which this package cannot name.
+        ReflectionHelpers.callInstanceMethod(service.getRadioModule(), "seedFromDeviceState",
+            ReflectionHelpers.ClassParameter.from(Protocol.DeviceState.class, Protocol.DeviceState.builder()
+                .flags(1).memoryId(-1).freqRx(146.54f).freqTx(146.54f).build()));
+        return service;
+    }
+
+    private static void connect(MainActivity activity, RadioAudioService service) throws Exception {
+        setField(activity, "aprsMessagesObserved", true); // The unstarted service has no feed.
+        android.content.ServiceConnection connection =
+            (android.content.ServiceConnection) field(activity, "connection");
+        connection.onServiceConnected(null, service.onBind(new Intent()));
+        ShadowLooper.idleMainLooper();
+    }
+
+    private static Object field(MainActivity activity, String name) throws Exception {
+        Field field = MainActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(activity);
     }
 }

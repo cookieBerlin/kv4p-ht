@@ -31,6 +31,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import org.robolectric.annotation.GraphicsMode;
+import android.view.LayoutInflater;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -104,5 +107,41 @@ public class MainLayoutTest {
         assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.main_nav_height),
             navigation.getLayoutParams().height);
         assertTrue(navigation.getItemIconSize() > 0);
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 32)
+    @Test public void theMemoryListKeepsAFullRowAtEverySize() {
+        List<String> tooLow = new ArrayList<>();
+        for (String qualifiers : new String[] {"w320dp-h568dp-port-xhdpi", "w360dp-h640dp-port-xhdpi",
+                "w640dp-h360dp-land-xhdpi"}) {
+            for (float scale : new float[] {1.0f, 1.3f, 2.0f}) {
+                RuntimeEnvironment.setFontScale(scale);
+                MainActivity activity = activity(qualifiers);
+                // The tallest the controls below the list get.
+                TextView tone = activity.findViewById(R.id.toneButton);
+                tone.setVisibility(View.VISIBLE);
+                tone.setText(activity.getString(R.string.access_tone_button, 1750));
+                View root = activity.findViewById(android.R.id.content);
+                float density = activity.getResources().getDisplayMetrics().density;
+                int width = (int) (activity.getResources().getConfiguration().screenWidthDp * density);
+                int height = (int) (activity.getResources().getConfiguration().screenHeightDp * density);
+                for (int pass = 0; pass < 2; pass++) {
+                    root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    root.layout(0, 0, width, height);
+                }
+                ViewGroup list = activity.findViewById(R.id.memoriesList);
+                View row = LayoutInflater.from(activity).inflate(R.layout.memory_row,
+                    new android.widget.FrameLayout(activity), false);
+                row.measure(View.MeasureSpec.makeMeasureSpec(list.getWidth(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                if (list.getHeight() < row.getMeasuredHeight()) {
+                    tooLow.add(qualifiers + " x" + scale + ": list " + list.getHeight() / density
+                        + "dp, row " + row.getMeasuredHeight() / density + "dp");
+                }
+            }
+        }
+        assertEquals(List.of(), tooLow);
     }
 }
