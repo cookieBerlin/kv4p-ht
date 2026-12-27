@@ -23,6 +23,8 @@ import android.view.View;
 import android.widget.AutoCompleteTextView;
 import android.widget.EditText;
 
+import androidx.annotation.StringRes;
+
 import com.vagell.kv4pht.R;
 
 import java.util.ArrayList;
@@ -30,6 +32,8 @@ import java.util.List;
 
 /** Chooses a group, none or a new one: a choice instead of free text, so a typo adds no group. */
 final class GroupChoice {
+    /** Ends the entries that are no group, so that a group with the same words stays a group. */
+    private static final String NO_GROUP_MARK = "\u2063"; // Invisible separator.
     private final AutoCompleteTextView choice;
     private final View newGroupLayout;
     private final EditText newGroup;
@@ -48,20 +52,24 @@ final class GroupChoice {
         Context context = choice.getContext();
         List<String> items = new ArrayList<>();
         if (allowsNone) {
-            items.add(context.getString(R.string.no_group));
+            items.add(entry(R.string.no_group));
         }
         items.addAll(groups);
-        items.add(context.getString(R.string.new_group_choice));
+        items.add(entry(R.string.new_group_choice));
         DropdownAdapter.set(choice, items);
         if (groups.contains(group)) {
             choice.setText(group, false);
         } else if (group.isEmpty() && allowsNone) {
-            choice.setText(context.getString(R.string.no_group), false);
+            choice.setText(entry(R.string.no_group), false);
         } else {
-            choice.setText(context.getString(R.string.new_group_choice), false);
+            choice.setText(entry(R.string.new_group_choice), false);
             newGroup.setText(group);
         }
         showNewGroup();
+    }
+
+    private String entry(@StringRes int label) {
+        return choice.getContext().getString(label) + NO_GROUP_MARK;
     }
 
     void showNewGroup() {
@@ -69,7 +77,7 @@ final class GroupChoice {
     }
 
     private boolean isNew() {
-        return choice.getText().toString().equals(choice.getContext().getString(R.string.new_group_choice));
+        return choice.getText().toString().equals(entry(R.string.new_group_choice));
     }
 
     /** The chosen group; empty for none. */
@@ -78,6 +86,6 @@ final class GroupChoice {
             return newGroup.getText().toString().trim();
         }
         String chosen = choice.getText().toString();
-        return chosen.equals(choice.getContext().getString(R.string.no_group)) ? "" : chosen;
+        return chosen.equals(entry(R.string.no_group)) ? "" : chosen;
     }
 }
