@@ -14,21 +14,25 @@ struct MemoriesView: View {
         @Environment(\.verticalBarEdge) private var barEdge
     #endif
 
-    /// On the short outer screen of a foldable iPhone, with the accessibility text sizes, the controls and the note
-    /// leave no room between the header and PTT, so they scroll with the memories.
+    /// On the short outer screen of a foldable iPhone, the controls scroll with the memories: with the accessibility
+    /// text sizes they leave no room between the header and PTT. With every text size, so that they stay the same
+    /// elements while it changes, which the accessibility audit checks.
     private var scrollsWithList: Bool {
         #if os(iOS)
-            textSize.isAccessibilitySize && sizeClass == .compact && barEdge != nil
+            sizeClass == .compact && barEdge != nil
         #else
             false
         #endif
     }
 
+    /// The note is short with the other text sizes, and stays in sight below the list.
+    private var noteScrollsWithList: Bool { scrollsWithList && textSize.isAccessibilitySize }
+
     var body: some View {
         VStack(spacing: 0) {
             if !scrollsWithList { controls }
             list
-            if !scrollsWithList { hiddenNote }
+            if !noteScrollsWithList { hiddenNote }
         }
         .sheet(item: $editing) { memory in
             NavigationStack {
@@ -94,6 +98,8 @@ struct MemoriesView: View {
             }
             .labelsHidden()
             .fixedSize()
+            // In a row of the list, the choice would be a grey that is hard to read.
+            .tint(scrollsWithList ? Color.strongAccent : nil)
         }
     }
 
@@ -165,7 +171,7 @@ struct MemoriesView: View {
                     }
                 }
             }
-            if scrollsWithList, model.hiddenMemoriesText != nil { plainRow(hiddenNote) }
+            if noteScrollsWithList, model.hiddenMemoriesText != nil { plainRow(hiddenNote) }
         }
         .macName("Memories")
     }
