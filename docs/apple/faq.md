@@ -106,8 +106,14 @@ Firmware 19 has the modem ([Which firmware do I need?](#which-firmware-do-i-need
 ## Why do my beacons now go out on 144.800 MHz?
 
 Earlier versions sent them on the tuned frequency unless you chose another, so they could go out over a repeater.
-Choose the APRS frequency of your region in ⚙ **Settings → APRS** under *Beacon on*, for example 144.390 MHz in
+Choose the APRS frequency of your region in ⚙ **Settings → APRS** under *VHF beacon on*, for example 144.390 MHz in
 North America. *Current frequency* keeps the former behaviour.
+
+## Why is a message not acknowledged while I listen to a repeater?
+
+On a repeater channel the app sends nothing by itself, so that it does not key the repeater: no acknowledgements
+and no digipeating. The sender sees the message as not delivered and repeats it; it is acknowledged once you tune a
+simplex channel. Messages you write still go out.
 
 ## Why does Push to talk show WAIT?
 

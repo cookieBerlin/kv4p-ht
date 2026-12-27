@@ -523,4 +523,7 @@
     <string name="map_open_chat">打开聊天</string>
     <string name="map_tap_tunes">调谐</string>
     <string name="map_tap_packets">显示数据包</string>
+    <string name="aprs_light_no_replies_text">APRS 不自动</string>
+    <string name="aprs_repeater_pause">在中继信道上暂停自动回复。</string>
+    <string name="digipeat_repeater_note">在中继信道上，自动确认回执和数字中继会暂停。</string>
 </resources>

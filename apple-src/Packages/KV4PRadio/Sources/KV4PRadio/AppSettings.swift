@@ -1,6 +1,7 @@
 import Foundation
 import KV4PAPRS
 import KV4PAudio
+import KV4PProtocol
 import KV4PSimulator
 import KV4PTransport
 
@@ -72,10 +73,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var beaconIntervalMinutes = 5
     /// The beacon goes on with the screen locked; local to the device (ADR-0056).
     public var isBackgroundBeaconEnabled = true
-    /// MHz; `nil` without a choice: 144.800 MHz with a VHF radio, none with a UHF radio (ADR-0085).
-    public var beaconFrequency: Float?
-    /// The beacon goes on the tuned channel (Android "Current frequency"), by the user's choice.
-    public var isBeaconOnTunedChannel = false
+    /// Where the beacon goes with a VHF radio and with a UHF radio, chosen apart as on Android. Without a choice:
+    /// 144.800 MHz on VHF, nowhere on UHF (ADR-0085).
+    public var beaconChoiceVHF = BeaconChoice.standard
+    public var beaconChoiceUHF = BeaconChoice.standard
     /// Settings stored before ADR-0085 lack it, and then the user may have to be told about the new default.
     public var isBeaconNoticeSeen = true
     /// MHz of the two VFOs; `nil` for the module's default. Local to the device, as the radio and its tuning are.
@@ -184,8 +185,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let former = try decoder.container(keyedBy: FormerKeys.self)
         let wasApproximate = (try? former.decodeIfPresent(Bool.self, forKey: .isBeaconApproximate)) == true
         beaconAccuracy = values.value(.beaconAccuracy, or: wasApproximate ? .within1000m : defaults.beaconAccuracy)
-        beaconFrequency = values.value(.beaconFrequency, or: defaults.beaconFrequency)
-        isBeaconOnTunedChannel = values.value(.isBeaconOnTunedChannel, or: defaults.isBeaconOnTunedChannel)
+        let formerFrequency = try? former.decodeIfPresent(Float.self, forKey: .beaconFrequency)
+        beaconChoiceVHF = values.value(
+            .beaconChoiceVHF,
+            or: Self.choice(formerFrequency, for: .sa818VHF) ?? defaults.beaconChoiceVHF
+        )
+        beaconChoiceUHF = values.value(
+            .beaconChoiceUHF,
+            or: Self.choice(formerFrequency, for: .sa818UHF) ?? defaults.beaconChoiceUHF
+        )
         isBeaconNoticeSeen = values.value(.isBeaconNoticeSeen, or: false)
         vfoA = values.value(.vfoA, or: defaults.vfoA)
         vfoB = values.value(.vfoB, or: defaults.vfoB)
@@ -221,6 +229,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Settings stored by earlier versions.
     private enum FormerKeys: String, CodingKey {
         case isBeaconApproximate
+        /// One frequency for both bands, without the tuned channel, which was stored as none.
+        case beaconFrequency
+    }
+
+    /// The single frequency of earlier versions as the choice of `module`, if it is of its band.
+    static func choice(_ formerFrequency: Float?, for module: RFModuleType) -> BeaconChoice? {
+        formerFrequency.flatMap { module.frequencyRange.contains($0) ? .fixed($0) : nil }
     }
 }
 

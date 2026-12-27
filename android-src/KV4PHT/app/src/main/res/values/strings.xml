@@ -566,4 +566,7 @@
     <string name="map_open_chat">Open chat</string>
     <string name="map_tap_tunes">Tune</string>
     <string name="map_tap_packets">Show packets</string>
+    <string name="aprs_light_no_replies_text">APRS no auto</string>
+    <string name="aprs_repeater_pause">Automatic replies pause on repeater channels.</string>
+    <string name="digipeat_repeater_note">On repeater channels, automatic acknowledgements and digipeating pause.</string>
 </resources>

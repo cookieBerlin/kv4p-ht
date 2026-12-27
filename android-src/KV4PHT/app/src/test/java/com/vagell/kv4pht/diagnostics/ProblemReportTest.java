@@ -30,7 +30,7 @@ public class ProblemReportTest {
     @Test public void theIssueHoldsVersionsAndNoLog() {
         String url = ProblemReport.issueUrl("App: 1.0\n", "19, VHF");
 
-        assertTrue(url.startsWith("https://github.com/cookieBerlin/kv4p-ht/issues/new?"));
+        assertTrue(url.startsWith("https://github.com/maggo1404/kv4p-ht/issues/new?"));
         assertTrue(url.contains("App%3A%201.0"));
         assertTrue(url.contains("19%2C%20VHF"));
         assertTrue(url.contains("public"));

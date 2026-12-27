@@ -408,30 +408,45 @@ class MainRadioControls {
         // Off as a whole, the light goes too; without permission to transmit, nothing is active.
         aprsLight.setVisibility(aprsEnabled ? View.VISIBLE : View.INVISIBLE);
         boolean allowed = service == null || service.canSendOnAir();
+        boolean repliesPause = aprsEnabled && allowed && service != null && service.isRepeaterChannel();
         aprs.setActive(allowed && beaconing && !(service != null && service.isBeaconFrequencyMissing()),
-            allowed && digipeating);
+            allowed && digipeating && !repliesPause);
+        int dot = R.drawable.light_ring;
+        int text = R.string.aprs_light_off_text;
+        int description = R.string.aprs_light_off;
         switch (aprs.state(SystemClock.uptimeMillis())) {
             case ON:
-                showLight(aprsLight, R.drawable.light_on, R.string.aprs_light_text, R.string.aprs_light_on);
+                dot = R.drawable.light_on;
+                text = R.string.aprs_light_text;
+                description = R.string.aprs_light_on;
                 break;
             case FLASH:
-                showLight(aprsLight, R.drawable.light_flash, R.string.aprs_light_text,
-                    R.string.aprs_light_packet);
+                dot = R.drawable.light_flash;
+                text = R.string.aprs_light_text;
+                description = R.string.aprs_light_packet;
                 break;
             default:
-                showLight(aprsLight, R.drawable.light_ring, R.string.aprs_light_off_text,
-                    R.string.aprs_light_off);
                 break;
         }
+        String spoken = activity.getString(description);
+        if (repliesPause) {
+            text = R.string.aprs_light_no_replies_text;
+            spoken += " " + activity.getString(R.string.aprs_repeater_pause);
+        }
+        showLight(aprsLight, dot, activity.getString(text), spoken);
     }
 
     private void showLight(TextView light, int dot, int text, int description) {
+        showLight(light, dot, activity.getString(text), activity.getString(description));
+    }
+
+    private void showLight(TextView light, int dot, String text, String description) {
         if (!Integer.valueOf(dot).equals(light.getTag())) {
             light.setTag(dot);
             light.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0);
         }
-        setText(light, activity.getString(text));
-        setDescription(light, activity.getString(description));
+        setText(light, text);
+        setDescription(light, description);
     }
 
     // Setting the same text again would have TalkBack announce it again.

@@ -127,10 +127,13 @@ struct Firmware19ControllerTests {
         var setup = Setup(scenario)
         try await setup.transmitting()
         let transport = setup.transport
+        // Until the radio's report arrives, the on-air timer sleeps as well; counted then, it would be missed later.
+        let controller = setup.controller
+        #expect(await eventually { await controller.snapshot.deviceState?.radio.flags.contains(.txActive) == true })
+        await setup.clock.waitForSleepers(2)  // simulator ticker and runaway timer
         // With no room left, the stall timer and the timer of the waiting frame start.
-        let sleepers = setup.clock.sleeperCount
         setup.microphone.speak(Self.speech(10))
-        await setup.clock.waitForSleepers(sleepers + 2)
+        await setup.clock.waitForSleepers(4)
         await setup.controller.stopTransmitting()
         // 1.2 s: less than the TX watchdog, which would end TX as well.
         for _ in 0..<12 {

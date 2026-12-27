@@ -605,6 +605,13 @@
                     android:layout_marginTop="8dp"
                     android:trackTintMode="add"/>
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/digipeat_repeater_note"
+                    android:textSize="14sp"
+                    android:textColor="@color/primary"/>
+
                 <Switch
                     android:id="@+id/aprsIgateSwitch"
                     android:layout_width="match_parent"

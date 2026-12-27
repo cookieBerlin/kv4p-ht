@@ -90,7 +90,7 @@ struct SettingsSyncTests {
         #expect(
             Set(SettingsSync.values(of: AppSettings()).keys) == [
                 "callsign", "isStickyPTT", "accessToneHz", "accessToneLengthMs", "accessToneWaitMs", "beaconSymbol",
-                "beaconAccuracy", "beaconFrequency", "isBeaconOnTunedChannel", "txLimits", "units",
+                "beaconAccuracy", "beaconChoiceVHF", "beaconChoiceUHF", "txLimits", "units",
                 "beaconIntervalMinutes",
             ]
         )
@@ -108,17 +108,57 @@ struct SettingsSyncTests {
     func roundTrip() {
         var settings = AppSettings()
         settings.callsign = "N0CALL"
-        settings.beaconFrequency = 144.39
+        settings.beaconChoiceVHF = .fixed(144.39)
         settings.beaconSymbol = .car
         var sync = SettingsSync(AppSettings())
         #expect(sync.incoming(SettingsSync.values(of: settings), into: AppSettings()).callsign == "N0CALL")
-        settings.beaconFrequency = nil
+        settings.beaconChoiceVHF = .standard
         var withFrequency = AppSettings()
-        withFrequency.beaconFrequency = 144.8
+        withFrequency.beaconChoiceVHF = .fixed(144.8)
         var other = SettingsSync(withFrequency)
         let merged = other.incoming(SettingsSync.values(of: settings), into: withFrequency)
-        #expect(merged.beaconFrequency == nil)
+        #expect(merged.beaconChoiceVHF == .standard)
         #expect(merged.beaconSymbol == .car)
+    }
+
+    /// The one key of earlier versions.
+    static func former(_ frequency: Float?) throws -> [String: Data] {
+        ["beaconFrequency": try JSONEncoder().encode(frequency)]
+    }
+
+    @Test("a choice of one band does not touch that of the other")
+    func crossBand() {
+        var vhf = AppSettings()
+        vhf.beaconChoiceVHF = .fixed(144.39)
+        var sync = SettingsSync(vhf)
+        var uhf = AppSettings()
+        uhf.beaconChoiceUHF = .fixed(432.5)
+        let remote = SettingsSync.values(of: uhf).filter { $0.key == "beaconChoiceUHF" }
+        let merged = sync.incoming(remote, into: vhf)
+        #expect(merged.beaconChoiceVHF == .fixed(144.39))
+        #expect(merged.beaconChoiceUHF == .fixed(432.5))
+    }
+
+    @Test("the one frequency of an earlier version fills its band only where nothing was chosen")
+    func formerKey() throws {
+        var sync = SettingsSync(AppSettings())
+        let filled = sync.incoming(try Self.former(432.5), into: AppSettings())
+        #expect(filled.beaconChoiceUHF == .fixed(432.5) && filled.beaconChoiceVHF == .standard)
+        #expect(sync.outgoing(filled).keys.sorted() == ["beaconChoiceUHF"])
+        var chosen = AppSettings()
+        chosen.beaconChoiceVHF = .tuned
+        var other = SettingsSync(chosen)
+        #expect(other.incoming(try Self.former(144.39), into: chosen) == chosen)
+        #expect(other.incoming(try Self.former(nil), into: chosen) == chosen)
+        #expect(other.incoming(try Self.former(200), into: chosen) == chosen)
+    }
+
+    @Test("the one frequency does not count once the cloud has the band's choice")
+    func formerKeyBesideTheNew() throws {
+        var remote = try Self.former(144.39)
+        remote["beaconChoiceVHF"] = SettingsSync.values(of: AppSettings())["beaconChoiceVHF"]
+        var sync = SettingsSync(AppSettings())
+        #expect(sync.incoming(remote, into: AppSettings()) == AppSettings())
     }
 
     @Test("an unreadable value from another version is left out")

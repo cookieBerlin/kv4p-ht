@@ -470,6 +470,14 @@ public class TransmitBlockingTest {
         ShadowLooper.idleMainLooper();
     }
 
+    @Test public void anAcknowledgementDoesNotFollowItsMessageToAnotherFrequency() throws Exception {
+        AprsController controller = awaitingAcknowledgement();
+        service.tuneToFreq("144.8000");
+        tickLater(controller);
+
+        assertTrue(onAir.isEmpty());
+    }
+
     @Test public void aWaitingAcknowledgementGoesOut() throws Exception {
         tickLater(awaitingAcknowledgement());
 
@@ -490,5 +498,71 @@ public class TransmitBlockingTest {
         assertTrue(service.needsAprsLocation());
         service.setAprsEnabled(false);
         assertFalse(service.needsAprsLocation());
+    }
+
+    private static final List<AprsController.RfTransmissionPurpose> AUTOMATIC = List.of(
+        AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT,
+        AprsController.RfTransmissionPurpose.DIGIPEATED_PACKET);
+
+    private boolean goesOnAir(AprsController.RfTransmissionPurpose purpose) throws Exception {
+        Object callbacks = aprsCallbacks();
+        Method submit = callbacks.getClass().getDeclaredMethod("submitRf", APRSPacket.class, Long.class,
+            AprsController.RfTransmissionPurpose.class);
+        submit.setAccessible(true);
+        AprsController.RfTransmission result = (AprsController.RfTransmission) submit.invoke(callbacks,
+            parse("N0CALL>APRS:>x"), null, purpose);
+        return result != null && result.getTransmission() != null;
+    }
+
+    private static com.vagell.kv4pht.data.ChannelMemory repeater() {
+        com.vagell.kv4pht.data.ChannelMemory memory = new com.vagell.kv4pht.data.ChannelMemory();
+        memory.memoryId = 7;
+        memory.name = "R";
+        memory.frequency = "145.6000";
+        memory.offset = com.vagell.kv4pht.data.ChannelMemory.OFFSET_DOWN;
+        memory.offsetKhz = 600;
+        memory.txTone = "None";
+        memory.rxTone = "None";
+        return memory;
+    }
+
+    @Test public void onARepeaterNothingAutomaticGoesOutButTheUsersOwnDoes() throws Exception {
+        service.tuneToMemory(repeater());
+        for (AprsController.RfTransmissionPurpose purpose : AprsController.RfTransmissionPurpose.values()) {
+            assertEquals(purpose.name(), !AUTOMATIC.contains(purpose), goesOnAir(purpose));
+        }
+    }
+
+    @Test public void onSimplexAutomaticRepliesGoOut() throws Exception {
+        for (AprsController.RfTransmissionPurpose purpose : AUTOMATIC) {
+            assertTrue(purpose.name(), goesOnAir(purpose));
+        }
+    }
+
+    @Test public void theRadioStillOnARepeaterCountsAsOne() throws Exception {
+        deviceState(Protocol.DeviceState.builder().flags(Protocol.HOST_STATE_RADIO_CONFIG_VALID)
+            .freqRx(145.6f).freqTx(145.0f).build());
+
+        assertTrue(service.isRepeaterChannel());
+        for (AprsController.RfTransmissionPurpose purpose : AUTOMATIC) {
+            assertFalse(purpose.name(), goesOnAir(purpose));
+        }
+    }
+
+    @Test public void anUnknownChannelGetsNoAutomaticReply() throws Exception {
+        service.getRadioModule().setTxFrequency(0f);
+        service.getRadioModule().setRxFrequency(0f);
+        for (AprsController.RfTransmissionPurpose purpose : AUTOMATIC) {
+            assertFalse(purpose.name(), goesOnAir(purpose));
+        }
+    }
+
+    @Test public void anAcknowledgementWaitingWhenARepeaterIsTunedIsDropped() throws Exception {
+        AprsController controller = awaitingAcknowledgement();
+        service.tuneToMemory(repeater());
+        executor.submit(() -> { }).get();
+        tickLater(controller);
+
+        assertTrue(onAir.isEmpty());
     }
 }

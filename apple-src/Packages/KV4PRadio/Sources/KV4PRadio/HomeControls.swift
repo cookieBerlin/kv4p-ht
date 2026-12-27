@@ -64,7 +64,7 @@ public enum APRSIndicator: Equatable, Sendable {
 }
 
 /// Where the position beacon goes, as the user chose it.
-public enum BeaconChoice: Hashable, Sendable {
+public enum BeaconChoice: Hashable, Codable, Sendable {
     /// No choice: 144.800 MHz with a VHF radio, none with a UHF radio.
     case standard
     /// The channel the radio is tuned to.
