@@ -31,7 +31,7 @@ import com.vagell.kv4pht.data.migrations.*;
  * Singleton Room database for kv4p HT application.
  */
 @Database(
-    version = 9,
+    version = 10,
     entities = {
         AppSetting.class,
         ChannelMemory.class,
@@ -57,6 +57,12 @@ public abstract class AppDatabase extends RoomDatabase {
     public static final Migration MIGRATION_6_7 = new MigrationFrom6To7();
     public static final Migration MIGRATION_7_8 = new MigrationFrom7To8();
     public static final Migration MIGRATION_8_9 = new MigrationFrom8To9();
+    public static final Migration MIGRATION_9_10 = new MigrationFrom9To10();
+
+    public static Migration[] migrations() {
+        return new Migration[] {MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+            MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10};
+    }
 
     @SuppressWarnings({"java:S3077", "java:S3008"})
     private static volatile AppDatabase INSTANCE;
@@ -82,16 +88,7 @@ public abstract class AppDatabase extends RoomDatabase {
      */
     private static AppDatabase buildDatabase(Context context) {
         return Room.databaseBuilder(context, AppDatabase.class, "kv4pht-db")
-            .addMigrations(
-                MIGRATION_1_2,
-                MIGRATION_2_3,
-                MIGRATION_3_4,
-                MIGRATION_4_5,
-                MIGRATION_5_6,
-                MIGRATION_6_7,
-                MIGRATION_7_8,
-                MIGRATION_8_9
-            )
+            .addMigrations(migrations())
             // WARNING: This will delete all user data if migration is missing.
             // Remove or guard this call in production.
             .fallbackToDestructiveMigration(true)

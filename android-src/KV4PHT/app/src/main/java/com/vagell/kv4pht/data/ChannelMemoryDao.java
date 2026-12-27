@@ -28,13 +28,13 @@ import java.util.List;
 
 @Dao
 public interface ChannelMemoryDao {
-    @Query("SELECT * FROM channel_memories")
+    @Query("SELECT * FROM channel_memories ORDER BY sort_order, memoryId")
     List<ChannelMemory> getAll();
 
     @Query("SELECT DISTINCT `group` FROM channel_memories ")
     List<String> getGroups();
 
-    @Query("SELECT * FROM channel_memories WHERE `group` LIKE :group")
+    @Query("SELECT * FROM channel_memories WHERE `group` LIKE :group ORDER BY sort_order, memoryId")
     List<ChannelMemory> getByGroup(String group);
 
     @Query("SELECT * FROM channel_memories WHERE `memoryId` = :memoryId LIMIT 1")
