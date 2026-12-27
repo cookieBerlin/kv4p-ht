@@ -21,7 +21,7 @@ final class ProblemReport {
         return withoutCallsign(report.toString(), callsign);
     }
 
-    private static final String NEW_ISSUE = "https://github.com/cookieBerlin/kv4p-ht/issues/new";
+    private static final String NEW_ISSUE = "https://github.com/maggo1404/kv4p-ht/issues/new";
 
     /** A prepared issue without the log, which the user attaches after looking at it. */
     static String issueUrl(String system, String firmware) {
