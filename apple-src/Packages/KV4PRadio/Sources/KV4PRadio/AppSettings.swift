@@ -83,6 +83,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var vfoA: Float?
     public var vfoB: Float?
     public var activeVFO = VFO.a
+    /// What the two physical buttons of the radio do; local to the device, as on Android.
+    public var buttonAction1 = ButtonAction.ptt
+    public var buttonAction2 = ButtonAction.ptt
     public var isDigipeatingEnabled = false
     public var isIGateEnabled = false
     public var isInternetFeedEnabled = false
@@ -198,6 +201,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         vfoA = values.value(.vfoA, or: defaults.vfoA)
         vfoB = values.value(.vfoB, or: defaults.vfoB)
         activeVFO = values.value(.activeVFO, or: defaults.activeVFO)
+        buttonAction1 = values.value(.buttonAction1, or: defaults.buttonAction1)
+        buttonAction2 = values.value(.buttonAction2, or: defaults.buttonAction2)
         beaconIntervalMinutes = values.value(.beaconIntervalMinutes, or: defaults.beaconIntervalMinutes)
         isBackgroundBeaconEnabled = values.value(.isBackgroundBeaconEnabled, or: defaults.isBackgroundBeaconEnabled)
         isDigipeatingEnabled = values.value(.isDigipeatingEnabled, or: defaults.isDigipeatingEnabled)
