@@ -50,6 +50,7 @@ public struct RadioSimulator: Sendable {
     private var lastError: UInt8 = 0
     private var mode = DeviceMode.stopped
     private var stateDirty = false
+    private var packetReports: [UInt8] = []
     private var lastReport = Duration.zero
     private var txStart = Duration.zero
     private var lastTXAudio = Duration.zero
@@ -275,9 +276,10 @@ public struct RadioSimulator: Sendable {
 
     private mutating func deviceStateLoop() -> [UInt8] {
         guard sessionFlags.contains(.enableStatusReports) else { return [] }
-        var output: [UInt8] = []
+        var output = packetReports
+        packetReports = []
         if stateDirty {
-            output = DeviceFrameEncoder.deviceState(deviceState)
+            output += DeviceFrameEncoder.deviceState(deviceState)
             stateDirty = false
         }
         if now - lastReport >= Firmware.statusReportInterval {
@@ -352,6 +354,13 @@ public struct RadioSimulator: Sendable {
             scenario.frequencyRange.contains(channel.freqTx)
         else { return }
         transmittedPackets.append(TransmittedPacket(packet: packet, channel: channel))
+        // The free channel: the packet goes out at once, between a report with `TX_ACTIVE` and one without.
+        if sessionFlags.contains(.enableStatusReports), mode != .tx, !scenario.faults.holdsPackets {
+            var onAir = deviceState
+            onAir.radio.flags.insert(.txActive)
+            onAir.mode = .tx
+            packetReports += DeviceFrameEncoder.deviceState(onAir) + DeviceFrameEncoder.deviceState(deviceState)
+        }
     }
 
     // MARK: - Radio

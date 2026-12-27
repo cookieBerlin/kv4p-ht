@@ -1553,7 +1553,7 @@ public final class RadioViewModel {
             refreshPermissions()
         }
         if snapshot.unansweredPTTs > unanswered {
-            message = Self.unansweredPTTText
+            message = snapshot.isPacketWaiting ? Self.waitingPacketPTTText : Self.unansweredPTTText
         }
         if askedFrequency == snapshot.desired.freqRx {
             askedFrequency = nil
@@ -2663,6 +2663,7 @@ public final class RadioViewModel {
 
     public var radioIndicator: RadioIndicator {
         guard isReady else { return .noRadio }
+        if isTransmitting, snapshot.isPacketWaiting { return .waiting }
         if isOnAir { return .tx }
         return isReceiving ? .rx : .idle
     }
@@ -2766,6 +2767,11 @@ public final class RadioViewModel {
     // MARK: Access tone
 
     static let unansweredPTTText = "The radio did not start transmitting. Press PTT again."
+    static let waitingPacketPTTText =
+        "The radio is still waiting for a free channel to send a packet. Press PTT again in a moment."
+    static let packetFirstText = "Sending a packet first. Wait before you speak."
+    /// The radio is on the packet's channel until it has gone (`ax25TxLoop()` of the firmware).
+    static let packetWaitingText = "Waiting to send a packet. Until then you hear its channel."
 
     private static let accessToneCutShort = "The tone was cut short, so the repeater may not have opened."
     private static let accessToneNotSent = "The radio did not start transmitting, so no tone went out."
@@ -3216,12 +3222,18 @@ public final class RadioViewModel {
         case .disconnected: "Not connected"
         case .connecting: "Connecting…"
         case .waitingForHello: "Waiting for the radio…"
-        case .ready: snapshot.isRejected ? rejectedText : connectedText(for: snapshot)
+        case .ready: readyText(for: snapshot)
         case .failed(let failure): message(for: failure)
         }
     }
 
     static let rejectedText = "The radio rejected the settings. Tune again to retry."
+
+    private static func readyText(for snapshot: RadioSnapshot) -> String {
+        if snapshot.isRejected { return rejectedText }
+        if snapshot.isPacketWaiting { return snapshot.isTransmitting ? packetFirstText : packetWaitingText }
+        return connectedText(for: snapshot)
+    }
 
     /// With the radio's name, if it has one.
     private static func connectedText(for snapshot: RadioSnapshot) -> String {

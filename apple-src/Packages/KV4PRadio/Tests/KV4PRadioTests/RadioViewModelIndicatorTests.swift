@@ -139,3 +139,39 @@ struct RadioViewModelIndicatorTests {
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.squelchButtonTitle == "Squelch 5" })
     }
 }
+
+@MainActor
+@Suite("Radio view model: a packet goes out first")
+struct RadioViewModelPacketWaitingTests {
+    /// A ready snapshot with PTT held while a packet waits.
+    static func snapshot(revision: Int, unanswered: Int = 0, isTransmitting: Bool = true) -> RadioSnapshot {
+        var snapshot = ScriptedController.ready(revision)
+        if isTransmitting {
+            snapshot.desired.flags.insert(.pttRequested)
+        }
+        snapshot.isPacketWaiting = true
+        snapshot.unansweredPTTs = unanswered
+        return snapshot
+    }
+
+    @Test("PTT held meanwhile is shown as waiting, and why it ended")
+    func waiting() async {
+        let controller = ScriptedController()
+        let model = RadioViewModel(makeController: { _, _ in controller }, serialDevices: { [] })
+        await model.connect()
+        controller.sent.yield(Self.snapshot(revision: 2))
+        #expect(await RadioViewModelTests.eventually(model) { $0.radioIndicator == .waiting })
+        #expect(model.statusText == "Sending a packet first. Wait before you speak.")
+        #expect(RadioIndicator.waiting.title == "WAIT")
+        #expect(RadioIndicator.waiting.spoken == "Sending a packet first, wait before you speak")
+        controller.sent.yield(Self.snapshot(revision: 3, isTransmitting: false))
+        #expect(
+            await RadioViewModelTests.eventually(model) {
+                $0.statusText == "Waiting to send a packet. Until then you hear its channel."
+            }
+        )
+        controller.sent.yield(Self.snapshot(revision: 4, unanswered: 1, isTransmitting: false))
+        #expect(await RadioViewModelTests.eventually(model) { $0.message != nil })
+        #expect(model.message?.contains("free channel") == true)
+    }
+}

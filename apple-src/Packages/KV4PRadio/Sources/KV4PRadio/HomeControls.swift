@@ -25,12 +25,15 @@ public enum MemoryStep {
 /// What the radio does, in the RX/TX indicator: text and shape say it as well as the colour.
 public enum RadioIndicator: Equatable, Sendable {
     case noRadio, idle, rx, tx
+    /// PTT is held, but a packet goes out first.
+    case waiting
 
     public var title: String {
         switch self {
         case .noRadio, .idle: "RX/TX"
         case .rx: "RX"
         case .tx: "TX"
+        case .waiting: "WAIT"
         }
     }
 
@@ -40,6 +43,7 @@ public enum RadioIndicator: Equatable, Sendable {
         case .idle: "Squelched, no signal"
         case .rx: "Receiving"
         case .tx: "Transmitting"
+        case .waiting: "Sending a packet first, wait before you speak"
         }
     }
 }
