@@ -50,6 +50,8 @@ public actor BLETransport: RadioTransport {
         update(link.send(bytes))
     }
 
+    public var txAudioFramesPerPacket: Int { link.txAudioFramesPerPacket }
+
     public func disconnect() async {
         update(link.disconnect())
     }
