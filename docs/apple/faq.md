@@ -164,9 +164,9 @@ The lists have no licence for a download by an app. You download the CSV export 
 
 ## Why does the app not download repeaters from RepeaterBook itself?
 
-RepeaterBook requires signing in. The Android app embeds the RepeaterBook web
-page for that; on the Mac you download the CSV export in your browser and import
-the file, which needs no password in the app.
+RepeaterBook allows downloads only to apps it has approved, and this app is not one
+([ADR-0091](adr/0091-repeaterbook-search-in-the-browser.md)). The app opens its search page in your browser, filled
+in for you; sign in there, export the repeaters as a CSV file and import the file.
 
 ## Why does a packet show a strange comment such as "null INVALID position format."?
 
@@ -213,6 +213,8 @@ send to APRS-IS contain your callsign and, if enabled, your position. The
 microphone is only on while PTT is pressed, and its audio goes only to the radio.
 Your location is only read while position beacons or the APRS-IS feed are on, or while the APRS
 list or the map is on screen, to show how far away stations and memories are; for that it stays on your device.
+If you tap **Search near me** under *Import from RepeaterBook*, your browser sends your position, rounded to about
+10 km, to RepeaterBook.
 The map loads its tiles from Apple, which sees the part of the map you look at, but not your memories. For beacons it
 is sent over RF in beacons; for the feed, it goes to the APRS-IS server as the
 centre of the 50 km filter. With the iGate on, received packets and your own APRS packets go

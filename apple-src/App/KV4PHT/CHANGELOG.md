@@ -12,6 +12,8 @@ own, with its version, build and date.
 - Works with firmware 19 of the kv4p HT. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*.
 - A warning when the radio's board configuration (NVS) is missing, and crash reports of the radio in
   problem reports.
+- Find repeaters: **Import from RepeaterBook** opens RepeaterBook's search in your browser for a city, a grid
+  square or your location, ready for the CSV import.
 - VFO A and B on the home screen, kept on each device. 🖥 ⌘1 and ⌘2 select them, ⌥⌘↑ and ⌥⌘↓ go up and down.
 - RX/TX and APRS lights, and a Squelch choice beside the S-meter.
 

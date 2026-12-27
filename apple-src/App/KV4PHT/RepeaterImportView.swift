@@ -17,6 +17,8 @@ struct RepeaterImportView: View {
     @State private var cannotRead = false
     @State private var setsAccessTone = true
     @State private var accessTone = ImportAccessTone.standard
+    /// The search from here while the location is being found.
+    @State private var locating: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     private var targetGroup: String { inGroup ? group.trimmingCharacters(in: .whitespaces) : "" }
@@ -31,9 +33,14 @@ struct RepeaterImportView: View {
 
     var body: some View {
         Form {
+            if list == .repeaterBook {
+                RepeaterBookSearchSection(model: model, locating: $locating)
+            }
             Section {
                 Text(instructions)
-                Text(link)
+                if list == .darc {
+                    Text("[Open the DARC repeater lists](https://relaislisten.darc.de)")
+                }
                 Button("Choose file…", systemImage: "doc") { isChoosingFile = true }
                 if let fileName {
                     LabeledContent("File") { Text(fileName).foregroundStyle(Color.strongSecondary) }
@@ -68,6 +75,7 @@ struct RepeaterImportView: View {
             .frame(minWidth: 460, minHeight: 360)
         #endif
         .navigationTitle(title)
+        .onDisappear { locating?.cancel() }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -117,16 +125,67 @@ struct RepeaterImportView: View {
     private var instructions: LocalizedStringKey {
         switch list {
         case .repeaterBook:
-            "Download the CSV export of a repeater list from RepeaterBook in your browser, then choose the file."
+            "On RepeaterBook, sign in, select the open repeaters, export them as a CSV file and choose it here."
         case .darc:
             "Download the CSV export of a repeater list from the DARC repeater lists in your browser, then choose the file."
         }
     }
+}
 
-    private var link: LocalizedStringKey {
-        switch list {
-        case .repeaterBook: "[Open RepeaterBook](https://www.repeaterbook.com)"
-        case .darc: "[Open the DARC repeater lists](https://relaislisten.darc.de)"
+/// The search on RepeaterBook's own page, which opens in the browser (ADR-0091).
+private struct RepeaterBookSearchSection: View {
+    let model: RadioViewModel
+    @Binding var locating: Task<Void, Never>?
+    @State private var place = ""
+    @State private var isLocationUnknown = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Section {
+            Text("RepeaterBook opens in your browser with the FM repeaters on the air within 25 miles (40 km).")
+            TextField("City or grid square", text: $place)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { searchPlace() }
+            Button("Search this place", systemImage: "magnifyingglass", action: searchPlace)
+                .disabled(model.repeaterBookSearch(near: place) == nil)
+            if locating != nil {
+                Button("Stop finding my location", systemImage: "xmark.circle") {
+                    locating?.cancel()
+                    locating = nil
+                }
+            } else if model.canBeacon {
+                Button("Search near me", systemImage: "location", action: searchHere)
+            }
+            if isLocationUnknown {
+                Text("Your location is unknown.").foregroundStyle(Color.strongRed)
+            }
+            Text("Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com).")
+        } header: {
+            Text("Find repeaters").foregroundStyle(Color.strongSecondary)
+        } footer: {
+            Text("Nothing is sent until you search. “Search near me” sends your position, rounded to about 10 km.")
+                .foregroundStyle(Color.strongSecondary)
+        }
+    }
+
+    private func searchPlace() {
+        if let url = model.repeaterBookSearch(near: place) {
+            openURL(url)
+        }
+    }
+
+    private func searchHere() {
+        isLocationUnknown = false
+        locating = Task {
+            let url = await model.repeaterBookSearchHere()
+            guard !Task.isCancelled else { return }
+            locating = nil
+            if let url {
+                openURL(url)
+            } else {
+                isLocationUnknown = true
+            }
         }
     }
 }
