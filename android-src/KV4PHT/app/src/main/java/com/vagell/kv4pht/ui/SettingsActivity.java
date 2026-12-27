@@ -744,6 +744,10 @@ public class SettingsActivity extends AppCompatActivity {
         });
     }
 
+    public void manageMemoriesButtonClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, ManageMemoriesActivity.class));
+    }
+
     /**
      * Shows a dialog for viewing and editing the RepeaterBook API key. The key is
      * stored in Room like every other setting, so it can be copied to another device.

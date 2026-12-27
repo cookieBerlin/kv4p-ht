@@ -233,6 +233,23 @@ public class MainRadioControlsTest {
         event.recycle();
     }
 
+    @Test public void theToneButtonUsesTheToneOfTheActiveMemory() {
+        ChannelMemory memory = new ChannelMemory();
+        memory.memoryId = 4;
+        memory.accessToneHz = 1000;
+        memories.add(memory);
+        memoryId = 4;
+        load(AppSetting.SETTING_ACCESS_TONE_HZ, "1750");
+        View tone = view(R.id.toneButton);
+        tone.performClick();
+        assertEquals(List.of("start 1000"), service.tones);
+
+        memory.accessToneHz = 0;
+        controls.refresh();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, tone.getVisibility());
+    }
+
     @Test public void theToneButtonSendsWhileHeld() {
         load(AppSetting.SETTING_ACCESS_TONE_HZ, "1750");
         View tone = view(R.id.toneButton);
@@ -320,5 +337,18 @@ public class MainRadioControlsTest {
 
         assertEquals(View.INVISIBLE, activity.findViewById(R.id.aprsIndicator).getVisibility());
         assertEquals(0, notices);
+    }
+
+    @Test public void withoutPermissionToTransmitAMemorysOwnToneIsNoButtonEither() {
+        ChannelMemory memory = new ChannelMemory();
+        memory.memoryId = 4;
+        memory.accessToneHz = 1000;
+        memories.add(memory);
+        memoryId = 4;
+        service.canSend = false;
+        load();
+
+        // The service refuses the tone itself too, see TransmitBlockingTest.
+        assertEquals(View.GONE, activity.findViewById(R.id.toneButton).getVisibility());
     }
 }

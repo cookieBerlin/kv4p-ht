@@ -31,6 +31,12 @@ import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.snackbar.Snackbar;
 import com.vagell.kv4pht.R;
+import androidx.lifecycle.MutableLiveData;
+import com.vagell.kv4pht.data.AppSetting;
+import com.vagell.kv4pht.data.ChannelMemory;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -242,5 +248,168 @@ public class MainActivityTest {
         Field field = MainActivity.class.getDeclaredField(name);
         field.setAccessible(true);
         return field.get(activity);
+    }
+
+    /** A radio that is there, for a 2 m module. */
+    public static class ConnectedService extends RadioAudioService {
+        @Override public boolean isRadioConnected() { return true; }
+        @Override public float getMinRadioFreq() { return 134f; }
+        @Override public float getMaxRadioFreq() { return 174f; }
+    }
+
+    @Test public void editingTheActiveMemoryRetunes() throws Exception {
+        MainActivity activity = startedActivity();
+        RadioAudioService service = tunedToTheMemory(activity);
+
+        store(activity, stored("145.7000", "88.5"));
+
+        assertDesired(service, "getDesiredRxFrequency", 145.7f);
+        assertDesired(service, "getDesiredTxFrequency", 145.1f);
+        assertTrue(((Byte) ReflectionHelpers.callInstanceMethod(
+            service.getRadioModule(), "getDesiredTxTone")) > 0);
+        assertEquals("145.7000", field(activity, "activeFrequencyStr"));
+    }
+
+    @Test public void anEditDuringATransmissionRetunesAfterIt() throws Exception {
+        MainActivity activity = startedActivity();
+        RadioAudioService service = tunedToTheMemory(activity);
+        mode(service, RadioMode.TX);
+
+        store(activity, stored("145.7000", "None"));
+        assertDesired(service, "getDesiredRxFrequency", 145.6f);
+
+        mode(service, RadioMode.RX);
+        callbacks(service).txEnded();
+        ShadowLooper.idleMainLooper();
+        assertDesired(service, "getDesiredRxFrequency", 145.7f);
+    }
+
+    @Test public void anEditDuringAScanRetunesWhenItStops() throws Exception {
+        MainActivity activity = startedActivity();
+        RadioAudioService service = tunedToTheMemory(activity);
+        mode(service, RadioMode.SCAN);
+
+        store(activity, stored("145.7000", "None"));
+        assertDesired(service, "getDesiredRxFrequency", 145.6f);
+
+        mode(service, RadioMode.RX);
+        Method stop = MainActivity.class.getDeclaredMethod("setScanningUi", boolean.class);
+        stop.setAccessible(true);
+        stop.invoke(activity, false);
+        ShadowLooper.idleMainLooper();
+        assertDesired(service, "getDesiredRxFrequency", 145.7f);
+    }
+
+    @Test public void afterAReconnectTheDisplayShowsWhatTheRadioIsTunedTo() throws Exception {
+        MainActivity activity = startedActivity();
+        RadioAudioService service = tunedToTheMemory(activity);
+        mode(service, RadioMode.STARTUP);
+        store(activity, stored("145.7000", "None"));
+
+        ReflectionHelpers.callInstanceMethod(service.getRadioModule(), "seedFromDeviceState",
+            ReflectionHelpers.ClassParameter.from(Protocol.DeviceState.class, Protocol.DeviceState.builder()
+                .flags(1).memoryId(7).freqRx(145.6f).freqTx(145.0f).build()));
+        callbacks(service).initialDeviceStateReceived();
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(-1, field(activity, "activeMemoryId"));
+        assertEquals("145.6000", field(activity, "activeFrequencyStr"));
+    }
+
+    @Test public void anActiveMemoryMovedOutOfRangeShowsWhatIsStillTuned() throws Exception {
+        MainActivity activity = startedActivity();
+        RadioAudioService service = tunedToTheMemory(activity);
+
+        store(activity, stored("439.0000", "None"));
+
+        assertEquals(-1, field(activity, "activeMemoryId"));
+        assertEquals("145.6000", field(activity, "activeFrequencyStr"));
+        assertDesired(service, "getDesiredRxFrequency", 145.6f);
+        assertDesired(service, "getDesiredTxFrequency", 145.6f);
+    }
+
+    @Test public void aStoredGroupThatNoLongerExistsFallsBackToAll() throws Exception {
+        MainActivity activity = createdActivity();
+        settle(activity);
+        store(activity, stored("145.6000", "None"));
+
+        applyGroup(activity, "Local");
+        assertEquals("Local", field(activity, "selectedMemoryGroup"));
+        applyGroup(activity, "Gone");
+
+        assertEquals(null, field(activity, "selectedMemoryGroup"));
+        android.widget.TextView selector = activity.findViewById(R.id.groupSelector);
+        assertEquals(activity.getString(R.string.all_memories) + " ▼", selector.getText().toString());
+    }
+
+    private static ChannelMemory stored(String frequency, String txTone) {
+        ChannelMemory memory = new ChannelMemory();
+        memory.memoryId = 7;
+        memory.name = "Relay";
+        memory.group = "Local";
+        memory.frequency = frequency;
+        memory.offset = ChannelMemory.OFFSET_DOWN;
+        memory.offsetKhz = 600;
+        memory.txTone = txTone;
+        memory.rxTone = "None";
+        return memory;
+    }
+
+    /** The stored memories are only followed while the activity is visible. */
+    private static MainActivity startedActivity() {
+        createdActivity(); // Grants the permission.
+        return Robolectric.buildActivity(MainActivity.class).create().start().get();
+    }
+
+    /** A connected activity whose radio is on the memory at 145.600 MHz. */
+    private static RadioAudioService tunedToTheMemory(MainActivity activity) throws Exception {
+        settle(activity);
+        RadioAudioService service = Robolectric.buildService(ConnectedService.class).get();
+        connect(activity, service);
+        settle(activity);
+        mode(service, RadioMode.RX);
+        ChannelMemory memory = stored("145.6000", "None");
+        store(activity, memory);
+        service.tuneToMemory(memory);
+        setField(activity, "activeMemoryId", 7);
+        setField(activity, "activeFrequencyStr", "145.6000");
+        assertDesired(service, "getDesiredTxFrequency", 145.0f);
+        return service;
+    }
+
+    /** Waits until the loads and settings queued so far are done. */
+    private static void settle(MainActivity activity) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        ((MainViewModel) field(activity, "viewModel")).loadDataAsync(done::countDown);
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        ShadowLooper.idleMainLooper();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void store(MainActivity activity, ChannelMemory memory) throws Exception {
+        MainViewModel viewModel = (MainViewModel) field(activity, "viewModel");
+        ((MutableLiveData<List<ChannelMemory>>) viewModel.getChannelMemories())
+            .setValue(Collections.singletonList(memory));
+        ShadowLooper.idleMainLooper();
+    }
+
+    private static void applyGroup(MainActivity activity, String group) throws Exception {
+        Method apply = MainActivity.class.getDeclaredMethod("applyGroupSetting", Map.class);
+        apply.setAccessible(true);
+        apply.invoke(activity, Collections.singletonMap(AppSetting.SETTING_LAST_GROUP, group));
+        ShadowLooper.idleMainLooper();
+    }
+
+    private static void mode(RadioAudioService service, RadioMode mode) {
+        ReflectionHelpers.setField(RadioAudioService.class, service, "mode", mode);
+    }
+
+    private static RadioAudioService.RadioAudioServiceCallbacks callbacks(RadioAudioService service) {
+        return ReflectionHelpers.getField(service, "callbacks");
+    }
+
+    private static void assertDesired(RadioAudioService service, String getter, float expected) {
+        float actual = ReflectionHelpers.callInstanceMethod(service.getRadioModule(), getter);
+        assertEquals(getter, expected, actual, 0.001f);
     }
 }

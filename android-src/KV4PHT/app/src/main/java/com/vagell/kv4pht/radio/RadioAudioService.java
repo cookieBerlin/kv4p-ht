@@ -340,6 +340,7 @@ public class RadioAudioService extends Service {
     private boolean radioMissingNotified = false;
     private Runnable txTimeoutHandler;
     private LiveData<List<ChannelMemory>> channelMemoriesLiveData = null;
+    private volatile Set<Integer> scanList = null;
     private ScheduledExecutorService aprsExecutor;
     private volatile boolean aprsBeaconPosition;
     // Main-handler-owned scheduling preserves GPS and alternate-frequency beaconing.
@@ -1033,6 +1034,11 @@ public class RadioAudioService extends Service {
                 PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** The ids of the shown memories, which alone a scan steps through; null for all. */
+    public void setScanList(Set<Integer> memoryIds) {
+        this.scanList = memoryIds;
+    }
+
     /**
      * This must be set before any method that requires channels (like scanning or tuning to a memory) is access, or
      * they will just report an error. And it should also be called whenever the active memories have changed (e.g.
@@ -1262,6 +1268,20 @@ public class RadioAudioService extends Service {
     public String validateFrequency(String tempFrequency) {
         // Resort to the old frequency, the one the user inputted is unsalvageable.
         return makeSafeHamFreq(tempFrequency);
+    }
+
+    /** Whether the radio is, or is being, set to what {@code memory} says now. */
+    public boolean isTunedTo(ChannelMemory memory) {
+        return radioModule.getDesiredMemoryId() == memory.memoryId
+            && isSameFrequency(radioModule.getDesiredRxFrequency(), validateFrequency(memory.frequency))
+            && isSameFrequency(radioModule.getDesiredTxFrequency(),
+                getTxFreq(memory.frequency, memory.offset, memory.offsetKhz))
+            && radioModule.getDesiredTxTone() == (byte) Math.max(0, ToneHelper.getToneIndex(memory.txTone))
+            && radioModule.getDesiredRxTone() == (byte) Math.max(0, ToneHelper.getToneIndex(memory.rxTone));
+    }
+
+    private static boolean isSameFrequency(float frequency, String other) {
+        return Math.abs(frequency - Float.parseFloat(other)) < 0.0002f;
     }
 
     public void tuneToMemory(int memoryId) {
@@ -3338,7 +3358,9 @@ public class RadioAudioService extends Service {
             Log.d(TAG, "Memory with id " + candidate.memoryId + " had invalid frequency.");
             return false;
         }
-        if (candidate.skipDuringScan || frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
+        Set<Integer> shown = scanList;
+        if (shown != null && !shown.contains(candidate.memoryId)
+                || candidate.skipDuringScan || frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
             return false;
         }
         int desiredSquelch = scanBaseSquelch >= 0 ? scanBaseSquelch : radioModule.getDesiredSquelch();
