@@ -26,7 +26,8 @@ import java.util.Locale;
 
 /** What the memory form and the lists know about a memory. */
 public final class MemoryRules {
-    private static final int HIGHEST_OFFSET_KHZ = 30000;
+    /** Imported cross-band repeaters split far more than repeaters within a band. */
+    private static final int HIGHEST_OFFSET_KHZ = 500_000;
 
     private MemoryRules() {
     }

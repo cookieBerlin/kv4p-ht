@@ -48,7 +48,7 @@ public class MemoryRulesTest {
         assertEquals(MemoryRules.Problem.NAME, problem(" ", "145.5", none, "", null, null));
         assertEquals(MemoryRules.Problem.FREQUENCY, problem("A", "x", none, "", null, null));
         assertEquals(MemoryRules.Problem.OFFSET, problem("A", "145.5", up, "", null, null));
-        assertEquals(MemoryRules.Problem.OFFSET, problem("A", "145.5", up, "40000", null, null));
+        assertEquals(MemoryRules.Problem.OFFSET, problem("A", "145.5", up, "600000", null, null));
         assertNull(problem("A", "145.5", up, "600", 1.0, 2.0));
         assertEquals(MemoryRules.Problem.POSITION_PAIR, problem("A", "145.5", none, "", 1.0, null));
         assertEquals(MemoryRules.Problem.LATITUDE, problem("A", "145.5", none, "", 91.0, 0.0));
@@ -72,5 +72,10 @@ public class MemoryRulesTest {
         assertEquals(false, MemoryRules.isReceivable(memory, 400, 480));
         memory.frequency = "?";
         assertEquals(true, MemoryRules.isReceivable(memory, 400, 480));
+    }
+
+    @Test public void anImportedCrossBandOffsetCanBeSavedAgain() {
+        assertEquals(294000, MemoryRules.offsetKhz("294000"));
+        assertNull(MemoryRules.problem("Cross band", "439.0000", ChannelMemory.OFFSET_DOWN, "294000", null, null));
     }
 }
