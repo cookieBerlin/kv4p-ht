@@ -93,3 +93,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0087](0087-android-map.md) | Map in the Android app | Proposed |
 | [0088](0088-no-automatic-aprs-on-repeaters.md) | No automatic APRS transmissions on repeater channels | Accepted |
 | [0089](0089-links-follow-the-building-repository.md) | Links to the project follow the repository that built it | Accepted |
+| [0091](0091-repeaterbook-search-in-the-browser.md) | The Apple app searches RepeaterBook in the browser | Proposed |

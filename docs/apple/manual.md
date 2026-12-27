@@ -357,9 +357,14 @@ The memory list is next to APRS (on an iPhone, in the **Memories** tab).
   it has a memory. A memory's ⋯ button moves it to another group, and **Select** in the
   ⋯ menu at the top moves or deletes several at once. The same menu renames or deletes
   the group; deleting asks whether its memories go too or stay without a group.
-- **RepeaterBook import:** **Import from RepeaterBook** in ⚙ **Settings** under *Memories* asks for a
-  CSV export, which you download from [RepeaterBook](https://www.repeaterbook.com) in
-  your browser (US or international format).
+- **RepeaterBook:** **Import from RepeaterBook** in ⚙ **Settings** under *Memories* finds repeaters and imports
+  them. Under *Find repeaters*, enter a city or grid square and tap **Search this place**, or tap **Search near
+  me**. RepeaterBook opens in your browser with the FM repeaters on the air within 25 miles (40 km), for the band
+  of the connected radio or both. Exporting needs a RepeaterBook account, and possibly
+  RepeaterBook Plus. Sign in there, select the open repeaters, export them as a CSV file and pick it
+  with **Choose file…** (US or international format). **Search near me** sends your position to RepeaterBook,
+  rounded to about 10 km; nothing is sent before you search. Data courtesy of
+  [RepeaterBook.com](https://www.repeaterbook.com).
 - **DARC import:** **Import from DARC**, next to it, asks for the CSV export of a list from the
   [DARC repeater lists](https://relaislisten.darc.de), which you download in your browser (UTF-8 or
   Windows-1252). It imports FM repeaters and beacons: an entry without a mode counts as FM, and one that names FM

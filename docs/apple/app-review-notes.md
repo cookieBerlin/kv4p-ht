@@ -50,12 +50,14 @@ nothing to a device. On iPhone and iPad there is no firmware update.
 
 - Bluetooth: connects to the radio.
 - Microphone: transmits the user's voice while the PTT button is pressed.
-- Location: for APRS position beacons, which are off by default, and for the distance to stations
-  while the APRS list is on screen, which stays on the device.
+- Location: for APRS position beacons, which are off by default, for the distance to stations
+  while the APRS list is on screen, which stays on the device, and for a repeater search near the
+  user (see below).
 
 **Internet:** the optional APRS-IS functions are off by default. They connect to
 the public APRS-IS network to report and show packets. The app has no accounts,
-analytics or advertising.
+analytics or advertising. *Import from RepeaterBook* can open RepeaterBook's search page in the
+browser with a place the user typed or, on request, the position rounded to about 10 km.
 
 **Encryption:** the app uses no encryption beyond what the operating system
 provides.
