@@ -163,7 +163,6 @@ public final class RadioViewModel {
     public var micGain = MicGain.none {
         didSet { saveSettings() }
     }
-    /// A PTT press starts transmitting, the next one ends it (Android "Sticky PTT").
     public var buttonAction1 = ButtonAction.ptt {
         didSet { buttonActionChanged() }
     }
@@ -172,12 +171,18 @@ public final class RadioViewModel {
     }
     /// The physical buttons as the radio reported them last.
     private var buttonsDown = ButtonsDown()
+    /// The buttons that were down when the radio became ready; each counts again after its release.
+    private var heldButtons = ButtonsDown()
+    private var hasSeededButtons = false
+    /// Tells the transmission of one button press from that of the next.
+    private var buttonPTTPress = 0
     private var isSquelchButtonDown = false
     /// The transmission is the one a button started, which its release ends.
     private var isButtonPTT = false
     /// A button went down during an access tone; it counts again after its release.
     private var isButtonPTTIgnored = false
 
+    /// A PTT press starts transmitting, the next one ends it (Android "Sticky PTT").
     public var isStickyPTT = false {
         didSet { saveSettings() }
     }
@@ -1510,6 +1515,8 @@ public final class RadioViewModel {
         isSquelchButtonDown = false
         isButtonPTT = false
         isButtonPTTIgnored = false
+        heldButtons = ButtonsDown()
+        hasSeededButtons = false
         updateBeaconSession()
     }
 
@@ -2638,13 +2645,16 @@ public final class RadioViewModel {
         otherAudio?.endKeying()
     }
 
-    private func key(_ controller: any RadioControlling) async {
+    /// Whether PTT was asked of the radio without a refusal.
+    @discardableResult
+    private func key(_ controller: any RadioControlling) async -> Bool {
         isPTTHeld = true
         await otherAudio?.readyToTransmit()
-        guard isPTTHeld else { return }
+        guard isPTTHeld else { return false }
         await controller.setMicGain(micGain)
         do {
             try await controller.startTransmitting()
+            return true
         } catch {
             refreshPermissions()
             diagnostics?.log(.info, .transmit, "PTT refused: \(error)")
@@ -2653,6 +2663,7 @@ public final class RadioViewModel {
             } else if error != .transmitNotAllowed {
                 message = Self.message(for: error)
             }
+            return false
         }
     }
 
@@ -2691,7 +2702,19 @@ public final class RadioViewModel {
     /// Without a ready radio no button is down, so that a lost link releases them.
     private func followButtons() {
         let flags = isReady ? snapshot.deviceState?.radio.flags ?? [] : []
-        let down = ButtonsDown(first: flags.contains(.physicalPTTDown), second: flags.contains(.physicalPTT2Down))
+        var down = ButtonsDown(first: flags.contains(.physicalPTTDown), second: flags.contains(.physicalPTT2Down))
+        if !isReady {
+            hasSeededButtons = false
+            heldButtons = ButtonsDown()
+        } else if !hasSeededButtons, snapshot.deviceState != nil {
+            // `seedFromDeviceState`: what is down already was not pressed for this session.
+            hasSeededButtons = true
+            heldButtons = down
+        }
+        heldButtons.first = heldButtons.first && down.first
+        heldButtons.second = heldButtons.second && down.second
+        down.first = down.first && !heldButtons.first
+        down.second = down.second && !heldButtons.second
         guard down != buttonsDown else { return }
         let pressed = ButtonsDown(
             first: down.first && !buttonsDown.first,
@@ -2720,8 +2743,13 @@ public final class RadioViewModel {
         isButtonPTTIgnored = isPTTDown && (isButtonPTTIgnored || snapshot.isSendingAccessTone)
         if isPTTDown, !isButtonPTTIgnored, !isButtonPTT, isReady, canSendOnAir, !isTransmitting, !isScanning {
             isButtonPTT = true
+            buttonPTTPress += 1
+            let press = buttonPTTPress
             Task {
-                await key(controller)
+                // A refused press holds nothing, so its release leaves what else transmits.
+                if await !key(controller), press == buttonPTTPress {
+                    isButtonPTT = false
+                }
                 show(await controller.snapshot)
                 otherAudio?.endKeying()
             }

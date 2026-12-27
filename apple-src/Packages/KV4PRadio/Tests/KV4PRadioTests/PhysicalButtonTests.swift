@@ -23,6 +23,7 @@ struct PhysicalButtonTests {
             settings: AppSettings = AppSettings(),
             firmware: UInt16 = 19,
             module: RFModuleType = .sa818VHF,
+            held: (first: Bool, second: Bool) = (false, false),
             memories: SwiftDataMemoryRepository? = nil
         ) {
             let simulator = simulator
@@ -35,7 +36,9 @@ struct PhysicalButtonTests {
             model = RadioViewModel(
                 makeController: { _, rxAudio in
                     let clock = ContinuousClock()
-                    let transport = SimulatorTransport(simulator: RadioSimulator(scenario: scenario))
+                    var radio = RadioSimulator(scenario: scenario)
+                    _ = radio.setPhysicalButtons(first: held.first, second: held.second, at: .zero)
+                    let transport = SimulatorTransport(simulator: radio)
                     simulator.value = transport
                     return RadioController(transport: transport, clock: clock, rxAudio: rxAudio, microphone: microphone)
                 },
@@ -283,6 +286,90 @@ struct PhysicalButtonTests {
             }
         )
         #expect(await setup.sent == 0)
+    }
+
+    @Test(
+        "a button held when the radio becomes ready does nothing until it is released",
+        arguments: ButtonAction.allCases
+    )
+    func heldAtConnect(action: ButtonAction) async {
+        var settings = AppSettings()
+        settings.callsign = "N0CALL"
+        settings.buttonAction1 = action
+        settings.buttonAction2 = action
+        let setup = Setup(settings: settings, held: (true, true))
+        await setup.connect()
+        await setup.settle()
+        await expectNothing(setup)
+        await setup.buttons(false)
+        await setup.settle()
+        await setup.buttons(true)
+        await expectEffect(of: action, setup)
+        await setup.buttons(false)
+    }
+
+    @Test("a button held over a lost link does nothing after the reconnect", arguments: ButtonAction.allCases)
+    func heldAtReconnect(action: ButtonAction) async {
+        var settings = AppSettings()
+        settings.callsign = "N0CALL"
+        settings.buttonAction2 = action
+        let setup = Setup(settings: settings, held: (false, true))
+        await setup.connect()
+        await setup.simulator.value?.loseConnection()
+        #expect(await RadioViewModelTests.eventually(setup.model) { !$0.isReady })
+        await setup.model.disconnect()
+        await setup.connect()
+        await setup.settle()
+        await expectNothing(setup)
+        await setup.buttons(false)
+        await setup.settle()
+        await setup.buttons(false, true)
+        await expectEffect(of: action, setup)
+        await setup.buttons(false)
+    }
+
+    @Test("a held button leaves the other one to work")
+    func otherButton() async {
+        let setup = Setup(held: (true, false))
+        await setup.connect()
+        await setup.buttons(true, true)
+        #expect(await transmits(setup))
+        await setup.buttons(true)
+        #expect(await receives(setup))
+    }
+
+    private func expectNothing(_ setup: Setup) async {
+        #expect(setup.microphone.starts == 0)
+        #expect(await setup.sent == 0)
+        #expect(!setup.model.snapshot.desired.flags.contains(.squelchOpenOverride))
+    }
+
+    private func expectEffect(of action: ButtonAction, _ setup: Setup) async {
+        switch action {
+        case .ptt: #expect(await transmits(setup))
+        case .openSquelch: #expect(await RadioViewModelTests.eventually(setup.model) { $0.isReceiving })
+        case .beacon: #expect(await eventually { await setup.sent == 1 })
+        }
+    }
+
+    @Test("the release of a refused button leaves a later transmission of the screen")
+    func refused() async {
+        let setup = Setup()
+        await setup.connect()
+        setup.model.frequencyText = "150"
+        await setup.model.applyFrequency()
+        #expect(await RadioViewModelTests.eventually(setup.model) { !$0.canTransmit && $0.snapshot.isInSync })
+        await setup.buttons(true)
+        await setup.settle()
+        setup.model.frequencyText = "144.8"
+        await setup.model.applyFrequency()
+        #expect(await RadioViewModelTests.eventually(setup.model) { $0.canTransmit && $0.snapshot.isInSync })
+        await setup.model.pressPTT()
+        #expect(await transmits(setup))
+        await setup.buttons(false)
+        await setup.settle()
+        #expect(setup.model.isTransmitting)
+        await setup.model.releasePTT()
     }
 
     @Test("only older firmware is told what its button cannot do")
