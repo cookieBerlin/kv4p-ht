@@ -36,6 +36,29 @@ TestFlight app. Install TestFlight from the App Store and open the
 [public invitation](https://testflight.apple.com/join/YyNEfBpK) on your device. A build expires after 90 days;
 TestFlight then offers the current one.
 
+### Sideloading on iPhone and iPad
+
+Instead of TestFlight, an unsigned build of this repository can be installed with a sideloading tool, which signs it
+with your own Apple ID: [SideInstaller](https://github.com/FrizzleM/SideInstaller), or SideStore or AltStore. It needs
+iOS or iPadOS 27 or later. These are third-party tools that ask for your Apple ID and password: get them from their
+official pages only, and consider an Apple ID made for this.
+
+1. Install the sideloading tool as its own instructions say (SideInstaller on iOS 27 needs Developer Mode).
+2. Add the source: in SideInstaller under **Tools › Sources**, in SideStore and AltStore on their sources page. The
+   address is
+   `https://github.com/<owner>/<repository>/releases/download/ios-sideload/apps.json`, with the owner and name of the
+   GitHub repository you got the app from. The notes of its release `ios-sideload` show it in full.
+3. Install **Pocket Ham** from that source. A newer build shows there as an update.
+
+With a free Apple ID, Apple limits sideloading:
+
+- The app stops opening after **7 days**, until the tool refreshes it. Refreshing keeps your data.
+- At most **3 sideloaded apps** are active at once, the sideloading tool included where it is one itself.
+- Only a few new app identifiers can be registered in a week.
+
+The sideloaded app has **no iCloud sync**: settings and memories stay on the device. It is a separate app from the
+TestFlight one, with its own memories and settings.
+
 🖥 To build from source, open `apple-src/App/KV4PHT.xcodeproj` in Xcode and run
 the `KV4PHT` scheme (signed to run locally, no developer account needed), or see
 [`apple-src/CLAUDE.md`](../../apple-src/CLAUDE.md).
@@ -520,6 +543,8 @@ receives and sends no APRS at all: no position beacons, also not in the backgrou
 retries, no acknowledgements, no digipeating and no APRS-IS. Your other APRS settings and the packets kept
 stay, and apply again when you switch APRS on. **Map**, on by default, removes the map page; the app then reads
 no position for it. Both switches stay on this device.
+
+📱 The [sideloaded app](#sideloading-on-iphone-and-ipad) has no iCloud sync, and says so in this place.
 
 **iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
 tone, the APRS symbol, position accuracy, beacon frequency and interval, the units and the
