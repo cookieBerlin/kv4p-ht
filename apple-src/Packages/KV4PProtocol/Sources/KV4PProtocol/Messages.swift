@@ -313,11 +313,15 @@ public struct Hello: Equatable, Sendable {
         )
         let rest = bytes.dropFirst(Self.byteCount)
         if rest.isEmpty, version.version < Self.firstNamedVersion { return }
-        let length = min(max(Int(rest.first ?? 0), 1), Self.maxNameLength)
-        guard rest.count == 1 + length, Int(rest.first ?? 0) == length else {
+        let announced = rest.isEmpty ? 0 : Int(rest[rest.startIndex])
+        let length = min(max(announced, 1), Self.maxNameLength)
+        // Only a later firmware may append more; refusing it would advise an update to an older one.
+        let mayGrow = version.version > Self.firstNamedVersion
+        let fits = mayGrow ? rest.count >= 1 + length : rest.count == 1 + length
+        guard fits, announced == length else {
             throw .invalidLength(expected: Self.byteCount + 1 + length, actual: bytes.count)
         }
-        name = String(decoding: rest.dropFirst(), as: UTF8.self)
+        name = String(decoding: rest.dropFirst().prefix(length), as: UTF8.self)
     }
 
     public func encoded() -> [UInt8] {
