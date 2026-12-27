@@ -72,6 +72,14 @@ public class AppSetting {
 
     public static final String SETTING_LISTEN_ONLY = "listenOnly";
     public static final String SETTING_APRS_ENABLED = "aprsEnabled";
+    /** Whether the map page is there at all, and what it shows (ADR-0087). */
+    public static final String SETTING_MAP_ENABLED = "mapEnabled";
+    public static final String SETTING_MAP_LAYERS = "mapLayers";
+    public static final String SETTING_MAP_BAND = "mapBand";
+    public static final String SETTING_MAP_WINDOW = "mapStationWindow";
+    public static final String SETTING_MAP_AS_LIST = "mapAsList";
+    /** Whether map tiles may be loaded; absent until the user was asked. */
+    public static final String SETTING_MAP_TILES = "mapTiles";
 
     public AppSetting(@NonNull String name, String value) {
         this.name = name;

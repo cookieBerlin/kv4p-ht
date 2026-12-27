@@ -140,6 +140,12 @@ final class AprsPage implements APRSAdapter.Rows {
         chats.open(peer);
     }
 
+    /** The packets of one station, found by its callsign, as the map asks for them. */
+    void showPacketsOf(String callsign) {
+        setFilter(new AprsListFilter(callsign, filter.types, filter.forMe));
+        chats.showPackets();
+    }
+
     AprsChatPage chats() {
         return chats;
     }

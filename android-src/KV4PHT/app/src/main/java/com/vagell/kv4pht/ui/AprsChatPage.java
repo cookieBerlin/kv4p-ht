@@ -181,6 +181,11 @@ final class AprsChatPage {
         render();
     }
 
+    void showPackets() {
+        activity.<MaterialButtonToggleGroup>findViewById(R.id.aprsModeToggle).check(R.id.aprsModePackets);
+        choose(false);
+    }
+
     private void choose(boolean chosen) {
         showChats = chosen;
         save(AppSetting.SETTING_APRS_SHOW_CHATS, Boolean.toString(chosen));

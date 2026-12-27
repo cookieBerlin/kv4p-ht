@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The About window: version, build, the firmware the app ships and the licences.
 struct AboutView: View {
-    private let about = AboutInfo(info: Bundle.main.infoDictionary ?? [:])
+    private let about = AboutInfo(info: Bundle.main.infoDictionary ?? [:], links: .ofThisApp)
     @State private var shown: LicenceFile?
     @State private var isShowingWhatsNew = false
 
@@ -15,7 +15,7 @@ struct AboutView: View {
                     Text(AboutInfo.appName).font(.title)
                     Text(AboutInfo.byline).foregroundStyle(Color.strongSecondary)
                     Text(about.version)
-                    if let url = URL(string: AboutInfo.sourceAddress) {
+                    if let links = ProjectLinks.ofThisApp, let url = URL(string: links.source) {
                         Link("Source code", destination: url)
                     }
                 }
@@ -38,7 +38,7 @@ struct AboutView: View {
                 Text("Data").foregroundStyle(Color.strongSecondary)
             }
             Section {
-                ForEach(AboutInfo.components) { component in
+                ForEach(about.components) { component in
                     LabeledContent {
                         Button(component.licence.title) { shown = LicenceFile(name: component.licence.textFile) }
                             .buttonStyle(.borderless)
@@ -90,4 +90,9 @@ private struct LicenceText: View {
         Bundle.main.url(forResource: file.name, withExtension: nil)
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "The licence text is missing."
     }
+}
+
+extension ProjectLinks {
+    /// The repository this app was built from, which the build writes into its resources (ADR-0089).
+    static let ofThisApp = ProjectLinks(file: Bundle.main.url(forResource: fileName, withExtension: nil))
 }

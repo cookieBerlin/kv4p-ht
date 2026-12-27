@@ -6,4 +6,6 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
+    <!-- The map tiles kept on this device show where the user has looked (ADR-0087). -->
+    <exclude domain="file" path="mbgl-offline.db" />
 </full-backup-content>

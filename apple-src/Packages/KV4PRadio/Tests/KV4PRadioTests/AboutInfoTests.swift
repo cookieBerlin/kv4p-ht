@@ -40,14 +40,21 @@ struct AboutInfoTests {
         #expect(AboutInfo.appName == "Pocket Ham")
         #expect(AboutInfo.developer == "DB3AC Angelo Cuccato")
         #expect(AboutInfo.byline == "An app for the kv4p HT by DB3AC Angelo Cuccato")
+    }
+
+    @Test("the app's licence names where its source code is, when the build knows it")
+    func sourceCode() {
+        let links = ProjectLinks(source: "https://github.com/example/kv4p-ht")
         #expect(
-            AboutInfo.components.first?.note == "© 2026 DB3AC Angelo Cuccato · Source code: \(AboutInfo.sourceAddress)"
+            AboutInfo(info: [:], links: links).components.first?.note
+                == "© 2026 DB3AC Angelo Cuccato · Source code: https://github.com/example/kv4p-ht"
         )
+        #expect(AboutInfo(info: [:]).components.first?.note == "© 2026 DB3AC Angelo Cuccato")
     }
 
     @Test("the components name their licences; bundled licence texts are named once")
     func components() {
-        let components = AboutInfo.components
+        let components = AboutInfo(info: [:]).components
         #expect(components.first?.name == "Pocket Ham")
         #expect(components.first?.licence == .gpl3)
         #expect(components.contains { $0.name == "Codec2 1.2.0" && $0.licence == .lgpl21 })
@@ -57,6 +64,5 @@ struct AboutInfoTests {
         #expect(AboutInfo.Licence.lgpl21.textFile == "COPYING-codec2")
         #expect(AboutInfo.Licence.gpl2OrLater.textFile == "LICENSE")  // GPL-2.0 or later, used under GPL-3.0
         #expect(AboutInfo.Licence.allCases.allSatisfy { !$0.title.isEmpty })
-        #expect(AboutInfo.sourceAddress == "https://github.com/cookieBerlin/kv4p-ht")
     }
 }

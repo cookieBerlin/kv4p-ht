@@ -207,7 +207,9 @@ struct DiagnosticsModelTests {
         #expect(!text.uppercased().contains("N0CALL"))
         #expect(text.contains("{\"crash\":\"data\"}"))
         #expect(!text.contains("Firmware: Not connected yet"))
-        #expect(setup.model.problemIssueURL(in: Self.environment) != nil)
+        let links = ProjectLinks(source: "https://github.com/example/kv4p-ht")
+        #expect(setup.model.problemIssueURL(in: Self.environment, links: links) != nil)
+        #expect(setup.model.problemIssueURL(in: Self.environment, links: nil) == nil)
     }
 
     @Test("deleting removes the log and the crashes")

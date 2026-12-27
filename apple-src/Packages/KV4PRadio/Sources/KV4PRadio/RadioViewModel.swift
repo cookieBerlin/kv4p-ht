@@ -2043,8 +2043,8 @@ public final class RadioViewModel {
         )
     }
 
-    public func problemIssueURL(in environment: ProblemReport.Environment) -> URL? {
-        ProblemReport.issueURL(environment: environment, firmware: firmwareForReport)
+    public func problemIssueURL(in environment: ProblemReport.Environment, links: ProjectLinks?) -> URL? {
+        links.flatMap { ProblemReport.issueURL(environment: environment, firmware: firmwareForReport, links: $0) }
     }
 
     /// What the live view shows, to copy; the log holds no callsigns, but it is the same promise as for a report.
@@ -3165,6 +3165,17 @@ public final class RadioViewModel {
             }
         }
         show(await controller.snapshot)
+    }
+
+    /// RepeaterBook's search around a city or grid square, for the band of the connected radio (ADR-0091).
+    public func repeaterBookSearch(near place: String) -> URL? {
+        RepeaterBookSearch.url(near: place, module: snapshot.firmware?.moduleType)
+    }
+
+    /// The same around the device, asking for access if needed; `nil` while the location is unknown.
+    public func repeaterBookSearchHere() async -> URL? {
+        guard let point = await location?.currentLocation() else { return nil }
+        return RepeaterBookSearch.url(around: point, module: snapshot.firmware?.moduleType)
     }
 
     /// What importing `list` into `group` would do; `nil` if the file is not one. New repeaters of a DARC list get

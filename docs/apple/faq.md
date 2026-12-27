@@ -12,7 +12,7 @@ current status.
 
 Through Apple's TestFlight app, with the [public invitation](https://testflight.apple.com/join/YyNEfBpK). The app
 is not in the App Store yet. See the [manual](manual.md#installation) and the
-[website](https://cookieberlin.github.io/kv4p-ht/).
+[website](site/index.md).
 
 ## Can I install the app without TestFlight?
 
@@ -23,7 +23,7 @@ and at most 3 sideloaded apps are active at once. The sideloaded app has no iClo
 ## What changed in a build?
 
 The [changelog](../../apple-src/App/KV4PHT/CHANGELOG.md) lists what changed in each TestFlight build, newest first; it
-is also on the [website](https://cookieberlin.github.io/kv4p-ht/changelog.html). In the app, **What's New** in About
+is also the *Changelog* page of the [website](site/index.md). In the app, **What's New** in About
 shows it, and after an update the app shows once what is new in that build.
 
 ## Why Bluetooth instead of USB on iPhone and iPad?
@@ -164,9 +164,10 @@ The lists have no licence for a download by an app. You download the CSV export 
 
 ## Why does the app not download repeaters from RepeaterBook itself?
 
-RepeaterBook requires signing in. The Android app embeds the RepeaterBook web
-page for that; on the Mac you download the CSV export in your browser and import
-the file, which needs no password in the app.
+RepeaterBook allows downloads only to apps it has approved, and this app is not one
+([ADR-0091](adr/0091-repeaterbook-search-in-the-browser.md)). The app opens its search page in your browser, filled
+in for you; sign in there, export the repeaters as a CSV file and import the file. The export needs a RepeaterBook account,
+and possibly RepeaterBook Plus.
 
 ## Why does a packet show a strange comment such as "null INVALID position format."?
 
@@ -213,6 +214,8 @@ send to APRS-IS contain your callsign and, if enabled, your position. The
 microphone is only on while PTT is pressed, and its audio goes only to the radio.
 Your location is only read while position beacons or the APRS-IS feed are on, or while the APRS
 list or the map is on screen, to show how far away stations and memories are; for that it stays on your device.
+If you tap **Search near me** under *Import from RepeaterBook*, your browser sends your position, rounded to about
+10 km, to RepeaterBook.
 The map loads its tiles from Apple, which sees the part of the map you look at, but not your memories. For beacons it
 is sent over RF in beacons; for the feed, it goes to the APRS-IS server as the
 centre of the 50 km filter. With the iGate on, received packets and your own APRS packets go
@@ -223,7 +226,7 @@ kept in your own iCloud account, to reach your other devices; you can turn that 
 ## Which licences apply?
 
 The app is free software under the GNU GPL 3.0, like the whole kv4p HT project
-([source code](https://github.com/cookieBerlin/kv4p-ht)). It contains Codec2 1.2.0
+([source code](../../)). It contains Codec2 1.2.0
 (GNU LGPL 2.1) and the esptool flasher stub (GNU GPL 2.0 or later), both
 unmodified, and ports code from the Android app, java-aprs, javAX25 and
 esp32-flash-lib. **About Pocket Ham** lists them with their licence texts. It also contains the names of
