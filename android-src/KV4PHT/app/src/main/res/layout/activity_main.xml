@@ -446,6 +446,23 @@
                     android:background="@color/primary_deselected"
                     android:gravity="center_vertical" />
 
+                <TextView
+                    android:id="@+id/aprsBlockedNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:gravity="center"
+                    android:text="@string/aprs_listen_only_note"
+                    android:textColor="@color/primary"
+                    android:textSize="16sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/aprsCompose"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
                 <androidx.appcompat.widget.LinearLayoutCompat
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -547,6 +564,8 @@
 
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
+                </LinearLayout>
+
             </androidx.appcompat.widget.LinearLayoutCompat>
 
             </androidx.appcompat.widget.LinearLayoutCompat> <!-- listPane -->
@@ -568,16 +587,39 @@
                 app:itemActiveIndicatorStyle="@style/Theme.BottomNavigationView.ActiveIndicator"
                 android:background="@color/medium_gray"/>
 
-            <ImageButton
-                android:id="@+id/pttButton"
-                android:layout_width="@dimen/main_ptt_size"
-                android:layout_height="@dimen/main_ptt_size"
-                android:background="@drawable/ptt_button"
+            <!-- PTT, or why there is none. MainLayout sizes the button and places the frame. -->
+            <FrameLayout
+                android:id="@+id/pttFrame"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:layout_marginTop="@dimen/main_ptt_margin"
-                android:elevation="8dp"
-                android:contentDescription="@string/push_to_talk_display"
-                android:clickable="false" />
+                android:elevation="8dp">
+
+                <ImageButton
+                    android:id="@+id/pttButton"
+                    android:layout_width="@dimen/main_ptt_size"
+                    android:layout_height="@dimen/main_ptt_size"
+                    android:background="@drawable/ptt_button"
+                    android:contentDescription="@string/push_to_talk_display"
+                    android:clickable="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/noTransmitButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:maxWidth="200dp"
+                    android:minHeight="48dp"
+                    android:onClick="noTransmitClicked"
+                    android:text="@string/listen_only"
+                    android:textColor="@color/primary"
+                    android:textSize="14sp"
+                    android:visibility="gone"
+                    app:backgroundTint="@color/medium_gray"
+                    app:strokeColor="@color/primary" />
+            </FrameLayout>
 
         </androidx.appcompat.widget.LinearLayoutCompat>
     </FrameLayout>

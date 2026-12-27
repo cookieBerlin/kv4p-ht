@@ -144,4 +144,11 @@ public class MainLayoutTest {
         }
         assertEquals(List.of(), tooLow);
     }
+
+    @Test public void aMemoryNameMayTakeTwoLines() {
+        MainActivity activity = activity("w360dp-h640dp-port");
+        View row = LayoutInflater.from(activity).inflate(R.layout.memory_row,
+            new android.widget.FrameLayout(activity), false);
+        assertEquals(2, row.<TextView>findViewById(R.id.memoryName).getMaxLines());
+    }
 }

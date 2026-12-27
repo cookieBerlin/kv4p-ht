@@ -64,6 +64,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.databinding.DataBindingUtil;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -77,13 +78,18 @@ import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
+import com.vagell.kv4pht.memories.MemoryOrder;
+import com.vagell.kv4pht.memories.MemoryRules;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
 import com.vagell.kv4pht.radio.AccessToneSession;
+import com.vagell.kv4pht.radio.TransmitPermission;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.RadioModuleController;
 import com.vagell.kv4pht.radio.RadioMode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -128,6 +134,9 @@ public class MainActivity extends AppCompatActivity {
     // Radio params and related settings
     private String activeFrequencyStr = "0.0000";
     private String callsign = null;
+    private boolean listenOnly;
+    private boolean aprsEnabled = true;
+    private androidx.appcompat.app.AlertDialog stationQuestion;
     private boolean stickyPTT = false;
     private boolean moduleTxActive = false;
     private int currentSMeterValue = 0;
@@ -144,6 +153,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean pttPressIgnored;
     private boolean showBeaconSetting;
     private MemoriesAdapter memoriesAdapter;
+    private final HiddenMemoriesFooter hiddenFooter = new HiddenMemoriesFooter();
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
 
@@ -221,13 +231,12 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onMemoryDelete(ChannelMemory memory) {
-                String freq = memory.frequency;
-                viewModel.deleteMemoryAsync(memory, () -> viewModel.loadDataAsync(() -> runOnUiThread(() -> {
-                    memoriesAdapter.notifyDataSetChanged();
-                    if (radioAudioService != null) {
-                        radioAudioService.tuneToFreq(freq); // Stay on the same freq as the now-deleted memory
-                    }
-                })));
+                new MaterialAlertDialogBuilder(MainActivity.this)
+                    .setTitle(getString(R.string.delete_memory_title, memory.name))
+                    .setNegativeButton(R.string.cancel_display, null)
+                    .setPositiveButton(R.string.delete, (dialog, which) -> viewModel.deleteMemoryAsync(
+                        memory, () -> reloadMemories()))
+                    .show();
             }
 
             @Override
@@ -239,11 +248,13 @@ public class MainActivity extends AppCompatActivity {
                 startActivityForResult(intent, REQUEST_EDIT_MEMORY);
             }
         });
-        memoriesRecyclerView.setAdapter(memoriesAdapter);
+        memoriesRecyclerView.setAdapter(new ConcatAdapter(memoriesAdapter, hiddenFooter));
+        memoriesAdapter.setShownListener(this::showShownMemories);
 
         // Observe the channel memories LiveData in MainViewModel (so the RecyclerView can populate with the memories)
         viewModel.getChannelMemories().observe(this, channelMemories -> {
             memoriesAdapter.setMemoriesList(channelMemories);
+            followStoredMemories(channelMemories);
             memoriesAdapter.notifyDataSetChanged();
             trySyncInitialRadioUi();
         });
@@ -309,6 +320,8 @@ public class MainActivity extends AppCompatActivity {
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         ContextCompat.registerReceiver(this, serviceShutdownReceiver, new IntentFilter(RadioAudioService.ACTION_SERVICE_STOPPING), ContextCompat.RECEIVER_NOT_EXPORTED);
         viewModel.loadDataAsync(this::applySettings);
+        WhatsNew.offerAfterUpdate(this);
+        CrashQuestion.askAfterCrash(this);
     }
 
     final MainActivity context = this;
@@ -477,6 +490,8 @@ public class MainActivity extends AppCompatActivity {
                 public void txEnded() {
                     // Tuning, scanning or a reconnect end a transmission without the button.
                     runOnUiThread(MainActivity.this::endPttUi);
+                    // Posted: the service is still changing its mode.
+                    new Handler(Looper.getMainLooper()).post(MainActivity.this::retuneActiveMemory);
                     if (activeMemoryId == -1) {
                         return;
                     }
@@ -697,6 +712,7 @@ public class MainActivity extends AppCompatActivity {
             if (Boolean.TRUE.equals(allGranted)) {
                 final Intent svc = new Intent(this, RadioAudioService.class)
                     .putExtra(AppSetting.SETTING_CALLSIGN, callsign)
+                    .putExtra("listenOnly", listenOnly)
                     .putExtra("activeMemoryId", activeMemoryId)
                     .putExtra("activeFrequencyStr", activeFrequencyStr);
                 startForegroundService(svc);
@@ -717,6 +733,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (stationQuestion != null) stationQuestion.dismiss();
         unregisterReceiver(usbReceiver);
         unregisterReceiver(serviceShutdownReceiver);
         try {
@@ -747,7 +764,7 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
 
         // If we arrived here from an APRS text chat notification, open text chat.
-        if (intent != null && intent.getAction() != null && intent.getAction().equals(INTENT_OPEN_CHAT)) {
+        if (aprsEnabled && intent != null && INTENT_OPEN_CHAT.equals(intent.getAction())) {
             showScreen(ScreenType.SCREEN_CHAT);
         }
     }
@@ -778,6 +795,10 @@ public class MainActivity extends AppCompatActivity {
 
         @Override public List<ChannelMemory> shownMemories() {
             return memoriesAdapter.memoriesList;
+        }
+
+        @Override public ChannelMemory activeMemory() {
+            return findMemory(activeMemoryId);
         }
 
         @Override public void tuneToMemory(ChannelMemory memory) {
@@ -817,6 +838,77 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Says how many memories the band hides, and lets a scan step through the shown ones. */
+    private void showShownMemories() {
+        int hidden = memoriesAdapter.hiddenCount();
+        String text = null;
+        if (hidden > 0 && radioAudioService != null) {
+            boolean uhf = radioAudioService.getRadioType() == RadioAudioService.RadioModuleType.UHF;
+            text = getResources().getQuantityString(R.plurals.hidden_memories, hidden, hidden,
+                getString(uhf ? R.string.band_2m : R.string.band_70cm),
+                getString(uhf ? R.string.band_70cm : R.string.band_2m));
+        }
+        hiddenFooter.show(text);
+        if (radioAudioService != null) {
+            Set<Integer> shown = new HashSet<>();
+            for (ChannelMemory memory : memoriesAdapter.memoriesList) {
+                shown.add(memory.memoryId);
+            }
+            radioAudioService.setScanList(shown);
+        }
+    }
+
+    @Nullable
+    private ChannelMemory findMemory(int memoryId) {
+        List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+        if (memories != null) {
+            for (ChannelMemory memory : memories) {
+                if (memory.memoryId == memoryId) {
+                    return memory;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The memories were stored anew: mark the active one, and leave what no longer exists. */
+    private void followStoredMemories(List<ChannelMemory> memories) {
+        if (selectedMemoryGroup != null && !MemoryOrder.groups(memories).contains(selectedMemoryGroup)) {
+            // Not stored: a renamed group comes back with the settings.
+            selectedMemoryGroup = null;
+            memoriesAdapter.setGroupFilter(null);
+            this.<TextView>findViewById(R.id.groupSelector).setText(getString(R.string.all_memories) + " ▼");
+        }
+        ChannelMemory active = findMemory(activeMemoryId);
+        if (active != null) {
+            active.setHighlighted(true);
+            showMemoryName(active.name);
+            retuneActiveMemory();
+        } else if (activeMemoryId >= 0 && radioAudioService != null) {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Stay where the deleted memory was.
+        }
+        refreshRadioControls();
+    }
+
+    /**
+     * Tunes to the active memory again if it was stored with other values. Without effect while the
+     * radio cannot be tuned, so it is called again when a transmission or a scan ends.
+     */
+    private void retuneActiveMemory() {
+        ChannelMemory memory = findMemory(activeMemoryId);
+        if (memory == null || radioAudioService == null || radioAudioService.getMode() != RadioMode.RX
+                || !radioAudioService.isRadioConnected() || radioAudioService.isTunedTo(memory)) {
+            return;
+        }
+        if (MemoryRules.isReceivable(memory, radioAudioService.getMinRadioFreq(),
+                radioAudioService.getMaxRadioFreq())) {
+            radioAudioService.tuneToMemory(memory);
+            tuneToMemoryUi(memory.memoryId);
+        } else {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Show what is still tuned.
+        }
+    }
+
     private enum ScreenType {
         SCREEN_VOICE,
         SCREEN_CHAT
@@ -828,7 +920,7 @@ public class MainActivity extends AppCompatActivity {
         // This Activity intentionally owns the bottom-navigation screen switching.
         // Controls for voice mode
         findViewById(R.id.voiceModeLineHolder).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.pttButton).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
+        findViewById(R.id.pttFrame).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
         findViewById(R.id.memoriesList).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
         findViewById(R.id.voiceModeBottomControls).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
 
@@ -846,7 +938,7 @@ public class MainActivity extends AppCompatActivity {
 
             // If their callsign is not set, display a snackbar asking them to set it before they
             // can transmit.
-            if (callsign == null || callsign.isEmpty()) {
+            if (TransmitPermission.needsStationSetup(callsign, listenOnly)) {
                 showCallsignSnackbar(getString(R.string.set_your_callsign_to_send_text_chat));
                 ImageButton sendButton = findViewById(R.id.sendButton);
                 sendButton.setEnabled(false);
@@ -906,7 +998,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Known once the settings are read; the service refuses to transmit on its own. */
+    private boolean isTransmitBlocked() {
+        return callsign != null && !TransmitPermission.canSendOnAir(callsign, listenOnly);
+    }
+
+    private void showTransmitBlocked() {
+        showSimpleSnackbar(getString(listenOnly
+            ? R.string.no_transmit_listen_only : R.string.no_transmit_no_callsign));
+    }
+
+    /** Stands where PTT would; the settings are where this is changed. */
+    public void noTransmitClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startSettingsActivity();
+    }
+
     public void sendTextClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        if (isTransmitBlocked()) {
+            showTransmitBlocked();
+            return;
+        }
         if (null != radioAudioService && !radioAudioService.isTxAllowed()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -955,12 +1066,47 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyCallSignSetting(Map<String, String> settings) {
         this.callsign = settings.getOrDefault(AppSetting.SETTING_CALLSIGN, "");
+        listenOnly = Boolean.parseBoolean(settings.get(AppSetting.SETTING_LISTEN_ONLY));
+        aprsEnabled = Boolean.parseBoolean(
+            settings.getOrDefault(AppSetting.SETTING_APRS_ENABLED, DEFAULT_BOOLEAN_TRUE));
         boolean empty = callsign.isEmpty();
         findViewById(R.id.sendButton).setEnabled(!empty);
         findViewById(R.id.sendButtonOverlay).setVisibility(empty ? VISIBLE : GONE);
         if (radioAudioService != null) {
-            radioAudioService.setCallsign(callsign);
+            radioAudioService.setAprsEnabled(aprsEnabled);
+            radioAudioService.setStation(callsign, listenOnly);
         }
+        if (!aprsEnabled && activeScreenType == ScreenType.SCREEN_CHAT) {
+            showScreen(ScreenType.SCREEN_VOICE);
+            this.<BottomNavigationView>findViewById(R.id.bottomNavigationView)
+                .setSelectedItemId(R.id.voice_mode);
+        }
+        StationScreen.apply(this, callsign, listenOnly, aprsEnabled);
+        askWhoIsOnAir();
+    }
+
+    /** Asked once, at the start, not while the callsign is changed in the settings. */
+    private void askWhoIsOnAir() {
+        boolean open = TransmitPermission.needsStationSetup(callsign, listenOnly);
+        Boolean asking = viewModel.getAskStation();
+        viewModel.setAskStation(asking == null ? open : asking && open);
+        if (Boolean.TRUE.equals(viewModel.getAskStation()) && !isFinishing()
+                && (stationQuestion == null || !stationQuestion.isShowing())) {
+            stationQuestion = StationQuestion.show(this, viewModel.getTypedCallsign(),
+                viewModel::setTypedCallsign, this::saveStation);
+        }
+    }
+
+    private void saveStation(String chosenCallsign, boolean chosenListenOnly) {
+        viewModel.setAskStation(false);
+        settingsWriter.execute(() -> {
+            viewModel.getAppDb().saveAppSetting(AppSetting.SETTING_LISTEN_ONLY,
+                Boolean.toString(chosenListenOnly));
+            if (!chosenListenOnly) {
+                viewModel.getAppDb().saveAppSetting(AppSetting.SETTING_CALLSIGN, chosenCallsign);
+            }
+            runOnUiThread(this::applySettings);
+        });
     }
 
     /**
@@ -969,7 +1115,10 @@ public class MainActivity extends AppCompatActivity {
     private void applyGroupSetting(Map<String, String> settings) {
         String group = settings.get(AppSetting.SETTING_LAST_GROUP);
         if (group != null && !group.isEmpty()) {
-            selectMemoryGroup(group);
+            // Before the memories are loaded, followStoredMemories() sees to a group that is gone.
+            List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+            boolean gone = memories != null && !MemoryOrder.groups(memories).contains(group);
+            selectMemoryGroup(gone ? getString(R.string.all_memories) : group);
         }
     }
 
@@ -1112,7 +1261,7 @@ public class MainActivity extends AppCompatActivity {
                 // It's so they can use the typical quick double-tap to toggle PTT on and off. So
                 // if stickyPTT isn't being used, don't handle a click on the PTT button (they need
                 // to hold since it's not sticky).
-                if (!stickyPTT || isAccessToneRunning()) {
+                if (!stickyPTT || isAccessToneRunning() || isTransmitBlocked()) {
                     return;
                 }
 
@@ -1208,8 +1357,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handlePttPress() {
-        pttPressIgnored = isAccessToneRunning();
+        pttPressIgnored = isAccessToneRunning() || isTransmitBlocked();
         if (pttPressIgnored) {
+            if (isTransmitBlocked()) showTransmitBlocked();
             return;
         }
         if (radioAudioService != null && !radioAudioService.isTxAllowed()) {
@@ -1756,6 +1906,14 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("MissingPermission")
     public void singleBeaconButtonClicked(View view) {
+        if (!aprsEnabled) {
+            showSimpleSnackbar(getString(R.string.aprs_is_off));
+            return;
+        }
+        if (listenOnly) {
+            showTransmitBlocked();
+            return;
+        }
         if (null == callsign || callsign.trim().isEmpty()) {
             showCallsignSnackbar(getString(R.string.set_your_callsign_to_beacon_your_position));
             return;
@@ -1786,6 +1944,8 @@ public class MainActivity extends AppCompatActivity {
         AppCompatButton scanButton = findViewById(R.id.scanButton);
         if (!scanning) {
             runOnUiThread(() -> scanButton.setText(R.string.scan));
+            // Posted: the scan button stops the scan after this.
+            new Handler(Looper.getMainLooper()).post(this::retuneActiveMemory);
 
         } else { // Start scanning
             runOnUiThread(() -> scanButton.setText(R.string.stop_scan));
@@ -1880,20 +2040,11 @@ public class MainActivity extends AppCompatActivity {
         viewModel.loadDataAsync(() -> runOnUiThread(() -> tuneToEditedMemory(editedMemoryId)));
     }
 
+    /** Retunes if the edited memory is the active one and the radio still receives it. */
     private void tuneToEditedMemory(int memoryId) {
         memoriesAdapter.notifyDataSetChanged();
-        List<ChannelMemory> channelMemories = viewModel.getChannelMemories().getValue();
-        if (channelMemories == null) {
-            return;
-        }
-        for (ChannelMemory memory : channelMemories) {
-            if (memory.memoryId == memoryId) {
-                viewModel.highlightMemory(memory);
-                if (radioAudioService != null) {
-                    radioAudioService.tuneToMemory(memory);
-                }
-                return;
-            }
+        if (memoryId == activeMemoryId) {
+            retuneActiveMemory();
         }
     }
 

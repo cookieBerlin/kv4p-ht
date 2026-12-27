@@ -35,6 +35,16 @@
         <item name="strokeColor">@color/primary</item>
     </style>
 
+    <!-- A text button on the dark pages, 48dp high. -->
+    <style name="Widget.KV4PHT.Link" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="strokeColor">@color/primary</item>
+    </style>
+
     <style name="Widget.KV4PHT.Step" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">wrap_content</item>
@@ -47,5 +57,55 @@
         <item name="iconGravity">textStart</item>
         <item name="iconSize">24dp</item>
         <item name="strokeColor">@color/primary</item>
+    </style>
+
+    <!-- Fields and texts of the memory screens. -->
+    <style name="Widget.KV4PHT.Field" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textColorHint">@color/primary_deselected</item>
+        <item name="hintTextColor">@color/primary_deselected</item>
+        <item name="boxStrokeColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Field.Dropdown" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textColorHint">@color/primary_deselected</item>
+        <item name="hintTextColor">@color/primary_deselected</item>
+        <item name="endIconTint">@color/primary</item>
+        <item name="boxStrokeColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.FieldText" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Note" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/primary_deselected</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Heading" parent="Widget.KV4PHT.Note">
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+
+    <style name="Widget.KV4PHT.TextAction" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">16sp</item>
     </style>
 </resources>
