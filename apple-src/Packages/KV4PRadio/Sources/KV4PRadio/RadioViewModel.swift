@@ -2741,7 +2741,7 @@ public final class RadioViewModel {
         // A radio can be on a frequency the active VFO does not store, such as one it kept from another app.
         let desired = snapshot.desired
         let isTuned = isReady && desired.flags.contains(.radioConfigValid)
-        return !isTuned || (frequency ?? desired.freqRx) == vfoFrequency(activeVFO) ? activeVFO : nil
+        return !isTuned || frequency == vfoFrequency(activeVFO) ? activeVFO : nil
     }
 
     /// The name of the memory or the VFO the radio is on.
