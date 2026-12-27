@@ -4,16 +4,11 @@
    for details.
 -->
 <data-extraction-rules>
+    <!-- The map tiles kept on this device show where the user has looked (ADR-0087). -->
     <cloud-backup>
-        <!-- Apps that need selective backup can use <include> and <exclude> here.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="mbgl-offline.db" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="mbgl-offline.db" />
     </device-transfer>
-    -->
 </data-extraction-rules>

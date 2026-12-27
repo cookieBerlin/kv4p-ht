@@ -59,6 +59,9 @@ android {
     }
     packagingOptions {
         resources.excludes.add("META-INF/*")
+        // Compressed in the APK, which holds four processor types: stored as they are, the map library
+        // alone would make the download more than 40 MB larger (ADR-0087).
+        jniLibs.useLegacyPackaging = true
     }
 }
 
@@ -96,4 +99,9 @@ dependencies {
     implementation 'io.github.dkaukov:esp32-flash-lib:1.1.17'
     implementation("io.github.dkaukov:codec2-android:0.1.1")
     implementation 'dev.bright.slf4android:slf4android:0.1.8'
+
+    // The map (ADR-0087). The OpenGL ES build, as the default one requires Vulkan of the phone.
+    implementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
+    // MapLibre's own HTTP client, named to identify the app to the tile server.
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
