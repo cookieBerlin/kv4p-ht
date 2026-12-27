@@ -23,6 +23,10 @@ own, with its version, build and date.
   one of the project. **About** names its developer, DB3AC Angelo Cuccato. The icon no longer shows the *kv4p*
   lettering.
 
+### Fixed
+
+- Importing a repeater list with a broken offset no longer crashes the app.
+
 ## 0.3.0 (20261119.2005) – 2026-11-19
 
 ### Changed
