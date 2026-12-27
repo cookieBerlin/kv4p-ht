@@ -21,10 +21,12 @@ RF module, controlled by a host app over USB serial, Bluetooth Classic or BLE.
 These rules apply to all work on the Apple port (`apple-src/`, `docs/apple/`,
 `tools/test-vectors/`, Apple CI workflows).
 
-1. **Android and firmware code are read-only.** Do not modify anything in
-   `android-src/` or `microcontroller-src/`. Read it, reference it, and execute it
-   (e.g. as a test oracle), but never change it. Exception: changes that are
-   explicitly requested and submitted as a separate upstream contribution.
+1. **The firmware is read-only.** `microcontroller-src/` stays identical to the
+   original project; it changes only by merging `upstream/main`. The Android app
+   (`android-src/`) may change to keep both apps at the same feature set
+   ([ADR-0082](docs/apple/adr/0082-feature-parity-with-android.md)). Files listed in
+   `tools/test-vectors/oracle-sources.txt` are the test oracle: change them only by
+   merging `upstream/main`.
 2. **Test-driven development.** Red → Green → Refactor. Write a failing test first,
    then the minimum code to pass it, then refactor.
 3. **100 % test coverage** for all Swift packages, enforced by CI. Exclusions are
