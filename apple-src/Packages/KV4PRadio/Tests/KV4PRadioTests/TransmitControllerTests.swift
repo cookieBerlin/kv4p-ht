@@ -148,6 +148,27 @@ struct TransmitControllerTests {
         await controller.disconnect()
     }
 
+    @Test("TX audio that waits for room in the window goes out when room comes in time")
+    func waitsForRoom() async throws {
+        var scenario = Scenario.ble
+        scenario.windowSize = 1050
+        let microphone = FakeMicrophone()
+        var setup = Scripted(microphone: microphone)
+        setup.simulator = RadioSimulator(scenario: scenario)
+        try await setup.ready()
+        try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
+        await setup.clock.waitForSleepers(1)  // the runaway timer
+        // More than fits: the stall timer and the timer of the waiting frame start.
+        microphone.speak((0..<(10 * KV4P.audioBlockSamples)).map { Int16($0 % 200) })
+        await setup.clock.waitForSleepers(3)
+        let transport = setup.transport
+        let sent = transport.sent.count
+        transport.streams.deliver(DeviceFrameEncoder.windowUpdate(WindowUpdate(size: 100_000)))
+        #expect(await eventually { transport.sent.count > sent })
+        await setup.controller.stopTransmitting()
+    }
+
     @Test("PTT keys the radio and streams the microphone with its gain")
     func transmit() async throws {
         var setup = Simulated()
