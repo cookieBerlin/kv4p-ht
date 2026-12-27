@@ -4,5 +4,6 @@ package com.vagell.kv4pht.radio;
 public enum RadioLinkType {
     NONE,
     USB,
-    BLE
+    BLE,
+    SIMULATOR
 }

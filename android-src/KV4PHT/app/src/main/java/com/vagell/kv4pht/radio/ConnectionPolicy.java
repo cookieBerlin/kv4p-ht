@@ -23,6 +23,12 @@ public final class ConnectionPolicy {
         public List<RadioDeviceInfo> visibleBleDevices = Collections.emptyList();
         public Set<String> pairedAddresses = Collections.emptySet();
         public Set<String> suppressedAddresses = Collections.emptySet();
+        /** The user chose the simulator; no real radio is connected by itself then. */
+        public boolean simulatorChosen;
+        /** The chosen simulator was lost and waits for the user. */
+        public boolean simulatorHeld;
+        /** The list of radios is open, so it looks for radios also while one is connected. */
+        public boolean scanForeground;
     }
 
     public static final class Decision {
@@ -31,15 +37,24 @@ public final class ConnectionPolicy {
         public boolean cancelBleAttempt;
         public String connectUsbId;
         public String connectBleAddress;
+        public boolean connectSimulator;
 
         public boolean hasAction() {
             return startScan || stopScan || cancelBleAttempt || connectUsbId != null
-                    || connectBleAddress != null;
+                    || connectBleAddress != null || connectSimulator;
         }
     }
 
     public static Decision decide(Input input) {
         Decision decision = new Decision();
+        if (input.simulatorChosen) {
+            boolean connected = input.activeDevice != null
+                    && input.activeDevice.getKind() == RadioDeviceInfo.Kind.SIMULATOR;
+            decision.connectSimulator = !connected && !input.simulatorHeld;
+            decision.startScan = input.scanForeground && !input.scanning;
+            decision.stopScan = !input.scanForeground && input.scanning;
+            return decision;
+        }
         boolean hasUsb = input.usbDevices != null && !input.usbDevices.isEmpty();
 
         if (input.connecting) {
