@@ -80,7 +80,7 @@ struct FreeDVScenarioTests {
     func scenario() {
         #expect(Scenario.ble.features == [.highLowPower, .esp32AFSK, .freeDV2400B])
         #expect(Scenario.androidFirmware.features == [.highLowPower, .esp32AFSK])
-        #expect(Scenario.androidFirmware.firmwareVersion == Scenario.ble.firmwareVersion)
+        #expect(Scenario.androidFirmware.firmwareVersion == 17)
         #expect(Scenario.noFreeDVModem.firmwareVersion > Scenario.ble.firmwareVersion)
         #expect(!Scenario.noFreeDVModem.features.contains(.freeDV2400B))
     }

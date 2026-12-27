@@ -72,6 +72,7 @@ struct DesiredStateVectorTests {
         case "txTone": controller.setTxTone(byte)
         case "rxTone": controller.setRxTone(byte)
         case "squelch": controller.setSquelch(byte)
+        case "squelchOpen": controller.setSquelchOpenOverride(flag)
         case "filters":
             controller.setFilters(pre: call.pre ?? false, high: call.high ?? false, low: call.low ?? false)
         case "highPower": controller.setHighPower(flag)

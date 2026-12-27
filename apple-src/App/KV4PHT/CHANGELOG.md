@@ -7,11 +7,19 @@ own, with its version, build and date.
 
 ### Added
 
+<<<<<<< HEAD
 - iPhone and iPad: the app can also be installed by sideloading, for example with SideInstaller. That version has no
   iCloud sync.
+=======
+- Works with firmware 19 of the kv4p HT. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*.
+- A warning when the radio's board configuration (NVS) is missing, and crash reports of the radio in
+  problem reports.
+>>>>>>> worktree-agent-a804be97425aec16d
 
 ### Changed
 
+- 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
+- With the nightly build of firmware 17 the app still works, and recommends the update.
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not
   one of the project. **About** names its developer, DB3AC Angelo Cuccato. The icon no longer shows the *kv4p*
   lettering.

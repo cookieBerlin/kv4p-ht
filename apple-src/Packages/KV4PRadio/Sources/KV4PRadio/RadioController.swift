@@ -19,9 +19,9 @@ public enum RadioFailure: Error, Equatable, Sendable {
     case helloTimeout
     /// `HELLO` could not be decoded; the firmware needs an update.
     case invalidHello
-    /// Older than the firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`).
+    /// Older than the firmware the app works with (`KV4P.minimumFirmwareVersion`).
     case firmwareTooOld(UInt16)
-    /// Firmware 17 as released: its voice is Opus, so this app would transmit without sound (ADR-0049).
+    /// Firmware 17 as released: its voice is Opus, so this app would transmit without sound (ADR-0084).
     case firmwareForAndroid
     /// The SA818 did not answer at boot; any radio configuration would stall the firmware.
     case radioModuleNotFound
@@ -53,6 +53,8 @@ public enum AccessToneResult: Sendable {
 public struct RadioSnapshot: Equatable, Sendable {
     public var status: RadioStatus
     public var firmware: FirmwareVersion?
+    /// The radio's own name, which firmware 19 sends.
+    public var deviceName: String?
     /// The latest state reported by the device.
     public var deviceState: DeviceState?
     public var desired: HostDesiredState
@@ -64,6 +66,16 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isSendingAccessTone = false
     /// Counts the snapshots of one controller, so a reader can drop stale ones.
     public var revision = 0
+
+    /// The radio works, but the firmware the app flashes is newer.
+    public var recommendsFirmwareUpdate: Bool {
+        firmware.map { $0.version < KV4P.packagedFirmwareVersion } == true
+    }
+
+    /// The radio says that its board configuration (NVS) is missing.
+    public var isBoardConfigurationMissing: Bool {
+        firmware?.features.isSuperset(of: [.nvsStatus, .nvsMissing]) == true
+    }
 
     /// S-meter bars, see `SMeter`.
     public var sMeter: Int { SMeter.value(rssi: deviceState?.latestRssi ?? 0) }
@@ -82,8 +94,10 @@ public struct RadioSnapshot: Equatable, Sendable {
 /// `RadioAudioService` does): HELLO validation, flow control, desired-state sync, RX audio to `rxAudio`, and PTT with
 /// the `microphone` as TX audio. In FreeDV 2400B mode the voice travels as Codec2 frames (`digitalVoice`).
 public actor RadioController<C: Clock> where C.Duration == Duration {
-    /// Firmware the Android app ships; older firmware is refused.
-    public static var minimumFirmwareVersion: UInt16 { KV4P.packagedFirmwareVersion }
+    /// Older firmware is refused.
+    public static var minimumFirmwareVersion: UInt16 { KV4P.minimumFirmwareVersion }
+    /// `FRAME_WINDOW_WAIT_MS`: how long TX voice waits for room in the window before it is dropped.
+    public static var voiceWindowWait: Duration { .milliseconds(100) }
     public static var defaultHelloTimeout: Duration { .seconds(10) }
     /// `RUNAWAY_TX_TIMEOUT_SEC`: the app ends PTT after this time, before the firmware's own limit.
     public static var runawayTXTimeout: Duration { .seconds(180) }
@@ -130,8 +144,14 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     /// Numbers scan timers, so a cancelled one cannot advance.
     private var scanTimerGeneration = 0
     private let window = FlowControlWindow()
-    private let frames: AsyncStream<[UInt8]>
-    private let outbox: AsyncStream<[UInt8]>.Continuation
+    private let frames: AsyncStream<Outgoing>
+    private let outbox: AsyncStream<Outgoing>.Continuation
+    private var deviceName: String?
+    /// Blocks of TX audio per frame in this session.
+    private var audioBlocksPerFrame = 1
+    /// Encoded TX audio that waits for a full frame.
+    private var pendingAudio: [UInt8] = []
+    private var didLogDroppedVoice = false
     private var parser = KISSParser()
     private var desiredState = DesiredStateController()
     private var tasks: [Task<Void, Never>] = []
@@ -148,6 +168,12 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     /// For the summary each minute, with detailed logging.
     private var traffic = Traffic()
     private var lastTrafficLog: C.Instant?
+
+    private struct Outgoing {
+        var bytes: [UInt8]
+        /// TX voice is dropped if the window has no room by then; `nil` for everything that must arrive.
+        var deadline: C.Instant?
+    }
 
     private struct Traffic {
         var framesIn = 0
@@ -194,6 +220,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     public func connect() async {
         unreadableFrames = 0
         didLogSendFailure = false
+        didLogDroppedVoice = false
+        deviceName = nil
         microphone?.prepare()
         startTasks()
         parser = KISSParser()
@@ -230,6 +258,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         endScan()
         desiredState.setPTT(false)
         desiredState.detach()
+        deviceName = nil
         publish(.disconnected)
     }
 
@@ -448,7 +477,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
                 bandwidth: desired.bandwidth,
                 ctcssTx: desired.ctcssTx
             )
-            outbox.yield(encoded)
+            outbox.yield(Outgoing(bytes: encoded))
         } catch {
             throw .invalidPacket
         }
@@ -477,6 +506,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         }
         guard current == transmission else { return microphone.stop() }  // ended while the microphone started
         txEncoder.reset()
+        pendingAudio = []
         digitalVoice?.reset()
         rxAudio?.reset()
         isKeyed = true
@@ -509,6 +539,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let gain = txEncoder.gain
         txEncoder.gain = .none
         txEncoder.reset()
+        pendingAudio = []
         rxAudio?.reset()
         defer {
             txEncoder.gain = gain
@@ -572,10 +603,20 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     private func send(_ chunk: [Int16], transmission sending: Int) {
         guard sending == transmission, isCapturing else { return }
+        // The access tone is paced block by block and must arrive whole.
+        let deadline = isSendingAccessTone ? nil : clock.now.advanced(by: Self.voiceWindowWait)
         if snapshot.isFreeDV, let voice = voice() {
-            voice.encode(chunk).forEach { outbox.yield(FrameEncoder.txDigital($0)) }
+            voice.encode(chunk).forEach {
+                outbox.yield(Outgoing(bytes: FrameEncoder.txDigital($0), deadline: deadline))
+            }
         } else {
-            txEncoder.encode(chunk).forEach { outbox.yield(FrameEncoder.txAudio($0)) }
+            let blocksPerFrame = isSendingAccessTone ? 1 : audioBlocksPerFrame
+            for block in txEncoder.encode(chunk) {
+                pendingAudio += block
+                guard pendingAudio.count >= blocksPerFrame * KV4P.audioBlockBytes else { continue }
+                outbox.yield(Outgoing(bytes: FrameEncoder.txAudio(pendingAudio), deadline: deadline))
+                pendingAudio = []
+            }
         }
     }
 
@@ -591,6 +632,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         transmission += 1
         isCapturing = false
         isKeyed = false
+        pendingAudio = []
         capture?.cancel()
         runawayTimer?.cancel()
         microphone?.stop()
@@ -630,6 +672,10 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
                 rxAudio?.receive(block: payload)
             case .command(.rxDigital, let payload) where snapshot.status == .ready:
                 receiveDigital(payload)
+            case .command(.debugCrashDump, let payload):
+                // It reaches problem reports with the log.
+                let report = String(decoding: payload, as: UTF8.self)
+                diagnostics?.log(.error, .firmware, "The radio reports a crash:\n\(report)")
             case .command(.windowUpdate, let payload):
                 if let update = try? WindowUpdate(decoding: payload) {
                     await window.enlarge(by: Int(update.size))
@@ -669,7 +715,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     /// The nightly build reports the same version as the released firmware 17; only it has the FreeDV modem.
     private static func isForAndroid(_ version: FirmwareVersion) -> Bool {
-        version.version == KV4P.packagedFirmwareVersion && !version.features.contains(.freeDV2400B)
+        version.version == KV4P.minimumFirmwareVersion && !version.features.contains(.freeDV2400B)
     }
 
     /// `RadioAudioService.validateHello`.
@@ -681,6 +727,9 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         guard !Self.isForAndroid(version) else { return fail(.firmwareForAndroid) }
         desiredState.seed(version)
         guard version.radioModuleStatus != .notFound else { return fail(.radioModuleNotFound) }
+        deviceName = hello.name
+        // Firmware before 19 is not known to take several blocks in one frame.
+        audioBlocksPerFrame = version.version >= Hello.firstNamedVersion ? await transport.txAudioFramesPerPacket : 1
         desiredState.seed(hello.deviceState)
         desiredState.markReady()
         desiredState.openAudio()
@@ -720,17 +769,19 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             endTransmission()  // the device released PTT
         }
         for state in desiredState.takeOutgoing() {
-            outbox.yield(FrameEncoder.desiredState(state))
+            outbox.yield(Outgoing(bytes: FrameEncoder.desiredState(state)))
         }
         publish(snapshot.status)
     }
 
     /// Frames are sent one at a time, in order.
-    private func send(_ frame: [UInt8]) async {
+    private func send(_ outgoing: Outgoing) async {
         // Failures mean the transport is gone; the next HELLO resyncs the state.
+        let frame = outgoing.bytes
         await watchForStall(frame.count)
-        try? await window.reserve(frame.count)
+        let isReserved = await reserve(frame.count, until: outgoing.deadline)
         endStallWatch()
+        guard isReserved else { return noteDroppedVoice() }
         traffic.framesOut += 1
         traffic.bytesOut += frame.count
         do {
@@ -741,6 +792,32 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
                 diagnostics?.log(.error, .connection, "Sending failed: \(error)")
             }
         }
+    }
+
+    /// Waits for room in the window; `false` if `deadline` passed first.
+    private func reserve(_ size: Int, until deadline: C.Instant?) async -> Bool {
+        let window = window
+        // A timer only if the frame has to wait at all.
+        let isFree = await window.waiting == 0 ? await window.available >= size : false
+        guard let deadline, !isFree else {
+            try? await window.reserve(size)
+            return true
+        }
+        guard clock.now < deadline else { return false }
+        let reservation = Task { try await window.reserve(size) }
+        let clock = clock
+        let timer = Task {
+            try await clock.sleep(until: deadline, tolerance: nil)
+            reservation.cancel()
+        }
+        defer { timer.cancel() }
+        return (try? await reservation.value) != nil
+    }
+
+    private func noteDroppedVoice() {
+        guard !didLogDroppedVoice else { return }
+        didLogDroppedVoice = true
+        diagnostics?.log(.error, .transmit, "TX audio was dropped, as the radio left no room for it")
     }
 
     /// Only when the radio leaves no room, so that sending normally costs nothing.
@@ -774,6 +851,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         endScan()
         desiredState.setPTT(false)
         desiredState.detach()
+        deviceName = nil
         publish(.failed(failure))
     }
 
@@ -781,6 +859,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let next = RadioSnapshot(
             status: status,
             firmware: desiredState.firmware,
+            deviceName: deviceName,
             deviceState: desiredState.deviceState,
             desired: desiredState.desired,
             isInSync: desiredState.isAppliedStateInSync,

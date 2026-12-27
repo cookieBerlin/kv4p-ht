@@ -143,9 +143,9 @@ struct RXAudioTests {
             FrameEncoder.desiredState(desiredState(sequence: 2, flags: [.rxAudioOpen, .txAllowed, .pttRequested])),
             at: .milliseconds(5)
         )
-        // The TX watchdog ends TX after 778 ms without TX audio.
-        let tx = try events(simulator.advance(to: .milliseconds(783)))
+        // The TX watchdog ends TX after 1556 ms without TX audio.
+        let tx = try events(simulator.advance(to: .milliseconds(1561)))
         #expect(tx.audioBlocks.isEmpty)
-        #expect(try events(simulator.advance(to: .milliseconds(799))).audioBlocks.count == 1)
+        #expect(try events(simulator.advance(to: .milliseconds(1577))).audioBlocks.count == 1)
     }
 }

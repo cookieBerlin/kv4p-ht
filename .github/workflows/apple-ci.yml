@@ -12,7 +12,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
 
 # A new push to a pull request cancels its run before; a run on main is let finish, as each merge is worth a complete
 # result (docs/apple/adr/0079-ci-skips-long-jobs-for-drafts.md).

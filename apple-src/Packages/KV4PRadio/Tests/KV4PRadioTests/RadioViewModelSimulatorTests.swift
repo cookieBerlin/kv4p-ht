@@ -27,7 +27,7 @@ struct RadioViewModelSimulatorTests {
                 },
                 serialDevices: { [] },
                 firmware: mac ? (flasher ?? FakeFirmwareFlasher()) : nil,
-                firmwareChoices: mac ? RadioViewModelFirmwareTests.choices : [],
+                firmwareImages: mac ? RadioViewModelFirmwareTests.images : nil,
                 settings: store,
                 simulator: radio,
                 simulatedFlashStep: .zero
@@ -217,7 +217,7 @@ struct RadioViewModelSimulatorTests {
     }
 
     @Test(
-        "on the Mac, too old firmware offers the update, and the firmware for this app fixes it; no real radio is written"
+        "on the Mac, too old firmware offers the update, and the update fixes it; no real radio is written"
     )
     func update() async {
         let flasher = FakeFirmwareFlasher()
@@ -228,24 +228,11 @@ struct RadioViewModelSimulatorTests {
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.isFirmwareOutdated })
         #expect(!setup.model.needsFirmwareUpdateElsewhere)
         #expect(setup.model.canUpdateFirmware)
-        await setup.model.updateFirmware(to: RadioViewModelFirmwareTests.forThisApp)
+        await setup.model.updateFirmware()
         #expect(setup.model.firmwareUpdate == .finished)
         #expect(setup.model.simulatorSettings.firmware == .current)
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.isReady })
         #expect(flasher.paths.isEmpty)
-    }
-
-    @Test("on the Mac, the firmware for Android reaches the simulator, and the app stays disconnected from it")
-    func updateForAndroid() async {
-        let setup = Setup(mac: true)
-        setup.model.selectedConnection = .simulator
-        await setup.model.updateFirmware(to: RadioViewModelFirmwareTests.forAndroid)
-        #expect(setup.model.firmwareUpdate == .finishedForAndroid)
-        #expect(setup.model.simulatorSettings.firmware == .android)
-        #expect(!setup.model.isReady)
-        await setup.model.connect()
-        #expect(await RadioViewModelTests.eventually(setup.model) { $0.isFirmwareOutdated })
-        #expect(setup.model.statusText == RadioViewModel.message(for: RadioFailure.firmwareForAndroid))
     }
 
     @Test(
@@ -261,7 +248,7 @@ struct RadioViewModelSimulatorTests {
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.needsFirmwareUpdateElsewhere })
         #expect(setup.model.statusText == RadioViewModel.message(for: RadioFailure.transport(.serviceNotFound)))
         #expect(!setup.model.canUpdateFirmware)
-        await setup.model.updateFirmware(to: RadioViewModelFirmwareTests.forThisApp)
+        await setup.model.updateFirmware()
         #expect(setup.model.firmwareUpdate == .idle)
     }
 

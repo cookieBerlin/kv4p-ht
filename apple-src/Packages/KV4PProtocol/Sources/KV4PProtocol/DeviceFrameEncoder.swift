@@ -22,6 +22,11 @@ public enum DeviceFrameEncoder {
         vendor(.rxDigital, frame)
     }
 
+    /// The crash summary of firmware 19.
+    public static func crashDump(_ report: String) -> [UInt8] {
+        vendor(.debugCrashDump, Array(report.utf8))
+    }
+
     /// KISS DATA frame carrying a received AX.25 packet without FCS.
     public static func ax25(_ packet: [UInt8]) -> [UInt8] {
         KISS.frame(command: KISS.Command.data, payload: packet)

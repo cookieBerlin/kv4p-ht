@@ -5,15 +5,20 @@ import android.content.res.Resources;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.firmware.FirmwareUtils;
+import com.vagell.kv4pht.firmware.UsbFlasherTransport;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 import org.dkaukov.esp32.utils.Utils;
@@ -96,9 +101,12 @@ final class FlasherVectors {
             R.raw.bootloader, bootloader,
             R.raw.partitions, partitions,
             R.raw.boot_app0, bootApp0,
-            R.raw.firmware_v17, app)));
+            R.raw.firmware_v19, app)));
         FakeEsp32 esp32 = new FakeEsp32(device);
-        FirmwareUtils.flashFirmware(context, esp32, new FirmwareUtils.FirmwareCallback() {
+        UsbFlasherTransport transport = new UsbFlasherTransport(esp32);
+        esp32.attach(transport);
+        // No NVS image: the Apple app never writes the board configuration.
+        FirmwareUtils.flashFirmware(context, transport, null, new FirmwareUtils.FirmwareCallback() {
             @Override
             public void connectedToBootloader() {
                 esp32.transcript.add(Json.obj().put("event", "connected"));
@@ -122,7 +130,7 @@ final class FlasherVectors {
                 .put("bootApp0", Json.hex(bootApp0))
                 .put("app", Json.hex(app)))
             .put("expected", Json.obj().put("transcript", esp32.transcript));
-        return new Run(vector, esp32.late);
+        return new Run(vector, esp32.replyQueue.late);
     }
 
     /** Bytes of a 32-bit linear congruential generator; they include SLIP's 0xC0 and 0xDB. */
@@ -159,6 +167,42 @@ final class FlasherVectors {
         return app;
     }
 
+    /** The transport's queue of replies, which notes a reply that waited longer than {@link #LATE_NANOS}. */
+    static final class ReplyQueue extends ArrayBlockingQueue<byte[]> {
+        private static final long serialVersionUID = 1L;
+
+        /** When the oldest reply still unread was sent. */
+        private long unreadSince;
+        private boolean late;
+
+        ReplyQueue() {
+            super(256);
+        }
+
+        @Override
+        public boolean offer(byte[] reply) {
+            if (isEmpty()) {
+                unreadSince = System.nanoTime();
+            }
+            return super.offer(reply);
+        }
+
+        @Override
+        public byte[] poll(long timeout, TimeUnit unit) throws InterruptedException {
+            byte[] reply = super.poll(timeout, unit);
+            if (reply != null) {
+                checkInTime();
+            }
+            return reply;
+        }
+
+        private void checkInTime() {
+            if (System.nanoTime() - unreadSince > LATE_NANOS) {
+                late = true;
+            }
+        }
+    }
+
     /** An ESP32 in its ROM bootloader that loads the flasher stub (esptool serial protocol). */
     static final class FakeEsp32 implements UsbSerialPort {
         private static final byte SLIP_END = (byte) 0xC0;
@@ -169,11 +213,8 @@ final class FlasherVectors {
         private final Device device;
         private final ByteArrayOutputStream frame = new ByteArrayOutputStream();
         private final ByteArrayOutputStream replies = new ByteArrayOutputStream();
-        private byte[] unread = new byte[0];
-        /** When the oldest reply still unread was sent. */
-        private long unreadSince;
-        /** Whether a reply waited longer than {@link #LATE_NANOS} to be read. */
-        boolean late;
+        private UsbFlasherTransport transport;
+        private final ReplyQueue replyQueue = new ReplyQueue();
         private boolean inFrame;
         private boolean escaped;
         private boolean stub;
@@ -185,27 +226,20 @@ final class FlasherVectors {
             this.device = device;
         }
 
-        @Override
-        public int read(byte[] dest, int length, int timeout) {
-            if (unread.length == 0) {
-                Utils.delayMS(1);
-                return 0;
-            }
-            int count = Math.min(length, unread.length);
-            System.arraycopy(unread, 0, dest, 0, count);
-            unread = Arrays.copyOfRange(unread, count, unread.length);
-            if (unread.length == 0) {
-                checkInTime();
-            }
-            return count;
+        /** Puts the {@link ReplyQueue} in place of the transport's queue, to see how late replies are read. */
+        private void attach(UsbFlasherTransport transport) throws ReflectiveOperationException {
+            Field packets = UsbFlasherTransport.class.getDeclaredField("packets");
+            packets.setAccessible(true);
+            packets.set(transport, replyQueue);
+            this.transport = transport;
         }
 
         @Override
         public void write(byte[] src, int length, int timeout) {
             byte[] bytes = Arrays.copyOf(src, length);
-            if (unread.length > 0) {
+            if (!replyQueue.isEmpty()) {
                 // A reply not read up to the next command: the library may have given up on it.
-                checkInTime();
+                replyQueue.checkInTime();
             }
             transcript.add(Json.obj().put("event", "write").put("bytes", Json.hex(bytes)));
             for (byte b : bytes) {
@@ -215,18 +249,8 @@ final class FlasherVectors {
                 byte[] reply = replies.toByteArray();
                 replies.reset();
                 transcript.add(Json.obj().put("event", "reply").put("bytes", Json.hex(reply)));
-                if (unread.length == 0) {
-                    unreadSince = System.nanoTime();
-                }
-                byte[] all = Arrays.copyOf(unread, unread.length + reply.length);
-                System.arraycopy(reply, 0, all, unread.length, reply.length);
-                unread = all;
-            }
-        }
-
-        private void checkInTime() {
-            if (System.nanoTime() - unreadSince > LATE_NANOS) {
-                late = true;
+                // What the app's USB reader thread does with the bytes it receives.
+                transport.onData(reply);
             }
         }
 
@@ -236,8 +260,9 @@ final class FlasherVectors {
         }
 
         @Override
-        public void setDTRandRTS(boolean dtr, boolean rts) {
-            transcript.add(Json.obj().put("event", "lines").put("dtr", dtr).put("rts", rts));
+        public void setControlLines(EnumSet<ControlLine> lines) {
+            transcript.add(Json.obj().put("event", "lines").put("dtr", lines.contains(ControlLine.DTR))
+                    .put("rts", lines.contains(ControlLine.RTS)));
         }
 
         private void receive(byte b) {

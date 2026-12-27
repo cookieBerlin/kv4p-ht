@@ -22,9 +22,9 @@ struct ScenarioTests {
         #expect(hello.version.windowSize == 512)
     }
 
-    @Test("without a radio module the configuration is not applied at boot")
+    @Test("firmware 17 without a radio module does not apply the configuration at boot")
     func noRadioModuleAtBoot() throws {
-        var simulator = RadioSimulator(scenario: .noRadioModule)
+        var simulator = RadioSimulator(scenario: .noRadioModule17)
         guard case .hello(let hello) = try #require(try events(simulator.connect(at: .zero)).first) else {
             Issue.record("no HELLO")
             return
@@ -36,9 +36,9 @@ struct ScenarioTests {
     }
 
     /// The firmware retries SA818 commands forever (`while (!sa818.filters(...))`).
-    @Test("without a radio module the first desired state stalls the device")
+    @Test("with firmware 17 and no radio module the first desired state stalls the device")
     func noRadioModuleStalls() throws {
-        var simulator = RadioSimulator(scenario: .noRadioModule)
+        var simulator = RadioSimulator(scenario: .noRadioModule17)
         _ = simulator.connect(at: .zero)
         #expect(!simulator.isStalled)
         #expect(simulator.receive(FrameEncoder.desiredState(desiredState(sequence: 1)), at: .ms(10)).isEmpty)
@@ -51,7 +51,7 @@ struct ScenarioTests {
 
     @Test("a module that stops responding stalls on the next radio command only")
     func moduleStopsResponding() throws {
-        var scenario = Scenario()
+        var scenario = Scenario.firmware17
         scenario.faults.radioModuleStopsResponding = true
         var simulator = RadioSimulator(scenario: scenario)
         let sessionOnly = FrameEncoder.desiredState(RadioState(sequence: 0, flags: [.enableStatusReports]))

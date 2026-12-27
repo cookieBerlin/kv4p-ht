@@ -35,33 +35,32 @@ devices without certification. On a Mac, both Bluetooth LE and USB work.
 
 ## Which firmware do I need?
 
-The nightly build of the kv4p HT project, which the Mac app contains. The app shows a notice
-if your radio has another one.
+Firmware 19, which the Mac app contains and which the current Android app uses too.
 
-Careful with version 17: two firmwares report it. The released one, which the Android app 2.0
-ships, sends its voice as Opus and has no Bluetooth LE. The nightly build sends it as ADPCM, has
-Bluetooth LE and FreeDV, and works with this app. The feature flag for FreeDV tells them
-apart, which is how the app recognises and refuses the released one: with it, the app would
-play nothing and PTT would transmit silence.
+The app also works with the nightly build of firmware 17, which reports version 17 but has the FreeDV
+modem, and recommends the update. It refuses the released firmware 17, which sends its voice as Opus and
+has no Bluetooth LE: the app would play nothing and PTT would transmit silence. Older firmware is refused
+as well.
 
-| App | Firmware 15 | Firmware 17 | Nightly build |
-|---|---|---|---|
-| This app | no connection | refused | ✅ USB and Bluetooth LE |
-| Android 1.9.5–1.9.9.3 | ✅ | no connection | no connection |
-| Android 2.0 | no connection, offers an update | ✅ USB | connects, no voice |
-| Android nightly | no connection, offers an update | connects, no voice | ✅ USB and Bluetooth LE |
+| This app with | |
+|---|---|
+| Firmware 19 | ✅ USB and Bluetooth LE |
+| Nightly build of firmware 17 | ✅ USB and Bluetooth LE, update recommended |
+| Released firmware 17 | refused |
+| Firmware 16 or older | refused |
 
-This comes from the source and the published firmware; only this app with the current source has
-been tried on a radio.
+This comes from the source; firmware 19 has not yet been tried with this app on a radio.
 
 ## Can I update the firmware from the Apple app?
 
 On a Mac, yes: connect the radio by USB and choose **Update firmware…**
-([Firmware updates](manual.md#firmware-updates)). You choose between the nightly build for this
-app and firmware 17, to go back to the Android app. On iPhone and iPad this is not possible because
-iOS does not allow access to the radio's USB port; use a Mac or the Android nightly app. The
-project's [web flasher](https://kv4p.com/firmware.html) offers only firmware 17, which this app
-refuses.
+([Firmware updates](manual.md#firmware-updates)). On iPhone and iPad this is not possible because
+iOS does not allow access to the radio's USB port; use a Mac or the Android app.
+
+## Why can't my iPhone find the radio after I used it over USB?
+
+Firmware 19 switches Bluetooth LE off as soon as an app talks to it over USB. Switch the radio off
+and on again.
 
 ## Can I transmit with the keyboard on a Mac?
 
@@ -102,7 +101,7 @@ itself; use a second Mac, iPhone/iPad or the Android app.
 FreeDV 2400B only, the mode the firmware's modem implements, as in the Android
 app. The app uses Codec2 1.2.0 in mode 1300, built from the same upstream
 source as the Android app ([ADR-0027](adr/0027-freedv-voice-and-codec2-vendoring.md)).
-The firmware for this app has the modem ([Which firmware do I need?](#which-firmware-do-i-need)).
+Firmware 19 has the modem ([Which firmware do I need?](#which-firmware-do-i-need)).
 
 ## Why do I hear audio a moment after the squelch opens?
 

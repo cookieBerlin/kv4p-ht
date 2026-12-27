@@ -57,9 +57,9 @@ struct RadioViewModelTests {
     @Test("connecting shows the radio and its frequency")
     func connect() async {
         let model = await connected()
-        #expect(model.statusText == "Connected")
+        #expect(model.statusText == "Connected to kv4p-vhf-5D1234")
         #expect(!model.canConnect)
-        #expect(model.firmwareText == "Firmware 17 · VHF 134–174 MHz")
+        #expect(model.firmwareText == "Firmware 19 · VHF 134–174 MHz")
         #expect(model.frequencyText == "144.0000")
         #expect(model.isWideBandwidth)
         #expect(model.isHighPower)
@@ -171,14 +171,14 @@ struct RadioViewModelTests {
         arguments: [
             (
                 RadioFailure.helloTimeout,
-                "The radio did not answer. Check that it is on and has the firmware for this app."
+                "The radio did not answer. Check that it is on and has current firmware."
             ),
-            (.invalidHello, "The firmware of the radio is too old. Update it to the firmware for this app."),
-            (.firmwareTooOld(16), "Firmware 16 is too old. Update it to the firmware for this app."),
+            (.invalidHello, "This app cannot read the radio's firmware. Update it to firmware 19."),
+            (.firmwareTooOld(16), "Firmware 16 is too old. Update it to firmware 19."),
             (
                 .firmwareForAndroid,
-                "This radio has the firmware for the Android app, with which this app has no sound. "
-                    + "Update it to the firmware for this app."
+                "This radio has firmware 17 without the FreeDV modem, with which this app has no sound. "
+                    + "Update it to firmware 19."
             ),
             (.radioModuleNotFound, "The SA818 radio module did not respond. Restart the radio."),
             (
@@ -190,7 +190,7 @@ struct RadioViewModelTests {
             (
                 .transport(.serviceNotFound),
                 "This device is not a kv4p HT, or its firmware has no Bluetooth LE service. "
-                    + "Update it to the firmware for this app."
+                    + "Update it to firmware 19."
             ),
             (.transport(.connectionLost), "The connection to the radio was lost."),
             (.transport(.portUnavailable(path: "/dev/cu.x", errno: 16)), "/dev/cu.x cannot be opened."),
@@ -251,6 +251,6 @@ struct RadioViewModelTests {
     @Test("UHF firmware text")
     func uhf() async {
         let model = await connected(.uhf)
-        #expect(model.firmwareText == "Firmware 17 · UHF 400–480 MHz")
+        #expect(model.firmwareText == "Firmware 19 · UHF 400–480 MHz")
     }
 }

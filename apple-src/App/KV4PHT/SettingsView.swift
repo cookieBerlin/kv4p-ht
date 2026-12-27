@@ -1,4 +1,5 @@
 import KV4PFlasher
+import KV4PProtocol
 import KV4PRadio
 import SwiftUI
 
@@ -218,16 +219,17 @@ private struct SettingsPageStyle: ViewModifier {
     }
 }
 
-/// `FirmwareActivity`: flashes the firmware the user chooses, with progress and the result.
+/// `FirmwareActivity`: flashes the bundled firmware (ADR-0084), with progress and the result.
 struct FirmwareUpdateRow: View {
     let model: RadioViewModel
-    @State private var isChoosing = false
+    @State private var isConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if model.offersFirmwareSettings {
                 Text("The radio needs a firmware update.").foregroundStyle(Color.strongOrange)
             }
+            FirmwareWarnings(model: model)
             if let hint = model.firmwareUpdateHint {
                 Text(hint).font(.footnote).foregroundStyle(Color.strongSecondary)
             }
@@ -237,92 +239,72 @@ struct FirmwareUpdateRow: View {
             case .flashing(let percent):
                 ProgressView(value: Double(percent), total: 100) { Text("Updating firmware… \(percent) %") }
             case .finished: Label("Firmware updated and verified.", systemImage: "checkmark.circle")
-            case .finishedForAndroid:
-                Label(
-                    "Firmware updated and verified. The radio is now set up for the Android app.",
-                    systemImage: "checkmark.circle"
-                )
             case .failed(let message): Text(message).foregroundStyle(Color.strongRed)
             }
-            Button("Update firmware…") { isChoosing = true }
+            Button("Update firmware…") { isConfirming = true }
                 .disabled(!model.canUpdateFirmware)
         }
-        .sheet(isPresented: $isChoosing) {
-            FirmwareChoiceSheet(model: model)
-        }
-    }
-}
-
-/// The firmwares the app contains; the one for this app is preselected (ADR-0049).
-struct FirmwareChoiceSheet: View {
-    let model: RadioViewModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var chosen: FirmwareChoice.ID?
-
-    private var selection: FirmwareChoice? {
-        model.firmwareChoices.first { $0.id == chosen } ?? model.firmwareChoices.first
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Choose the firmware").font(.headline)
-            ForEach(model.firmwareChoices) { choice in
-                Button {
-                    chosen = choice.id
-                } label: {
-                    row(choice)
-                }
-                .buttonStyle(.plain)
-            }
+        .alert("Update the firmware?", isPresented: $isConfirming) {
+            Button("Flash") { Task { await model.updateFirmware() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
             Text(
                 model.canConfigureSimulator
                     ? "This changes the simulated radio. No real radio is changed."
-                    : "This replaces the firmware on your kv4p HT. Keep the USB cable connected until the update is finished."
+                    : "This writes firmware \(KV4P.packagedFirmwareVersion) to your kv4p HT. Keep the USB cable connected until the update is finished."
             )
-            .font(.footnote)
-            .foregroundStyle(Color.strongSecondary)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Flash") {
-                    guard let selection else { return }
-                    dismiss()
-                    Task { await model.updateFirmware(to: selection) }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(selection == nil)
-            }
         }
-        .padding()
-        .frame(minWidth: 460)
-    }
-
-    private func row(_ choice: FirmwareChoice) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: choice.id == selection?.id ? "largecircle.fill.circle" : "circle")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(choice.title).fontWeight(.semibold)
-                Text(choice.suitability).foregroundStyle(
-                    choice.isForThisApp ? Color.strongSecondary : Color.strongOrange
-                )
-                ForEach(choice.details, id: \.self) {
-                    Text($0).font(.caption.monospaced()).foregroundStyle(Color.strongSecondary).textSelection(.enabled)
-                }
-            }
-        }
-        .contentShape(Rectangle())
     }
 }
 
-/// iOS: the app cannot reach the radio's USB port, so it points to a Mac, the Android nightly app and the manual.
+/// What the radio says about its firmware and board configuration. An icon goes with the colour.
+struct FirmwareWarnings: View {
+    let model: RadioViewModel
+
+    var body: some View {
+        ForEach([model.boardConfigurationWarning, model.firmwareRecommendation].compactMap(\.self), id: \.self) {
+            warning in
+            Label(warning, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Color.strongOrange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The warnings on the main screen, with the way to the update.
+struct FirmwareAdvice: View {
+    let model: RadioViewModel
+    #if os(macOS)
+        @Environment(\.openSettings) private var openSettings
+    #endif
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FirmwareWarnings(model: model)
+            if model.firmwareRecommendation != nil {
+                #if os(macOS)
+                    Button("Open Settings") {
+                        model.requestFirmwareSettings()
+                        openSettings()
+                    }
+                #else
+                    if let manual = URL(string: FirmwareHelp.manualAddress) {
+                        Link("Firmware updates in the manual", destination: manual)
+                    }
+                #endif
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// iOS: the app cannot reach the radio's USB port, so it points to a Mac, the Android app and the manual.
 struct FirmwareElsewhereNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The radio needs a firmware update.").foregroundStyle(Color.strongOrange)
             Text(
-                "Connect the radio by USB to a Mac with this app and choose the firmware for this app there. The Android nightly app can write it too."
+                "Connect the radio by USB to a Mac with this app and update the firmware there. The Android app can write it too."
             )
             .foregroundStyle(Color.strongSecondary)
             if let manual = URL(string: FirmwareHelp.manualAddress) {

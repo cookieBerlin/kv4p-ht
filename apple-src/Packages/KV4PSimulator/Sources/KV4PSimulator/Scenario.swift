@@ -11,6 +11,10 @@ public struct Scenario: Equatable, Sendable {
     /// The squelch of a new device, 0 as in the firmware.
     public var startSquelch: UInt8 = 0
     public var features: FirmwareFeatures = [.highLowPower, .esp32AFSK, .freeDV2400B]
+    /// The board configuration (NVS) is missing; firmware 19 tells.
+    public var isNVSMissing = false
+    /// The crash summary that firmware 19 sends after `HELLO`; `nil` without a crash.
+    public var crashReport: String?
     public var windowSize = Firmware.usbWindowSize
     /// Desired state stored in flash; `nil` for a new device.
     public var storedState: RadioState?
@@ -23,13 +27,33 @@ public struct Scenario: Equatable, Sendable {
     public static let uhf = Scenario().with { $0.moduleType = .sa818UHF }
     public static let ble = Scenario().with { $0.windowSize = Firmware.bleWindowSize }
     public static let noRadioModule = Scenario().with { $0.radioModuleStatus = .notFound }
-    /// A later firmware that happens to lack the FreeDV 2400B modem, which firmware 17 for this app always has.
+    /// The nightly build of firmware 17 with the FreeDV modem, which earlier testers have flashed.
+    public static let firmware17 = Scenario().with { $0.firmwareVersion = KV4P.minimumFirmwareVersion }
+    public static let noRadioModule17 = firmware17.with { $0.radioModuleStatus = .notFound }
+    /// A later firmware that happens to lack the FreeDV 2400B modem, which firmware 19 has.
     public static let noFreeDVModem = ble.with {
         $0.firmwareVersion = Firmware.version + 1
         $0.features.remove(.freeDV2400B)
     }
-    /// The released firmware 17: Opus voice for the Android app, without the FreeDV bit (ADR-0049).
-    public static let androidFirmware = ble.with { $0.features.remove(.freeDV2400B) }
+    /// The released firmware 17: Opus voice for the Android app, without the FreeDV bit (ADR-0084).
+    public static let androidFirmware = ble.with {
+        $0.firmwareVersion = KV4P.minimumFirmwareVersion
+        $0.features.remove(.freeDV2400B)
+    }
+
+    /// The firmware behaves like 19 or later.
+    var isFirmware19: Bool { firmwareVersion >= Firmware.firstNamedVersion }
+
+    /// `formatDeviceName`; `nil` with firmware 17, which sends none.
+    var deviceName: String? {
+        isFirmware19 ? "kv4p-\(moduleType == .sa818UHF ? "uhf" : "vhf")-\(Firmware.deviceId)" : nil
+    }
+
+    /// The feature bits of `HELLO`.
+    var reportedFeatures: FirmwareFeatures {
+        guard isFirmware19 else { return features }
+        return features.union(isNVSMissing ? [.nvsStatus, .nvsMissing] : .nvsStatus)
+    }
 
     /// `moduleMinRadioFreq()` … `moduleMaxRadioFreq()`, MHz.
     var frequencyRange: ClosedRange<Float> { moduleType.frequencyRange }

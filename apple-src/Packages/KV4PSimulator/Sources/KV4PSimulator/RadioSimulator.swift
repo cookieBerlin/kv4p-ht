@@ -10,8 +10,8 @@ public struct TransmittedPacket: Equatable, Sendable {
 }
 
 /// In-process simulation of the device side of the protocol, deterministic and driven by explicit time
-/// (ADR-0014 A). It reproduces firmware 17 for one session: `HELLO` on connect, desired-state handling,
-/// status reports, `WINDOW_UPDATE` for every frame, the TX watchdog and runaway TX protection.
+/// (ADR-0014 A). It reproduces firmware 19, or 17 by the scenario's version, for one session: `HELLO` on connect,
+/// desired-state handling, status reports, `WINDOW_UPDATE` for every frame, the TX watchdog and runaway TX protection.
 ///
 /// Every call takes the time since power-on and returns the bytes the device writes to the host. Times
 /// must not decrease. Deadlines that pass between calls (status reports, watchdog) are processed in order.
@@ -20,7 +20,8 @@ public struct TransmittedPacket: Equatable, Sendable {
 /// carrier's voice frames replace the RX audio, and a signal without them keeps the squelch closed.
 ///
 /// Not simulated yet: the FreeDV modem itself, the AX.25 TX scheduler (accepted
-/// packets are recorded in `transmittedPackets`) and the physical PTT button.
+/// packets are recorded in `transmittedPackets`), the physical PTT buttons and the time the SA818 takes to apply a
+/// configuration.
 public struct RadioSimulator: Sendable {
     public let scenario: Scenario
     public private(set) var now = Duration.zero
@@ -44,6 +45,7 @@ public struct RadioSimulator: Sendable {
     private var radioResponds: Bool
     private var radioConfigApplied = false
     private var filtersApplied = false
+    private var lastError: UInt8 = 0
     private var mode = DeviceMode.stopped
     private var stateDirty = false
     private var lastReport = Duration.zero
@@ -65,7 +67,7 @@ public struct RadioSimulator: Sendable {
         desired = Self.bootState(scenario)
         applied.memoryId = desired.memoryId
         radioResponds = scenario.radioModuleStatus == .found
-        if radioResponds {
+        if radioResponds || scenario.isFirmware19 {
             reconcile(sendReport: false)
         }
         radioResponds = radioResponds && !scenario.faults.radioModuleStopsResponding
@@ -74,16 +76,24 @@ public struct RadioSimulator: Sendable {
     /// The state the device would report now.
     public var deviceState: DeviceState {
         var radio = applied
-        radio.sequence = desired.sequence
+        if !scenario.isFirmware19 {
+            radio.sequence = desired.sequence
+        }
         radio.flags = desired.flags.union(sessionFlags)
-        if !isSignalOpen {
+        if !isSignalOpen, !isSquelchOverridden {
             radio.flags.insert(.squelched)
         }
         if mode == .tx {
             radio.flags.insert(.txActive)
         }
         let rssi = radio.flags.contains(.rssiEnabled) ? carrier?.rssi ?? 0 : 0
-        return DeviceState(radio: radio, radioModuleStatus: scenario.radioModuleStatus, mode: mode, latestRssi: rssi)
+        return DeviceState(
+            radio: radio,
+            radioModuleStatus: scenario.radioModuleStatus,
+            mode: mode,
+            lastError: lastError,
+            latestRssi: rssi
+        )
     }
 
     /// The transport connected (BLE: notify subscription); the device sends `HELLO`.
@@ -92,7 +102,8 @@ public struct RadioSimulator: Sendable {
             simulator.parser = HostFrameParser()
             simulator.isConnected = true
             let faults = simulator.scenario.faults
-            return faults.omitsHello ? [] : faults.garbageBeforeHello + DeviceFrameEncoder.hello(simulator.hello)
+            return faults.omitsHello
+                ? [] : faults.garbageBeforeHello + DeviceFrameEncoder.hello(simulator.hello) + simulator.crashDump
         }
     }
 
@@ -177,7 +188,7 @@ public struct RadioSimulator: Sendable {
             deadlines.append(lastRXAudio + rxPeriod)
         }
         if mode == .tx {
-            deadlines.append(lastTXAudio + Firmware.txAudioTimeout)
+            deadlines.append(lastTXAudio + txAudioTimeout)
             deadlines.append(txStart + Firmware.runawayTX + .milliseconds(1))
         }
         return deadlines.min()
@@ -192,6 +203,15 @@ public struct RadioSimulator: Sendable {
 
     /// `sendAudio()` streams only to sessions with `RX_AUDIO_OPEN`, and not while transmitting.
     private var streamsAudio: Bool { isConnected && sessionFlags.contains(.rxAudioOpen) && mode != .tx }
+
+    private var txAudioTimeout: Duration {
+        Firmware.txAudioTimeout(
+            blocks: scenario.isFirmware19 ? Firmware.txAudioTimeoutBlocks19 : Firmware.txAudioTimeoutBlocks17
+        )
+    }
+
+    /// `HOST_STATE_SQ_OPEN_OVERRIDE`, which only firmware 19 knows.
+    private var isSquelchOverridden: Bool { sessionFlags.contains(.squelchOpenOverride) }
 
     /// One block per `audioBlockPeriod`, counted from the moment streaming starts.
     private mutating func rxAudioLoop() -> [UInt8] {
@@ -225,7 +245,9 @@ public struct RadioSimulator: Sendable {
 
     /// `sendDigitalFrame()`: only frames the modem decoded; nothing while squelched.
     private mutating func nextVoiceFrame() -> [UInt8] {
-        guard isSignalOpen, let frames = carrier?.voiceFrames else { return [] }
+        guard isSignalOpen || isSquelchOverridden, let frames = carrier?.voiceFrames, !frames.isEmpty else {
+            return []
+        }
         defer { voiceFrameIndex = (voiceFrameIndex + 1) % frames.count }
         return DeviceFrameEncoder.rxDigital(frames[voiceFrameIndex % frames.count])
     }
@@ -234,7 +256,7 @@ public struct RadioSimulator: Sendable {
     private mutating func nextRXSamples() -> [Int16] {
         (0..<KV4P.audioBlockSamples).map { _ in
             defer { toneIndex = (toneIndex + 1) % KV4P.audioSampleRate }
-            guard isSignalOpen, let carrier else { return 0 }
+            guard isSignalOpen || isSquelchOverridden, let carrier else { return 0 }
             let noisy = Int(carrier.sample(toneIndex)) + noise.next(level: carrier.noiseAmplitude)
             return Int16(clamping: noisy)
         }
@@ -242,7 +264,7 @@ public struct RadioSimulator: Sendable {
 
     private mutating func txAudioLoop() {
         guard mode == .tx else { return }
-        if desired.flags.contains(.pttRequested), now - lastTXAudio >= Firmware.txAudioTimeout {
+        if desired.flags.contains(.pttRequested), now - lastTXAudio >= txAudioTimeout {
             releaseHostPTT()
         } else if now - txStart > Firmware.runawayTX {
             releaseHostPTT()
@@ -280,9 +302,11 @@ public struct RadioSimulator: Sendable {
                 apply(state)
             }
         case .command(.txAudio, let payload):
-            if mode == .tx, !desired.flags.contains(.freeDV2400B), !payload.isEmpty {
+            // Firmware 19 takes whole blocks only, several in one frame.
+            let isWhole = !scenario.isFirmware19 || payload.count.isMultiple(of: KV4P.audioBlockBytes)
+            if mode == .tx, !desired.flags.contains(.freeDV2400B), !payload.isEmpty, isWhole {
                 lastTXAudio = now
-                transmittedAudioBlocks += 1
+                transmittedAudioBlocks += scenario.isFirmware19 ? payload.count / KV4P.audioBlockBytes : 1
                 lastTransmittedAudio = payload
             }
         case .command(.txAX25, let payload):
@@ -303,7 +327,11 @@ public struct RadioSimulator: Sendable {
     private mutating func apply(_ incoming: RadioState) {
         let oldSessionFlags = sessionFlags
         sessionFlags = incoming.flags.intersection(.sessionScope)
-        let globalStateChanged = incoming.sequence > desired.sequence
+        if !scenario.isFirmware19 {
+            sessionFlags.remove(.squelchOpenOverride)
+        }
+        // Firmware 19 takes every state newer than the applied one, so that a failed one can be sent again.
+        let globalStateChanged = incoming.sequence > (scenario.isFirmware19 ? applied.sequence : desired.sequence)
         if globalStateChanged {
             desired = incoming
             desired.flags.formIntersection(.globalScope)
@@ -325,22 +353,35 @@ public struct RadioSimulator: Sendable {
 
     // MARK: - Radio
 
-    /// `reconcileDesiredState()`. Every SA818 command stalls the device if the module does not respond.
+    /// `reconcileDesiredState()`. With firmware 17 every SA818 command stalls the device if the module does not
+    /// respond; 19 reports the failure instead and only transmits once the configuration is applied.
     private mutating func reconcile(sendReport: Bool = true) {
         let filters = desired.flags.intersection(.filters)
         if !filtersApplied || filters != applied.flags.intersection(.filters) {
-            guard radioResponds else { return stall() }
+            // Firmware 19 filters by itself.
+            guard radioResponds || scenario.isFirmware19 else { return stall() }
             applied.flags = applied.flags.subtracting(.filters).union(filters)
             filtersApplied = true
         }
+        lastError = 0
         if desired.flags.contains(.radioConfigValid), radioConfigChanged {
-            guard radioResponds else { return stall() }
-            let flags = applied.flags
-            applied = desired
-            applied.flags = flags.union(.radioConfigValid)
-            radioConfigApplied = true
+            if radioResponds {
+                let (flags, sequence) = (applied.flags, applied.sequence)
+                applied = desired
+                applied.flags = flags.union(.radioConfigValid)
+                applied.sequence = sequence
+                radioConfigApplied = true
+            } else {
+                guard scenario.isFirmware19 else { return stall() }
+                lastError = 1
+            }
         }
-        setMode(desired.flags.isSuperset(of: [.pttRequested, .txAllowed]) ? .tx : idleMode)
+        let isReady = !scenario.isFirmware19 || !(desired.flags.contains(.radioConfigValid) && radioConfigChanged)
+        if isReady {
+            applied.sequence = desired.sequence
+        }
+        let keys = desired.flags.isSuperset(of: [.pttRequested, .txAllowed]) && isReady
+        setMode(keys ? .tx : idleMode)
         if sendReport {
             stateDirty = true
         }
@@ -385,9 +426,15 @@ public struct RadioSimulator: Sendable {
             moduleType: scenario.moduleType,
             minRadioFreq: range.lowerBound,
             maxRadioFreq: range.upperBound,
-            features: scenario.features
+            features: scenario.reportedFeatures
         )
-        return Hello(version: version, deviceState: deviceState)
+        return Hello(version: version, deviceState: deviceState, name: scenario.deviceName)
+    }
+
+    /// `ResetDiagnostics::dump`, sent after `HELLO`.
+    private var crashDump: [UInt8] {
+        guard scenario.isFirmware19, let report = scenario.crashReport else { return [] }
+        return DeviceFrameEncoder.crashDump(report)
     }
 
     /// `loadPersistedRadioState()`.

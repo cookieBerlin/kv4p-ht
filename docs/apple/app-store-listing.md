@@ -68,7 +68,7 @@ No account, no ads, no tracking. The developer collects no data. The app is free
 the source code is on GitHub.
 
 REQUIREMENTS
-• A kv4p HT radio with the firmware for this app, the nightly build of the kv4p HT project. The Mac app can write it.
+• A kv4p HT radio with firmware 19 (or the nightly build of 17). The Mac app can write it.
 • A valid amateur radio licence to transmit. Receiving works without one.
 
 ## Keywords (100)

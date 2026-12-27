@@ -74,6 +74,33 @@ struct BLETransportTests {
         #expect(central.commands.contains(.write(Array(repeating: 7, count: 244), withResponse: false)))
     }
 
+    @Test("the frames of TX audio follow the largest write of the connection")
+    func txAudioFrames() async throws {
+        let transport = BLETransport(central: FakeCentral())
+        #expect(await transport.txAudioFramesPerPacket == 1)  // not connected
+        try await transport.connect()
+        #expect(await transport.txAudioFramesPerPacket == 1)  // 244 bytes
+    }
+
+    @Test("a large packet takes several blocks, with or without response", arguments: [true, false])
+    func largePackets(withoutResponse: Bool) async throws {
+        let central = FakeCentral { command in
+            command == .discoverCharacteristics
+                ? [
+                    .characteristicsDiscovered(
+                        BLECharacteristics(
+                            supportsWriteWithoutResponse: withoutResponse,
+                            maximumWriteWithoutResponseLength: 514,
+                            maximumWriteWithResponseLength: 512
+                        )
+                    )
+                ] : FakeCentral.kv4p(command)
+        }
+        let transport = BLETransport(central: central)
+        try await transport.connect()
+        #expect(await transport.txAudioFramesPerPacket == 3)
+    }
+
     @Test("disconnect cancels the connection")
     func disconnect() async throws {
         let central = FakeCentral()

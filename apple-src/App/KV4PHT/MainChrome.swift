@@ -449,6 +449,9 @@ struct BottomBar: View {
     #endif
 
     @ViewBuilder private var firmware: some View {
+        if model.firmwareRecommendation != nil || model.boardConfigurationWarning != nil {
+            FirmwareAdvice(model: model).padding(.horizontal).padding(.vertical, 8)
+        }
         if model.needsFirmwareUpdateElsewhere {
             FirmwareElsewhereNotice().padding(.horizontal).padding(.vertical, 8)
         } else if model.offersFirmwareSettings {
