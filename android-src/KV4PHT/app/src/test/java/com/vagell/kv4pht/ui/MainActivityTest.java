@@ -37,6 +37,7 @@ import com.vagell.kv4pht.data.ChannelMemory;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -378,10 +379,20 @@ public class MainActivityTest {
     }
 
     /** Waits until the loads and settings queued so far are done. */
+    /**
+     * Waits for what creating the activity started: the memories are loaded on one executor, which then has the
+     * settings read on another. A late read would apply the stored group in the middle of a test.
+     */
     private static void settle(MainActivity activity) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         ((MainViewModel) field(activity, "viewModel")).loadDataAsync(done::countDown);
         assertTrue(done.await(10, TimeUnit.SECONDS));
+        ThreadPoolExecutor pool = (ThreadPoolExecutor) field(activity, "threadPoolExecutor");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (pool.getCompletedTaskCount() < pool.getTaskCount()) {
+            assertTrue("Background work did not finish", System.nanoTime() < deadline);
+            Thread.sleep(5);
+        }
         ShadowLooper.idleMainLooper();
     }
 

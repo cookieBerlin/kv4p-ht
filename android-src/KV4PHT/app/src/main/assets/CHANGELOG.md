@@ -4,6 +4,9 @@
 
 ### Added
 
+- A *Map* page with your memories and the APRS stations heard, or both as a list by distance. Before
+  the first map from OpenStreetMap is loaded, the app says what its server learns and asks. It can be
+  switched off under *Settings*, *Pages*.
 - A simulated radio to try the app without hardware: choose *Simulator* under *Connect radio*. It receives
   signals and APRS packets, answers your chat messages, and nothing is transmitted or sent to the internet.
   What it sends and receives is marked *Simulator* and cannot be sent again over a real radio.
@@ -31,6 +34,7 @@
 
 ### Changed
 
+- The download is larger, about 16 MB more, for the map.
 - The permission for notifications is asked once when a radio connects, or when you first open the
   chats or switch notifications on, no longer at the start.
 - APRS: the *Message filter* setting is now *Only for me* in the filter of the list.

@@ -156,6 +156,7 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
     private AprsPage aprsPage;
+    private MapPage mapPage;
 
     private final ThreadPoolExecutor threadPoolExecutor = new ThreadPoolExecutor(2, 10, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
 
@@ -222,18 +223,7 @@ public class MainActivity extends AppCompatActivity {
         memoriesAdapter = new MemoriesAdapter(new MemoriesAdapter.MemoryListener() {
             @Override
             public void onMemoryClick(ChannelMemory memory) {
-                // Actually tune to it.
-                if (radioAudioService != null && radioAudioService.getMode() == RadioMode.SCAN) {
-                    radioAudioService.setScanning(false);
-                    setScanningUi(false);
-                }
-                if (radioAudioService != null) {
-                    radioAudioService.tuneToMemory(memory);
-                }
-
-                // Highlight the tapped memory, unhighlight all the others.
-                viewModel.highlightMemory(memory);
-                memoriesAdapter.notifyDataSetChanged();
+                tuneToTappedMemory(memory);
             }
 
             @Override
@@ -314,15 +304,12 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        setUpMap();
+
         // Set up behavior on the bottom nav
         BottomNavigationView bottomNav = findViewById(R.id.bottomNavigationView);
         bottomNav.setOnNavigationItemSelectedListener(menuItem -> {
-            int itemId = menuItem.getItemId();
-            if (itemId == R.id.voice_mode) {
-                showScreen(ScreenType.SCREEN_VOICE);
-            } else if (itemId == R.id.text_chat_mode) {
-                showScreen(ScreenType.SCREEN_CHAT);
-            }
+            onNavigation(menuItem.getItemId());
             return true;
         });
         attachListeners();
@@ -335,6 +322,36 @@ public class MainActivity extends AppCompatActivity {
         viewModel.loadDataAsync(this::applySettings);
         WhatsNew.offerAfterUpdate(this);
         CrashQuestion.askAfterCrash(this);
+    }
+
+    private void onNavigation(int itemId) {
+        if (itemId == R.id.voice_mode) {
+            showScreen(ScreenType.SCREEN_VOICE);
+        } else if (itemId == R.id.text_chat_mode) {
+            showScreen(ScreenType.SCREEN_CHAT);
+        } else if (itemId == R.id.map_mode) {
+            showScreen(ScreenType.SCREEN_MAP);
+        }
+    }
+
+    private void setUpMap() {
+        mapPage = new MapPage(this, new MapHost(), viewModel.getAppDb(), MapLibreEngine::new);
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (mapPage != null) mapPage.onLowMemory();
+    }
+
+    private void applyMapSettings(Map<String, String> settings) {
+        mapPage.applySettings(settings);
+        BottomNavigationView navigation = findViewById(R.id.bottomNavigationView);
+        navigation.getMenu().findItem(R.id.map_mode).setVisible(mapPage.isEnabled());
+        if (!mapPage.isEnabled() && activeScreenType == ScreenType.SCREEN_MAP) {
+            showScreen(ScreenType.SCREEN_VOICE);
+            navigation.setSelectedItemId(R.id.voice_mode);
+        }
     }
 
     final MainActivity context = this;
@@ -625,6 +642,7 @@ public class MainActivity extends AppCompatActivity {
                     aprsAdapter.setAprsFeed(aprsFeed);
                     aprsAdapter.notifyDataSetChanged();
                     aprsPage.onFeed(aprsFeed);
+                    mapPage.onPackets();
                     if (autoScroll && aprsFeed != null && !aprsFeed.isEmpty()) {
                         aprsRecyclerView.scrollToPosition(aprsFeed.size() - 1);
                     } else {
@@ -790,6 +808,7 @@ public class MainActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         radioControls.onConfigurationChanged(newConfig);
+        mapPage.onConfigurationChanged(newConfig);
     }
 
     private void openChatOf(Intent intent) {
@@ -803,6 +822,7 @@ public class MainActivity extends AppCompatActivity {
     private void refreshRadioControls() {
         if (radioControls != null) radioControls.refresh();
         if (aprsPage != null) aprsPage.refresh();
+        if (mapPage != null) mapPage.refresh();
     }
 
     /** What the VFO, step and squelch controls need from this screen. */
@@ -937,7 +957,8 @@ public class MainActivity extends AppCompatActivity {
 
     private enum ScreenType {
         SCREEN_VOICE,
-        SCREEN_CHAT
+        SCREEN_CHAT,
+        SCREEN_MAP
     }
 
     // Keeping the two screen transitions adjacent makes their shared visibility state explicit.
@@ -945,10 +966,14 @@ public class MainActivity extends AppCompatActivity {
     private void showScreen(ScreenType screenType) {
         // This Activity intentionally owns the bottom-navigation screen switching.
         // Controls for voice mode
-        findViewById(R.id.voiceModeLineHolder).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.pttFrame).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.memoriesList).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.voiceModeBottomControls).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
+        int voiceOnly = screenType == ScreenType.SCREEN_VOICE ? VISIBLE : GONE;
+        findViewById(R.id.voiceModeLineHolder).setVisibility(voiceOnly);
+        findViewById(R.id.pttFrame).setVisibility(voiceOnly);
+        findViewById(R.id.memoriesList).setVisibility(voiceOnly);
+        findViewById(R.id.voiceModeBottomControls).setVisibility(voiceOnly);
+        // The map has the whole height, without the frequency.
+        findViewById(R.id.frequencyPane).setVisibility(screenType == ScreenType.SCREEN_MAP ? GONE : VISIBLE);
+        if (mapPage != null) mapPage.setShown(screenType == ScreenType.SCREEN_MAP);
 
         // Controls for text mode
         findViewById(R.id.textModeContainer).setVisibility(screenType == ScreenType.SCREEN_CHAT ? VISIBLE : GONE);
@@ -1200,6 +1225,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         aprsPage.applySettings(settings);
+        applyMapSettings(settings);
         if (INTENT_OPEN_CHAT.equals(getIntent().getAction()) && aprsEnabled) {
             showScreen(ScreenType.SCREEN_CHAT);
             openChatOf(getIntent());
@@ -2158,6 +2184,74 @@ public class MainActivity extends AppCompatActivity {
 
         @Override public boolean listenOnly() {
             return listenOnly;
+        }
+
+        @Override public void requestLocation(Runnable granted) {
+            ensurePermissions(List.of(Manifest.permission.ACCESS_FINE_LOCATION), allGranted -> {
+                if (Boolean.TRUE.equals(allGranted)) granted.run();
+            });
+        }
+    }
+
+    /** A memory chosen by hand, in the list of memories or on the map. */
+    private void tuneToTappedMemory(ChannelMemory memory) {
+        if (radioAudioService != null && radioAudioService.getMode() == RadioMode.SCAN) {
+            radioAudioService.setScanning(false);
+            setScanningUi(false);
+        }
+        if (radioAudioService != null) {
+            radioAudioService.tuneToMemory(memory);
+        }
+
+        // Highlight the tapped memory, unhighlight all the others.
+        viewModel.highlightMemory(memory);
+        memoriesAdapter.notifyDataSetChanged();
+    }
+
+    /** What the map page needs from this screen. */
+    private final class MapHost implements MapPage.Host {
+        @Override public String callsign() {
+            return callsign == null ? "" : callsign;
+        }
+
+        @Override public boolean aprsEnabled() {
+            return aprsEnabled;
+        }
+
+        @Override public MapContent.Module radioModule() {
+            if (radioAudioService == null) return null;
+            RadioAudioService.RadioModuleType type = radioAudioService.getRadioType();
+            if (type == RadioAudioService.RadioModuleType.VHF) return MapContent.Module.VHF;
+            return type == RadioAudioService.RadioModuleType.UHF ? MapContent.Module.UHF : null;
+        }
+
+        @Override public float[] receivableRange() {
+            return radioAudioService == null || !radioAudioService.isRadioConnected() ? null
+                : new float[] {radioAudioService.getMinRadioFreq(), radioAudioService.getMaxRadioFreq()};
+        }
+
+        @Override public List<ChannelMemory> memories() {
+            List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+            return memories == null ? new ArrayList<>() : memories;
+        }
+
+        @Override public void tune(ChannelMemory memory) {
+            tuneToTappedMemory(memory);
+        }
+
+        @Override public void showPackets(String station) {
+            showAprs();
+            aprsPage.showPacketsOf(station);
+        }
+
+        @Override public void openChat(String station) {
+            showAprs();
+            aprsPage.openChat(station);
+        }
+
+        private void showAprs() {
+            MainActivity.this.<BottomNavigationView>findViewById(R.id.bottomNavigationView)
+                .setSelectedItemId(R.id.text_chat_mode);
         }
 
         @Override public void requestLocation(Runnable granted) {

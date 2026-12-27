@@ -601,6 +601,8 @@
 
             </androidx.appcompat.widget.LinearLayoutCompat>
 
+                <include layout="@layout/map_page" />
+
             </androidx.appcompat.widget.LinearLayoutCompat> <!-- listPane -->
             </androidx.appcompat.widget.LinearLayoutCompat> <!-- mainPane -->
 
