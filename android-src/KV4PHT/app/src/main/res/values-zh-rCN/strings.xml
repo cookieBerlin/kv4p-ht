@@ -473,4 +473,7 @@
     <string name="settings_rejected">电台拒绝了设置。请重新调谐重试。</string>
     <string name="ptt_unanswered">电台没有开始发射。请再次按 PTT。</string>
     <string name="ptt_waits_for_packet">一个 APRS 数据包正在等待信道空闲。电台在发出它之后才发射你的语音。</string>
+    <string name="aprs_light_no_replies_text">APRS 不自动</string>
+    <string name="aprs_repeater_pause">在中继信道上暂停自动回复。</string>
+    <string name="digipeat_repeater_note">在中继信道上，自动确认回执和数字中继会暂停。</string>
 </resources>

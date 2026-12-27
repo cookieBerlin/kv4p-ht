@@ -921,6 +921,12 @@ public class RadioAudioService extends Service {
             if (!aprsEnabled) {
                 return null; // Null leaves a waiting message for when APRS is on again.
             }
+            if ((purpose == AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT
+                    || purpose == AprsController.RfTransmissionPurpose.DIGIPEATED_PACKET)
+                    && !mayTransmitUnasked()) {
+                // Dropped, not queued: a late reply would surprise everyone (ADR-0088).
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
             if (!canSendOnAir()) {
                 return AprsController.RfTransmission.builder().retryAllowed(false).build();
             }
@@ -4138,6 +4144,23 @@ public class RadioAudioService extends Service {
 
     // Radio transport and TX safety belong to the service, not its APRS callback adapter.
     @SuppressWarnings("java:S3398")
+    /** Transmit and receive differ, as tuned or as the radio still has it (ADR-0088). */
+    public boolean isRepeaterChannel() {
+        RadioModuleController radio = radioModule;
+        return radio != null
+            && (isSplit(radio.getDesiredTxFrequency(), radio.getDesiredRxFrequency())
+                || isSplit(radio.getTxFrequency(), radio.getRxFrequency()));
+    }
+
+    private static boolean isSplit(float txMhz, float rxMhz) {
+        return Math.abs(txMhz - rxMhz) > 0.0001f;
+    }
+
+    /** Whether the app may answer or relay on the tuned channel; not while it is unknown. */
+    private boolean mayTransmitUnasked() {
+        return radioModule != null && radioModule.getDesiredTxFrequency() > 0 && !isRepeaterChannel();
+    }
+
     private boolean txAX25PacketOnFrequency(Packet ax25Packet, float txFrequency) {
         // The radio sends such a frame also while its TX flag is clear, so the app must not.
         if (!aprsEnabled || !canSendOnAir()) {
