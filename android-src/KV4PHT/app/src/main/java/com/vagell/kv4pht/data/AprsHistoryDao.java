@@ -87,4 +87,19 @@ public interface AprsHistoryDao {
     @Query("SELECT COUNT(*) FROM aprs_events e LEFT JOIN aprs_event_flags x ON x.event_id = e.id "
         + "WHERE IFNULL(x.unkept, 0) = 0")
     int storedCount();
+
+    /** The newest events of these types that have a position, for the map. */
+    @Query("SELECT * FROM aprs_events WHERE type IN (:types) AND last_seen_ms >= :sinceMs "
+        + "AND (position_lat != 0 OR position_long != 0) ORDER BY last_seen_ms DESC, id DESC LIMIT :limit")
+    List<AprsEventEntity> positioned(List<Integer> types, long sinceMs, int limit);
+
+    class Frame {
+        @ColumnInfo(name = "event_id") public long eventId;
+        @ColumnInfo(name = "raw_tnc2") public String rawTnc2;
+        @ColumnInfo(name = "raw_ax25") public byte[] rawAx25;
+    }
+
+    /** The packets of these events, oldest first. */
+    @Query("SELECT event_id, raw_tnc2, raw_ax25 FROM aprs_packets WHERE event_id IN (:ids) ORDER BY id")
+    List<Frame> frames(List<Long> ids);
 }
