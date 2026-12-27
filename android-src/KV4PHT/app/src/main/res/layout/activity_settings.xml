@@ -374,16 +374,25 @@
 
                         <AutoCompleteTextView
                             android:id="@+id/aprsVhfBeaconFreqTextView"
-                            android:layout_width="160dp"
+                            android:layout_width="200dp"
                             android:layout_height="wrap_content"
                             android:padding="0dp"
                             android:layout_weight="1"
                             android:inputType="none"
-                            android:text="@string/current"
+                            android:text=""
                             android:textSize="20dp"
                             android:textColor="@color/primary"/>
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/aprsVhfBeaconHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:textColor="@color/over_s9"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -413,16 +422,25 @@
 
                         <AutoCompleteTextView
                             android:id="@+id/aprsUhfBeaconFreqTextView"
-                            android:layout_width="160dp"
+                            android:layout_width="200dp"
                             android:layout_height="wrap_content"
                             android:padding="0dp"
                             android:layout_weight="1"
                             android:inputType="none"
-                            android:text="@string/current"
+                            android:text=""
                             android:textSize="20dp"
                             android:textColor="@color/primary"/>
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/aprsUhfBeaconHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:textColor="@color/over_s9"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

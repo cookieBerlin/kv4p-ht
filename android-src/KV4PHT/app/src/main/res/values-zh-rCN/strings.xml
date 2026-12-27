@@ -127,6 +127,9 @@
     <string name="mine">我的</string>
     <string name="beaconing_aprs_on">正在频率 %1$s 发送 APRS 信标...</string>
     <string name="current">当前频率</string>
+    <string name="beacon_frequency_not_set">未设置（关闭）</string>
+    <string name="beacon_frequency_missing">尚未选择 UHF 信标频率。选择之前不会发送位置信标。</string>
+    <string name="beacon_tuned_channel_warning">信标将在当前调谐的信道上发送，该信道可能是中继台。</string>
     <string name="done">完成</string>
     <string name="module_state_squelched">静噪</string>
     <string name="module_state_tx">发射</string>

@@ -295,14 +295,34 @@ public class RadioAudioServiceTest {
     @Test public void manualBeaconChecksEffectiveTxFrequency() {
         service.setMode(RadioMode.RX);
         service.tuneToFreq("150.0000");
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         assertFalse(service.canTransmitPositionBeacon());
         service.setAprsVhfBeaconFrequency("146.5200");
         assertTrue(service.canTransmitPositionBeacon());
         service.setAprsVhfBeaconFrequency("150.0000");
         assertFalse(service.canTransmitPositionBeacon());
         service.tuneToFreq("146.5200");
-        service.setAprsVhfBeaconFrequency("Current");
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         assertTrue(service.canTransmitPositionBeacon());
+    }
+
+    @Test public void beaconWithoutAChoiceLeavesTheTunedChannel() {
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("150.0000");
+        assertTrue(service.canTransmitPositionBeacon());
+        assertFalse(service.isBeaconFrequencyMissing());
+    }
+
+    @Test public void uhfBeaconStaysOffUntilAFrequencyIsChosen() {
+        selectBand(Protocol.RfModuleType.RF_SA818_UHF, 400f, 480f);
+        service.setMode(RadioMode.RX);
+        service.tuneToFreq("433.0000");
+        service.setAprsBeaconPosition(true);
+        assertTrue(service.isBeaconFrequencyMissing());
+        assertFalse(service.isPositionBeaconOn());
+        assertFalse(service.canTransmitPositionBeacon());
+        service.setAprsUhfBeaconFrequency("433.8000");
+        assertTrue(service.isPositionBeaconOn());
     }
 
     @Test public void manualBeaconUsesFrequencyForConnectedBand() {
@@ -318,6 +338,7 @@ public class RadioAudioServiceTest {
 
     @Test public void manualBeaconRejectsFrequencyFromOtherBand() {
         service.setMode(RadioMode.RX);
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         service.setAprsUhfBeaconFrequency("433.8000");
         assertFalse(service.canTransmitPositionBeacon());
 
@@ -385,6 +406,7 @@ public class RadioAudioServiceTest {
 
     @Test public void outOfBandPositionBeaconStopsBeforeLocationLookup() throws Exception {
         service.setMode(RadioMode.RX);
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         service.setAprsUhfBeaconFrequency("433.8000");
         Field sender = RadioAudioService.class.getDeclaredField("hostToEsp32");
         sender.setAccessible(true);
@@ -410,6 +432,7 @@ public class RadioAudioServiceTest {
 
     @Test public void disallowedPositionBeaconStopsBeforeSubmission() throws Exception {
         service.setMode(RadioMode.RX);
+        service.setAprsVhfBeaconFrequency(BeaconFrequency.TUNED);
         service.tuneToFreq("150.0000");
         Method perform = RadioAudioService.class.getDeclaredMethod("performPositionBeacon", double.class, double.class);
         perform.setAccessible(true);

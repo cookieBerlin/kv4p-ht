@@ -104,7 +104,10 @@
     <string name="vhf_beacon_frequency">VHF beacon frequency</string>
     <string name="uhf_beacon_frequency">UHF beacon frequency</string>
     <string name="beaconing_aprs_on">Beaconing APRS on %1$s...</string>
-    <string name="current">Current</string>
+    <string name="current">Current frequency</string>
+    <string name="beacon_frequency_not_set">Not set (off)</string>
+    <string name="beacon_frequency_missing">No beacon frequency is chosen for UHF. Position beacons stay off until you choose one.</string>
+    <string name="beacon_tuned_channel_warning">Beacons go out on the tuned channel, which may be a repeater.</string>
     <string name="freq_144_3900" translatable="false">144.3900</string>
     <string name="freq_144_5750" translatable="false">144.5750</string>
     <string name="freq_144_6400" translatable="false">144.6400</string>

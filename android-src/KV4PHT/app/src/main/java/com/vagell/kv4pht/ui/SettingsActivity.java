@@ -53,6 +53,7 @@ import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
+import com.vagell.kv4pht.radio.BeaconFrequency;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.repeaterbook.RepeaterBookTokenStore;
 
@@ -337,11 +338,30 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void setDropdownValue(int viewId, String value) {
-        String dropdownValue = value;
-        if ("Current".equals(dropdownValue)) {
-            dropdownValue = getString(R.string.current);
+        this.<AutoCompleteTextView>findViewById(viewId).setText(value, false);
+    }
+
+    /** Shows the frequency beacons go to, without storing it as the user's choice. */
+    private void showBeaconFrequency(int viewId, int hintId, String frequency) {
+        if (frequency == null) {
+            setDropdownValue(viewId, getString(R.string.beacon_frequency_not_set));
+        } else if (BeaconFrequency.isTunedChannel(frequency)) {
+            setDropdownValue(viewId, getString(R.string.current));
+        } else {
+            setDropdownValue(viewId, frequency);
         }
-        this.<AutoCompleteTextView>findViewById(viewId).setText(dropdownValue, false);
+        showBeaconHint(hintId, frequency);
+    }
+
+    private void showBeaconHint(int hintId, String frequency) {
+        TextView hint = findViewById(hintId);
+        if (frequency == null) {
+            hint.setText(R.string.beacon_frequency_missing);
+        } else if (BeaconFrequency.isTunedChannel(frequency)) {
+            hint.setText(R.string.beacon_tuned_channel_warning);
+        }
+        hint.setVisibility(frequency == null || BeaconFrequency.isTunedChannel(frequency)
+            ? View.VISIBLE : View.GONE);
     }
 
     private void setDropdownIfPresent(Map<String, String> settings, String key, int viewId, String suffix) {
@@ -370,11 +390,11 @@ public class SettingsActivity extends AppCompatActivity {
                     // Fall back to the pre-split setting for databases that have not migrated yet.
                     vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY);
                 }
-                setDropdownValue(R.id.aprsVhfBeaconFreqTextView,
-                    vhfBeaconFrequency != null ? vhfBeaconFrequency : getString(R.string.current));
-                setDropdownValue(R.id.aprsUhfBeaconFreqTextView,
-                    settings.getOrDefault(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY,
-                        getString(R.string.current)));
+                showBeaconFrequency(R.id.aprsVhfBeaconFreqTextView, R.id.aprsVhfBeaconHint,
+                    BeaconFrequency.resolve(vhfBeaconFrequency, RadioAudioService.RadioModuleType.VHF));
+                showBeaconFrequency(R.id.aprsUhfBeaconFreqTextView, R.id.aprsUhfBeaconHint,
+                    BeaconFrequency.resolve(settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY),
+                        RadioAudioService.RadioModuleType.UHF));
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_POSITION_ACCURACY, R.id.aprsPositionAccuracyTextView);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_ICON, R.id.aprsIconTextView);
                 this.<AutoCompleteTextView>findViewById(R.id.aprsDestinationFilterTextView).setText(
@@ -569,6 +589,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setAprsVhfBeaconFrequency(String freq) {
         String frequency = normalizeBeaconFrequency(freq);
+        showBeaconHint(R.id.aprsVhfBeaconHint, frequency);
         saveAppSettingAsync(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, frequency);
         if (radioAudioService != null) {
             radioAudioService.setAprsVhfBeaconFrequency(frequency);
@@ -577,6 +598,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setAprsUhfBeaconFrequency(String freq) {
         String frequency = normalizeBeaconFrequency(freq);
+        showBeaconHint(R.id.aprsUhfBeaconHint, frequency);
         saveAppSettingAsync(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY, frequency);
         if (radioAudioService != null) {
             radioAudioService.setAprsUhfBeaconFrequency(frequency);
@@ -584,7 +606,7 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private String normalizeBeaconFrequency(String freq) {
-        return getString(R.string.current).equals(freq) ? "Current" : freq;
+        return getString(R.string.current).equals(freq) ? BeaconFrequency.TUNED : freq;
     }
 
     private void setAprsPositionAccuracy(String accuracy) {

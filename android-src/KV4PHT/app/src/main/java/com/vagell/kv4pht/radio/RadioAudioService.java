@@ -128,7 +128,6 @@ public class RadioAudioService extends Service {
     private static final String MEGAHERTZ = " MHz";
     private static final String MEMORY_FREQUENCY_SUFFIX = MEGAHERTZ + ")";
     private static final String SIMPLEX_PREFIX = "Simplex ";
-    private static final String CURRENT_FREQUENCY = "Current";
     private static final String NOTIFICATION_CHANNEL_ID = "KV4P_HT_RADIO_AUDIO";
 
     // === Constants ===
@@ -262,8 +261,9 @@ public class RadioAudioService extends Service {
     private String lastReconcileLogSummary;
 
     // === APRS State ===
-    private String aprsVhfBeaconFrequency = CURRENT_FREQUENCY;
-    private String aprsUhfBeaconFrequency = CURRENT_FREQUENCY;
+    // Null until the user has chosen; BeaconFrequency holds the default.
+    private String aprsVhfBeaconFrequency;
+    private String aprsUhfBeaconFrequency;
     // Confined to the ordered APRS worker while submitting one app-scheduled beacon.
     private Float aprsBeaconTxOverrideMhz;
     @Getter
@@ -355,6 +355,8 @@ public class RadioAudioService extends Service {
         default void sMeterUpdate(int value) {}
         default void sentAprsBeacon(double latitude, double longitude, String frequencyStr, boolean wasSwitch) {}
         default void unknownLocation() {}
+        default void beaconFrequencyMissing() {}
+        default void aprsPacketActivity() {}
         default void forcedPttStart() {}
         default void forcedPttEnd() {}
         default void beaconNowRequested() {}
@@ -401,22 +403,28 @@ public class RadioAudioService extends Service {
     }
 
     public void setAprsVhfBeaconFrequency(String frequency) {
-        this.aprsVhfBeaconFrequency = frequency != null ? frequency : CURRENT_FREQUENCY;
+        this.aprsVhfBeaconFrequency = frequency;
     }
 
     public void setAprsUhfBeaconFrequency(String frequency) {
-        this.aprsUhfBeaconFrequency = frequency != null ? frequency : CURRENT_FREQUENCY;
+        this.aprsUhfBeaconFrequency = frequency;
     }
 
+    /** A frequency, {@link BeaconFrequency#TUNED}, or null while beacons have none. */
     private String selectedAprsBeaconFrequency() {
-        switch (getRadioType()) {
-            case VHF:
-                return aprsVhfBeaconFrequency;
-            case UHF:
-                return aprsUhfBeaconFrequency;
-            default:
-                return CURRENT_FREQUENCY;
-        }
+        RadioModuleType band = getRadioType();
+        return BeaconFrequency.resolve(
+            band == RadioModuleType.UHF ? aprsUhfBeaconFrequency : aprsVhfBeaconFrequency, band);
+    }
+
+    /** True for a UHF module without a chosen beacon frequency. */
+    public boolean isBeaconFrequencyMissing() {
+        return getRadioType() == RadioModuleType.UHF && selectedAprsBeaconFrequency() == null;
+    }
+
+    /** Periodic position beacons are switched on and have somewhere to go. */
+    public boolean isPositionBeaconOn() {
+        return aprsBeaconPosition && !isBeaconFrequencyMissing();
     }
 
     public void setDigipeatPackets(boolean enabled) {
@@ -1037,7 +1045,10 @@ public class RadioAudioService extends Service {
         }
 
         String beaconFrequency = selectedAprsBeaconFrequency();
-        if (CURRENT_FREQUENCY.equals(beaconFrequency)) {
+        if (beaconFrequency == null) {
+            return false;
+        }
+        if (BeaconFrequency.isTunedChannel(beaconFrequency)) {
             return canTransmitOnFrequency(radioModule.getDesiredTxFrequency());
         }
 
@@ -3419,6 +3430,7 @@ public class RadioAudioService extends Service {
             APRSPacket queuedPacket = aprsPacket.copy();
             byte[] queuedFrame = rawAx25.clone();
             Long frequencyHz = activeFrequencyHz();
+            handler.post(() -> callbacks.aprsPacketActivity());
             executeAprs(() -> aprsController.handle(queuedPacket, AprsSource.RX_RF,
                 frequencyHz, queuedFrame));
         } catch (Exception e) {
@@ -3450,6 +3462,11 @@ public class RadioAudioService extends Service {
             Log.d(TAG, "Skipping position beacon: mode does not allow this beacon frequency.");
             return;
         }
+        if (isBeaconFrequencyMissing()) {
+            Log.d(TAG, "Skipping position beacon: no beacon frequency chosen.");
+            callbacks.beaconFrequencyMissing();
+            return;
+        }
         if (!canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
             return;
@@ -3479,7 +3496,7 @@ public class RadioAudioService extends Service {
             return;
         }
         String beaconFrequencySetting = selectedAprsBeaconFrequency();
-        if (CURRENT_FREQUENCY.equals(beaconFrequencySetting)) {
+        if (BeaconFrequency.isTunedChannel(beaconFrequencySetting)) {
             callbacks.startingAprsBeacon(activeFrequencyStr);
             sendPositionBeaconOnActiveChannel(latitude, longitude, activeFrequencyStr);
             return;
@@ -3600,6 +3617,7 @@ public class RadioAudioService extends Service {
         sender.txAx25OnFrequency(txFrequency, radioModule.getDesiredBandwidth(), radioModule.getDesiredTxTone(),
             ax25Packet.bytesWithoutCRC());
         Log.i(TAG, "Send AX25 packet on " + txFrequency + " MHz: " + ax25Packet);
+        handler.post(() -> callbacks.aprsPacketActivity());
         return true;
     }
 
