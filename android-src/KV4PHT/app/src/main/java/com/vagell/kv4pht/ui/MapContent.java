@@ -104,25 +104,40 @@ final class MapContent {
         final double east;
 
         private Frame(double south, double west, double north, double east) {
-            this.south = Math.max(-MAX_LATITUDE, south);
-            this.west = Math.max(-180, west);
-            this.north = Math.min(MAX_LATITUDE, north);
-            this.east = Math.min(180, east);
+            this.south = within(south, -MAX_LATITUDE, MAX_LATITUDE - SMALLEST);
+            this.west = within(west, -180, 180 - SMALLEST);
+            this.north = within(north, -MAX_LATITUDE + SMALLEST, MAX_LATITUDE);
+            this.east = within(east, -180 + SMALLEST, 180);
+        }
+
+        /** The frame a map shows, as the library says it. */
+        static Frame shown(double south, double west, double north, double east) {
+            return new Frame(south, west, north, east);
+        }
+
+        /** Each edge within the projection, and the two apart: the library refuses bounds of no height. */
+        private static double within(double value, double lowest, double highest) {
+            return Math.max(lowest, Math.min(highest, value));
+        }
+
+        boolean contains(double latitude, double longitude) {
+            return latitude >= south && latitude <= north && longitude >= west && longitude <= east;
         }
 
         /** Latitude and longitude each; null without any, so the map keeps its own. */
         static Frame around(List<double[]> places) {
-            if (places.isEmpty()) return null;
             double south = 90;
             double north = -90;
             double west = 180;
             double east = -180;
             for (double[] place : places) {
+                if (!Double.isFinite(place[0]) || !Double.isFinite(place[1])) continue;
                 south = Math.min(south, place[0]);
                 north = Math.max(north, place[0]);
                 west = Math.min(west, place[1]);
                 east = Math.max(east, place[1]);
             }
+            if (south > north) return null;
             double latitudes = Math.max(SMALLEST, (north - south) * (1 + 2 * MARGIN)) / 2;
             double longitudes = Math.max(SMALLEST, (east - west) * (1 + 2 * MARGIN)) / 2;
             double latitude = (south + north) / 2;
@@ -234,5 +249,39 @@ final class MapContent {
     /** A station can chat, but not an object, and not our own station. */
     static boolean offersChat(Station station, String callsign) {
         return station.event.getType() != AprsEvent.OBJECT_TYPE && !isOwn(station.event, callsign);
+    }
+
+    /** What of the map, in dp from each side, the floating controls and the markers' names need. */
+    static final class Insets {
+        /** Half of the widest name. */
+        private static final int SIDE = 72;
+        /** The switch between map and list, and half a marker. */
+        private static final int TOP = 72;
+        /** The buttons one above the other, or in a row on a low screen, and the name below a marker. */
+        private static final int BOTTOM = 222;
+        private static final int BOTTOM_LOW = 110;
+        /** Of each direction of the map, at most this goes to the insets. */
+        private static final double MOST = 0.6;
+
+        final int left;
+        final int top;
+        final int right;
+        final int bottom;
+
+        private Insets(int left, int top, int right, int bottom) {
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+
+        /** For a map of this size; smaller ones get less, in the same proportion. */
+        static Insets of(boolean low, int width, int height) {
+            int bottom = low ? BOTTOM_LOW : BOTTOM;
+            double across = width > 0 ? Math.min(1, MOST * width / (2 * SIDE)) : 1;
+            double down = height > 0 ? Math.min(1, MOST * height / (TOP + bottom)) : 1;
+            return new Insets((int) (SIDE * across), (int) (TOP * down), (int) (SIDE * across),
+                (int) (bottom * down));
+        }
     }
 }

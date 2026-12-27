@@ -19,13 +19,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 package com.vagell.kv4pht.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.PointF;
 import android.view.View;
 import androidx.annotation.NonNull;
 import com.vagell.kv4pht.BuildConfig;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.CameraUpdate;
@@ -51,11 +55,11 @@ final class MapLibreEngine implements MapEngine {
     private static final String ICON = "icon";
     /** Zoom when the map is centred on a single place. */
     private static final double CLOSE = 13;
-    private static final int FRAME_PADDING_DP = 32;
 
     private final MapView view;
     private final Listener listener;
-    private final Set<String> images = new HashSet<>();
+    /** The images of the style, by marker. */
+    private final Map<String, Bitmap> images = new HashMap<>();
     private MapLibreMap map;
     private Style style;
     private boolean tiles;
@@ -89,7 +93,7 @@ final class MapLibreEngine implements MapEngine {
         map.addOnCameraMoveStartedListener(reason -> {
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) listener.onMovedByHand();
         });
-        map.addOnCameraIdleListener(() -> listener.onZoomChanged(map.getCameraPosition().zoom));
+        map.addOnCameraIdleListener(() -> listener.onCameraIdle(map.getCameraPosition().zoom));
         map.addOnMapClickListener(this::onClick);
         loadStyle();
         if (pendingCamera != null) map.moveCamera(pendingCamera);
@@ -126,18 +130,21 @@ final class MapLibreEngine implements MapEngine {
         List<Feature> features = new ArrayList<>();
         Set<String> shown = new HashSet<>();
         for (Marker marker : markers) {
-            style.addImage(marker.id, marker.icon);
+            // Uploading an image costs: only new and changed ones.
+            if (images.get(marker.id) != marker.icon) style.addImage(marker.id, marker.icon);
+            images.put(marker.id, marker.icon);
             shown.add(marker.id);
             Feature feature = Feature.fromGeometry(Point.fromLngLat(marker.longitude, marker.latitude));
             feature.addStringProperty(ID, marker.id);
             feature.addStringProperty(ICON, marker.id);
             features.add(feature);
         }
-        for (String gone : images) {
-            if (!shown.contains(gone)) style.removeImage(gone);
+        for (Iterator<String> gone = images.keySet().iterator(); gone.hasNext();) {
+            String id = gone.next();
+            if (shown.contains(id)) continue;
+            style.removeImage(id);
+            gone.remove();
         }
-        images.clear();
-        images.addAll(shown);
         GeoJsonSource source = style.getSourceAs(MARKERS);
         if (source != null) source.setGeoJson(FeatureCollection.fromFeatures(features));
     }
@@ -162,10 +169,19 @@ final class MapLibreEngine implements MapEngine {
         showMarkers();
     }
 
-    @Override public void frame(MapContent.Frame frame) {
-        int padding = Math.round(FRAME_PADDING_DP * view.getResources().getDisplayMetrics().density);
+    @Override public void frame(MapContent.Frame frame, MapContent.Insets insets) {
+        float density = view.getResources().getDisplayMetrics().density;
         move(CameraUpdateFactory.newLatLngBounds(
-            LatLngBounds.from(frame.north, frame.east, frame.south, frame.west), padding));
+            LatLngBounds.from(frame.north, frame.east, frame.south, frame.west),
+            Math.round(insets.left * density), Math.round(insets.top * density),
+            Math.round(insets.right * density), Math.round(insets.bottom * density)));
+    }
+
+    @Override public MapContent.Frame visible() {
+        if (map == null || view.getWidth() == 0) return null;
+        LatLngBounds bounds = map.getProjection().getVisibleRegion().latLngBounds;
+        return MapContent.Frame.shown(bounds.latitudeSouth, bounds.longitudeWest,
+            bounds.latitudeNorth, bounds.longitudeEast);
     }
 
     @Override public void centre(double latitude, double longitude) {

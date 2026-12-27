@@ -31,6 +31,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.format.DateUtils;
 import android.util.Log;
+import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -66,8 +67,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -89,6 +92,10 @@ final class MapPage {
     /** As MainLayout: below this height things stand side by side. */
     private static final int LOW_DP = 500;
     private static final int CARD_DP = 260;
+    /** Packets come in bursts: they are read once for all that arrive in this time. */
+    private static final long COALESCE_MS = 500;
+    /** Enough for every marker that fits on a screen. */
+    private static final int ICONS = 256;
     private static final String TAG = "MapPage";
     private static final String OWN = "own";
     private static final String MEMORY = "memory:";
@@ -122,6 +129,10 @@ final class MapPage {
     private final LongSupplier clock;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Rows rows = new Rows();
+
+    private final LruCache<String, Bitmap> icons = new LruCache<>(ICONS);
+    private String drawn = "";
+    private boolean packetsWaiting;
 
     private MapOptions options = MapOptions.of(Collections.emptyMap());
     private AprsUnits units = AprsUnits.SYSTEM;
@@ -228,18 +239,28 @@ final class MapPage {
     void close() {
         main.removeCallbacks(tick);
         if (consent != null) consent.dismiss();
-        if (engine != null) {
-            engine.onDestroy();
-            engine = null;
-            engineFailed = true;
-        }
+        releaseEngine();
+        engineFailed = true;
+        main.removeCallbacks(readPackets);
         if (ownExecutor != null) ownExecutor.shutdown();
+    }
+
+    /** Frees the map library's surface and memory; the page makes it anew when it is shown. */
+    private void releaseEngine() {
+        if (engine == null) return;
+        ((FrameLayout) activity.findViewById(R.id.mapHolder)).removeView(engine.view());
+        engine.onPause();
+        engine.onStop();
+        engine.onDestroy();
+        engine = null;
+        drawn = "";
     }
 
     void applySettings(Map<String, String> settings) {
         options = MapOptions.of(settings);
         units = AprsUnits.of(settings.get(AppSetting.SETTING_APRS_UNITS));
         settingsKnown = true;
+        if (!options.enabled) releaseEngine();
         render();
         if (isVisible()) reload();
     }
@@ -320,6 +341,18 @@ final class MapPage {
     /** The memories or the radio changed. */
     void refresh() {
         if (shown) render();
+    }
+
+    private final Runnable readPackets = () -> {
+        packetsWaiting = false;
+        reload();
+    };
+
+    /** Packets arrived; those that follow at once are read with them. */
+    void onPackets() {
+        if (!isVisible() || packetsWaiting) return;
+        packetsWaiting = true;
+        main.postDelayed(readPackets, COALESCE_MS);
     }
 
     /** Reads the stored packets, only while the stations can be seen. */
@@ -530,12 +563,14 @@ final class MapPage {
     // Drawing
 
     private void render() {
+        // Also while hidden or on the list: consent withdrawn must stop the tiles at once.
+        if (engine != null && settingsKnown) engine.setTiles(options.tiles == MapOptions.Tiles.ON);
         if (!shown) return;
         points = MapContent.points(host.memories(), options, host.radioModule(), position, host.receivableRange());
         stations = MapContent.stations(heard, options, host.aprsEnabled(), host.callsign(), position,
             clock.getAsLong());
         boolean asList = options.asList || engineFailed;
-        if (!asList && settingsKnown && isVisible()) createEngine();
+        if (!asList && settingsKnown && options.enabled && isVisible()) createEngine();
         asList = options.asList || engineFailed;
 
         MaterialButtonToggleGroup toggle = activity.findViewById(R.id.mapModeToggle);
@@ -584,8 +619,7 @@ final class MapPage {
                     movedByHand = true;
                 }
 
-                @Override public void onZoomChanged(double value) {
-                    if (value == zoom) return;
+                @Override public void onCameraIdle(double value) {
                     zoom = value;
                     if (shown && engine != null) drawMarkers();
                 }
@@ -602,6 +636,7 @@ final class MapPage {
             new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         zoom = engine.zoom();
         framed = null;
+        drawn = "";
         if (activity instanceof LifecycleOwner) {
             Lifecycle.State state = ((LifecycleOwner) activity).getLifecycle().getCurrentState();
             if (state.isAtLeast(Lifecycle.State.STARTED)) engine.onStart();
@@ -609,13 +644,35 @@ final class MapPage {
         }
     }
 
-    private Bitmap icon(String id) {
-        if (id.startsWith(MEMORY)) {
-            MapContent.Point point = point(id);
-            return MarkerBitmaps.memory(activity, point.memory.kind, mark(point.module), point.memory.name);
+    private Bitmap icon(MapContent.Point point) {
+        String mark = mark(point.module);
+        String key = "memory " + point.memory.kind + ' ' + mark + ' ' + point.memory.name;
+        Bitmap icon = icons.get(key);
+        if (icon == null) {
+            icons.put(key, icon = MarkerBitmaps.memory(activity, point.memory.kind, mark, point.memory.name));
         }
-        MapContent.Station station = station(id);
-        return MarkerBitmaps.station(activity, AprsSymbolIcons.of(station.symbol), station.label());
+        return icon;
+    }
+
+    private Bitmap icon(MapContent.Station station) {
+        String symbol = AprsSymbolIcons.of(station.symbol);
+        String key = "station " + symbol + ' ' + station.label();
+        Bitmap icon = icons.get(key);
+        if (icon == null) icons.put(key, icon = MarkerBitmaps.station(activity, symbol, station.label()));
+        return icon;
+    }
+
+    private Bitmap clusterIcon(int count) {
+        String key = "cluster " + count;
+        Bitmap icon = icons.get(key);
+        if (icon == null) icons.put(key, icon = MarkerBitmaps.cluster(activity, count));
+        return icon;
+    }
+
+    private Bitmap ownIcon() {
+        Bitmap icon = icons.get("own");
+        if (icon == null) icons.put("own", icon = MarkerBitmaps.own(activity));
+        return icon;
     }
 
     private static String mark(MapContent.Module module) {
@@ -623,30 +680,61 @@ final class MapPage {
         return module == MapContent.Module.VHF ? "2m" : "70";
     }
 
+    /** What can be seen and a little around it, so that a short pan shows its markers at once. */
+    private MapContent.Frame viewport() {
+        MapContent.Frame visible = engine.visible();
+        if (visible == null) return null;
+        return MapContent.Frame.around(Arrays.asList(new double[] {visible.south, visible.west},
+            new double[] {visible.north, visible.east}));
+    }
+
+    private static boolean inView(MapContent.Frame viewport, double latitude, double longitude) {
+        return viewport == null || viewport.contains(latitude, longitude);
+    }
+
+    /** Only what is in view gets an image, and the map hears of it only if something changed. */
     private void drawMarkers() {
         List<MapClusters.Item> items = new ArrayList<>();
+        Map<String, Object> byId = new HashMap<>();
         for (MapContent.Point point : points) {
-            items.add(new MapClusters.Item(MEMORY + point.memory.memoryId, point.latitude, point.longitude));
+            String id = MEMORY + point.memory.memoryId;
+            items.add(new MapClusters.Item(id, point.latitude, point.longitude));
+            byId.put(id, point);
         }
         for (MapContent.Station station : stations) {
-            items.add(new MapClusters.Item(STATION + station.id, station.latitude, station.longitude));
+            String id = STATION + station.id;
+            items.add(new MapClusters.Item(id, station.latitude, station.longitude));
+            byId.put(id, station);
         }
         clusters.clear();
+        MapContent.Frame viewport = viewport();
         List<MapEngine.Marker> markers = new ArrayList<>();
+        int number = 0;
         for (MapClusters.Cluster cluster : MapClusters.of(items, zoom, CLUSTER_DP)) {
+            String clusterId = CLUSTER + number++;
+            if (!inView(viewport, cluster.latitude, cluster.longitude)) continue;
             if (cluster.items.size() == 1) {
                 MapClusters.Item item = cluster.items.get(0);
-                markers.add(new MapEngine.Marker(item.id, item.latitude, item.longitude, icon(item.id)));
+                Object shown = byId.get(item.id);
+                Bitmap icon = shown instanceof MapContent.Point ? icon((MapContent.Point) shown)
+                    : icon((MapContent.Station) shown);
+                markers.add(new MapEngine.Marker(item.id, item.latitude, item.longitude, icon));
             } else {
-                String id = CLUSTER + clusters.size();
-                clusters.put(id, cluster);
-                markers.add(new MapEngine.Marker(id, cluster.latitude, cluster.longitude,
-                    MarkerBitmaps.cluster(activity, cluster.items.size())));
+                clusters.put(clusterId, cluster);
+                markers.add(new MapEngine.Marker(clusterId, cluster.latitude, cluster.longitude,
+                    clusterIcon(cluster.items.size())));
             }
         }
         if (position != null && mayLocate()) {
-            markers.add(new MapEngine.Marker(OWN, position[0], position[1], MarkerBitmaps.own(activity)));
+            markers.add(new MapEngine.Marker(OWN, position[0], position[1], ownIcon()));
         }
+        StringBuilder signature = new StringBuilder();
+        for (MapEngine.Marker marker : markers) {
+            signature.append(marker.id).append(' ').append(marker.latitude).append(' ').append(marker.longitude)
+                .append(' ').append(System.identityHashCode(marker.icon)).append(';');
+        }
+        if (signature.toString().equals(drawn)) return;
+        drawn = signature.toString();
         engine.setMarkers(markers);
     }
 
@@ -667,13 +755,21 @@ final class MapPage {
         MapContent.Frame frame = frame();
         if (movedByHand || frame == null || key.equals(framed)) return;
         framed = key;
-        engine.frame(frame);
+        frame(frame);
+    }
+
+    private void frame(MapContent.Frame frame) {
+        Configuration configuration = activity.getResources().getConfiguration();
+        float density = activity.getResources().getDisplayMetrics().density;
+        View holder = activity.findViewById(R.id.mapHolder);
+        engine.frame(frame, MapContent.Insets.of(configuration.screenHeightDp < LOW_DP,
+            Math.round(holder.getWidth() / density), Math.round(holder.getHeight() / density)));
     }
 
     private void showAll() {
         movedByHand = false;
         MapContent.Frame frame = frame();
-        if (engine != null && frame != null) engine.frame(frame);
+        if (engine != null && frame != null) frame(frame);
     }
 
     // Taps
@@ -686,7 +782,7 @@ final class MapPage {
             List<double[]> places = new ArrayList<>();
             for (MapClusters.Item item : cluster.items) places.add(new double[] {item.latitude, item.longitude});
             movedByHand = true;
-            engine.frame(MapContent.Frame.around(places));
+            frame(MapContent.Frame.around(places));
         } else {
             choose(cluster);
         }

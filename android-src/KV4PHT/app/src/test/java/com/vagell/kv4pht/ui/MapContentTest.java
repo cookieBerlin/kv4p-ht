@@ -249,8 +249,8 @@ public class MapContentTest {
         assertTrue(upright.top >= 52 + 16);
         assertTrue(upright.bottom >= 20 + 3 * 56 + 34);
         assertTrue(upright.left >= 70 && upright.right >= 70);
-        MapContent.Insets low = MapContent.Insets.of(true, 640, 300);
-        assertTrue(low.bottom >= 20 + 56 + 34 || low.top + low.bottom == 180);
+        MapContent.Insets low = MapContent.Insets.of(true, 640, 360);
+        assertTrue(low.bottom >= 20 + 56 + 34);
         MapContent.Insets tiny = MapContent.Insets.of(false, 200, 200);
         assertTrue(tiny.left + tiny.right <= 120 && tiny.top + tiny.bottom <= 120);
         assertTrue(tiny.top > 0 && tiny.bottom > 0);

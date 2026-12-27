@@ -223,18 +223,7 @@ public class MainActivity extends AppCompatActivity {
         memoriesAdapter = new MemoriesAdapter(new MemoriesAdapter.MemoryListener() {
             @Override
             public void onMemoryClick(ChannelMemory memory) {
-                // Actually tune to it.
-                if (radioAudioService != null && radioAudioService.getMode() == RadioMode.SCAN) {
-                    radioAudioService.setScanning(false);
-                    setScanningUi(false);
-                }
-                if (radioAudioService != null) {
-                    radioAudioService.tuneToMemory(memory);
-                }
-
-                // Highlight the tapped memory, unhighlight all the others.
-                viewModel.highlightMemory(memory);
-                memoriesAdapter.notifyDataSetChanged();
+                tuneToTappedMemory(memory);
             }
 
             @Override
@@ -652,7 +641,7 @@ public class MainActivity extends AppCompatActivity {
                     aprsAdapter.setAprsFeed(aprsFeed);
                     aprsAdapter.notifyDataSetChanged();
                     aprsPage.onFeed(aprsFeed);
-                    mapPage.reload();
+                    mapPage.onPackets();
                     if (autoScroll && aprsFeed != null && !aprsFeed.isEmpty()) {
                         aprsRecyclerView.scrollToPosition(aprsFeed.size() - 1);
                     } else {
@@ -2200,6 +2189,21 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** A memory chosen by hand, in the list of memories or on the map. */
+    private void tuneToTappedMemory(ChannelMemory memory) {
+        if (radioAudioService != null && radioAudioService.getMode() == RadioMode.SCAN) {
+            radioAudioService.setScanning(false);
+            setScanningUi(false);
+        }
+        if (radioAudioService != null) {
+            radioAudioService.tuneToMemory(memory);
+        }
+
+        // Highlight the tapped memory, unhighlight all the others.
+        viewModel.highlightMemory(memory);
+        memoriesAdapter.notifyDataSetChanged();
+    }
+
     /** What the map page needs from this screen. */
     private final class MapHost implements MapPage.Host {
         @Override public String callsign() {
@@ -2228,14 +2232,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override public void tune(ChannelMemory memory) {
-            if (radioAudioService == null) return;
-            if (radioAudioService.getMode() == RadioMode.SCAN) {
-                radioAudioService.setScanning(false);
-                setScanningUi(false);
-            }
-            radioAudioService.tuneToMemory(memory);
-            viewModel.highlightMemory(memory);
-            memoriesAdapter.notifyDataSetChanged();
+            tuneToTappedMemory(memory);
         }
 
         @Override public void showPackets(String station) {

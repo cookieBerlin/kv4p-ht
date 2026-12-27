@@ -32,7 +32,7 @@ interface MapEngine {
         void onTap(String markerId);
         /** The user moved or zoomed the map; it is not framed anew from then on. */
         void onMovedByHand();
-        void onZoomChanged(double zoom);
+        void onCameraIdle(double zoom);
     }
 
     interface Factory {
@@ -58,7 +58,10 @@ interface MapEngine {
     /** Without tiles the markers are on a plain background, and nothing is asked of the network. */
     void setTiles(boolean shown);
     void setMarkers(List<Marker> markers);
-    void frame(MapContent.Frame frame);
+    void frame(MapContent.Frame frame, MapContent.Insets insets);
+
+    /** What can be seen, or null while that is not known. */
+    MapContent.Frame visible();
     void centre(double latitude, double longitude);
     double zoom();
     void onStart();
