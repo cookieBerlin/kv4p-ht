@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
@@ -43,6 +45,9 @@ public class LogViewActivity extends AppCompatActivity {
     private final List<String> categories = new ArrayList<>();
     private ArrayAdapter<String> lines;
     private ArrayAdapter<String> categoryChoices;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private int starts;
+    private boolean loaded;
     private boolean paused;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -58,29 +63,49 @@ public class LogViewActivity extends AppCompatActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        DiagnosticStore store = DiagnosticLog.store();
-        String[] before = store.log(FIRST_CHARS).split("\n");
+        final int start = ++starts;
+        loaded = false;
         log.clear();
+        show();
+        // Reading the files and waiting for the writer stay off the screen's thread.
+        worker.execute(() -> {
+            incoming.clear();
+            String[] before = DiagnosticLog.store().follow(FIRST_CHARS, listener).split("\n");
+            handler.post(() -> showFirst(start, before));
+        });
+        handler.postDelayed(this::gather, GATHER_MS);
+    }
+
+    private void showFirst(int start, String[] before) {
+        if (start != starts) {
+            return;
+        }
         for (int i = Math.max(0, before.length - FIRST_LINES); i < before.length; i++) {
             if (!before[i].isEmpty()) {
                 log.add(before[i]);
             }
         }
-        store.addListener(listener);
+        loaded = true;
         show();
-        handler.postDelayed(this::gather, GATHER_MS);
     }
 
     @Override protected void onStop() {
-        DiagnosticLog.store().removeListener(listener);
+        starts++;
+        // Behind the reading, so that it cannot add the listener again afterwards.
+        worker.execute(() -> DiagnosticLog.store().removeListener(listener));
         handler.removeCallbacksAndMessages(null);
-        incoming.clear();
         super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        worker.shutdown();
+        super.onDestroy();
     }
 
     private void gather() {
         boolean changed = false;
-        for (String line = incoming.poll(); line != null; line = incoming.poll()) {
+        // What comes while the file is read waits, so that the order stays.
+        for (String line = loaded ? incoming.poll() : null; line != null; line = incoming.poll()) {
             log.add(line);
             changed = true;
         }

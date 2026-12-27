@@ -34,7 +34,7 @@ public class DiagnosticStoreTest {
         String log = store.log(10_000);
         assertTrue(log.indexOf("connected") >= 0);
         assertTrue(log.indexOf("connected") < log.indexOf("lost"));
-        assertTrue(log.startsWith("2026-01-20 12:00:00 I radio: connected"));
+        assertTrue(log.startsWith("2026-01-20 12:00:00.000 I radio: connected"));
     }
 
     @Test public void filesOlderThanAWeekGo() {
@@ -123,7 +123,7 @@ public class DiagnosticStoreTest {
     @Test public void linesCarryTheirLevel() {
         store.append(LogLevel.ERROR, "radio", "broke");
 
-        assertTrue(store.log(1000).startsWith("2026-01-20 12:00:00 E radio: broke"));
+        assertTrue(store.log(1000).startsWith("2026-01-20 12:00:00.000 E radio: broke"));
     }
 
     @Test public void detailedLoggingIsOffAndEndsByItselfAfterADay() {
@@ -158,5 +158,42 @@ public class DiagnosticStoreTest {
         assertEquals(0, store.size());
         store.append("app", "one");
         assertTrue(store.size() > 0);
+    }
+
+    @Test public void detailedLinesNeverPushOutTheRest() {
+        store.setDetailed(true);
+        store.append("tx", "the event that matters");
+        String packet = new String(new char[1000]).replace('\0', 'p');
+        for (int i = 0; i < 9_000; i++) {
+            store.append(LogLevel.DETAIL, "packet", packet);
+        }
+
+        assertTrue(store.size() <= 4_000_000);
+        assertTrue(store.log(60_000).contains("the event that matters"));
+        assertTrue(store.log(60_000).contains("packet: ppp"));
+    }
+
+    @Test public void detailedAndOtherLinesComeInTheOrderTheyWereWritten() {
+        store.setDetailed(true);
+        store.append("app", "one");
+        now = now.plusNanos(1_000_000);
+        store.append(LogLevel.DETAIL, "packet", "two");
+        now = now.plusNanos(1_000_000);
+        store.append("app", "three");
+
+        String log = store.log(10_000);
+        assertTrue(log.indexOf("one") < log.indexOf("two"));
+        assertTrue(log.indexOf("two") < log.indexOf("three"));
+    }
+
+    @Test public void askingWhetherDetailIsOnNeverWaitsForAWrite() throws Exception {
+        java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+        synchronized (store) {
+            new Thread(() -> {
+                store.isDetailed();
+                answered.countDown();
+            }).start();
+            assertTrue(answered.await(2, java.util.concurrent.TimeUnit.SECONDS));
+        }
     }
 }
