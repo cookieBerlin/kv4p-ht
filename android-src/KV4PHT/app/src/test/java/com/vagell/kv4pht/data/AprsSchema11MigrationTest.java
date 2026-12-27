@@ -59,6 +59,8 @@ public class AprsSchema11MigrationTest {
         assertEquals(true, page.rows.get(0).stored);
         assertEquals("N0CALL", database.appSettingDao().getByName("callsign").value);
         assertNull(database.aprsHistoryDao().flags(1));
+        // Whoever has packets from before keeps them: the new time limit is for new users.
+        assertEquals("0", database.appSettingDao().getByName(AppSetting.SETTING_APRS_KEEP_DAYS).value);
         database.close();
     }
 }

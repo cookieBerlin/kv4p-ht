@@ -16,5 +16,8 @@ public class MigrationFrom10To11 extends Migration {
             + "`unkept` INTEGER NOT NULL DEFAULT 0, `resent` INTEGER NOT NULL DEFAULT 0, "
             + "PRIMARY KEY(`event_id`), FOREIGN KEY(`event_id`) REFERENCES `aprs_events`(`id`) "
             + "ON UPDATE NO ACTION ON DELETE CASCADE )");
+        // Version 10 kept everything. Where there are packets, no time limit starts by itself.
+        database.execSQL("INSERT OR IGNORE INTO `app_settings` (`name`, `value`) "
+            + "SELECT 'aprsKeepPacketDays', '0' WHERE EXISTS (SELECT 1 FROM `aprs_events`)");
     }
 }

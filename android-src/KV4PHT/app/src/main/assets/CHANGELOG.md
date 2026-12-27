@@ -31,8 +31,9 @@
 - The permission for notifications is asked when you first open the chats or switch them on, no
   longer at the start.
 - APRS: the *Message filter* setting is now *Only for me* in the filter of the list.
-- APRS: packets older than 30 days and packets only from the internet are removed unless you choose
-  otherwise; messages for you stay.
+- APRS: on a new installation, packets are kept for 30 days unless you choose otherwise; if you
+  already have packets, they stay without limit. New packets only from the internet are not kept
+  unless you choose so; messages for you stay.
 - The memory list shows kind and comment and asks before it deletes. It lists only what the
   connected radio receives and says how many memories are hidden.
 - The list, the scan and up and down follow your order of memories.
