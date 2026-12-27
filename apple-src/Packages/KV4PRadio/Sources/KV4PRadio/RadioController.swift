@@ -66,6 +66,9 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isSendingAccessTone = false
     /// How often a PTT was ended because the radio did not start to transmit.
     public var unansweredPTTs = 0
+    /// The radio could not apply the desired state (`lastError`). Its applied sequence merely lagging behind is not
+    /// that. It stays so while the same state is sent again.
+    public var isRejected = false
     /// Counts the snapshots of one controller, so a reader can drop stale ones.
     public var revision = 0
 
@@ -78,10 +81,6 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isBoardConfigurationMissing: Bool {
         firmware?.features.isSuperset(of: [.nvsStatus, .nvsMissing]) == true
     }
-
-    /// The radio could not apply the desired state (`lastError`). Its applied sequence merely lagging behind is not
-    /// that.
-    public var isRejected: Bool { status == .ready && !isInSync && (deviceState?.lastError ?? 0) != 0 }
 
     /// S-meter bars, see `SMeter`.
     public var sMeter: Int { SMeter.value(rssi: deviceState?.latestRssi ?? 0) }
@@ -144,6 +143,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     private var runawayTimer: Task<Void, Never>?
     private var onAirTimer: Task<Void, Never>?
     private var unansweredPTTs = 0
+    /// The sequence number of the desired state the radio rejected last.
+    private var rejectedSequence: UInt32?
     /// Numbers sessions, so that work suspended in an ended one does not go on.
     private var session = 0
     /// The memories being scanned; `nil` while not scanning.
@@ -232,6 +233,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     public func connect() async {
         session += 1
+        rejectedSequence = nil
         unreadableFrames = 0
         didLogSendFailure = false
         didLogDroppedVoice = false
@@ -266,6 +268,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     public func disconnect() async {
         session += 1
+        rejectedSequence = nil
         helloTimer?.cancel()
         await transport.disconnect()
         rxAudio?.reset()
@@ -895,6 +898,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
 
     private func fail(_ failure: RadioFailure) {
         session += 1
+        rejectedSequence = nil
         helloTimer?.cancel()
         rxAudio?.reset()
         endTransmission()
@@ -918,6 +922,10 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             revision: snapshot.revision
         )
         next.unansweredPTTs = unansweredPTTs
+        if !next.isInSync, (next.deviceState?.lastError ?? 0) != 0 {
+            rejectedSequence = next.desired.sequence
+        }
+        next.isRejected = status == .ready && !next.isInSync && rejectedSequence == next.desired.sequence
         guard next != snapshot else { return }
         if next.isRejected, !snapshot.isRejected {
             diagnostics?.log(.error, .connection, "The radio rejected the settings")
