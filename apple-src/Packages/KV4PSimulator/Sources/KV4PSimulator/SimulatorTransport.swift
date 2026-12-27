@@ -76,6 +76,11 @@ public actor SimulatorTransport<C: Clock>: RadioTransport where C.Duration == Du
         streams.deliver(simulator.setCarrier(carrier, at: elapsed))
     }
 
+    /// The physical buttons of the radio go down or up.
+    public func setPhysicalButtons(first: Bool, second: Bool) {
+        streams.deliver(simulator.setPhysicalButtons(first: first, second: second, at: elapsed))
+    }
+
     private var elapsed: Duration { powerOn.duration(to: clock.now) }
 
     private func startTicking() {

@@ -132,6 +132,21 @@ struct Firmware19Tests {
         #expect(simulator.deviceState.radio.flags.contains(.squelched))
     }
 
+    @Test("the physical buttons are reported as they change; firmware 17 has one", arguments: [17, 19] as [UInt16])
+    func buttons(firmware: UInt16) throws {
+        var scenario = Scenario.ble
+        scenario.firmwareVersion = firmware
+        var simulator = RadioSimulator(scenario: scenario)
+        _ = simulator.connect(at: .zero)
+        _ = simulator.receive(FrameEncoder.desiredState(desiredState(sequence: 1)), at: .ms(1))
+        let down = try events(simulator.setPhysicalButtons(first: true, second: true, at: .ms(5))).states.last
+        #expect(down?.radio.flags.contains(.physicalPTTDown) == true)
+        #expect(down?.radio.flags.contains(.physicalPTT2Down) == (firmware == 19))
+        #expect(try events(simulator.setPhysicalButtons(first: true, second: true, at: .ms(6))).states.isEmpty)
+        let up = try events(simulator.setPhysicalButtons(first: false, second: false, at: .ms(7))).states.last
+        #expect(up?.radio.flags.intersection([.physicalPTTDown, .physicalPTT2Down]).isEmpty == true)
+    }
+
     @Test("firmware 17 does not know the squelch override")
     func squelchOverride17() throws {
         var scenario = Scenario.firmware17
