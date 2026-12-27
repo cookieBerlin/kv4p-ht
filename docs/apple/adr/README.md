@@ -88,3 +88,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0082](0082-feature-parity-with-android.md) | Feature parity with the Android app | Accepted |
 | [0083](0083-sideloading-the-ios-app.md) | Sideloading the iOS app | Accepted |
 | [0084](0084-one-bundled-firmware.md) | One bundled firmware, version 19 | Proposed |
+| [0086](0086-one-changelog-per-app.md) | One changelog per app | Proposed |
