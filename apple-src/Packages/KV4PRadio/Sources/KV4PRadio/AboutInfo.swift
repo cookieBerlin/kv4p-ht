@@ -59,35 +59,13 @@ public struct AboutInfo: Sendable {
     /// The radio the app is for and who makes it, under the app name in the About window.
     public static let byline = "An app for the kv4p HT by \(developer)"
 
-    /// The project, where the source code of every version is published.
-    public static let sourceAddress = "https://github.com/cookieBerlin/kv4p-ht"
-
-    /// Where problem reports are opened; the source code stays where `sourceAddress` says.
-    public static let issueAddress = "https://github.com/maggo1404/kv4p-ht/issues/new"
-
-    /// The app first; then what it contains, then what it ports.
-    public static let components = [
-        Component(
-            name: appName,
-            licence: .gpl3,
-            note: "© 2026 \(developer) · Source code: \(sourceAddress)"
-        ),
-        Component(name: "Codec2 1.2.0", licence: .lgpl21, note: "FreeDV voice codec, included unmodified"),
-        Component(
-            name: "esptool flasher stub 1.4.0",
-            licence: .gpl2OrLater,
-            note: "Runs on the radio while flashing, included unmodified"
-        ),
-        Component(name: "kv4p HT Android app", licence: .gpl3, note: "Protocol, audio and radio logic, ported"),
-        Component(name: "java-aprs", licence: .gpl3, note: "APRS parsing, messaging and APRS-IS, ported"),
-        Component(name: "javAX25", licence: .gpl2OrLater, note: "AX.25 frames, ported"),
-        Component(name: "esp32-flash-lib", licence: .gpl3, note: "ESP32 bootloader protocol, ported"),
-    ]
-
     public let version: String
+    /// The app first; then what it contains, then what it ports.
+    public let components: [Component]
 
-    /// `info`: the bundle's info dictionary.
-    public init(info: [String: Any]) {
+    /// `info`: the bundle's info dictionary; `links`: the repository the app was built from, if the build knows it.
+    public init(info: [String: Any], links: ProjectLinks? = nil) {
+        components = Self.components(source: links?.source)
         guard let version = info["CFBundleShortVersionString"] as? String else {
             self.version = "Version unknown"
             return
@@ -95,5 +73,25 @@ public struct AboutInfo: Sendable {
         // Only release builds know their commit (ADR-0037).
         let details = [info["CFBundleVersion"], info["KV4PCommit"]].compactMap { $0 as? String }.filter { !$0.isEmpty }
         self.version = "Version \(version)" + (details.isEmpty ? "" : " (\(details.joined(separator: ", ")))")
+    }
+
+    private static func components(source: String?) -> [Component] {
+        [
+            Component(
+                name: appName,
+                licence: .gpl3,
+                note: "© 2026 \(developer)" + (source.map { " · Source code: \($0)" } ?? "")
+            ),
+            Component(name: "Codec2 1.2.0", licence: .lgpl21, note: "FreeDV voice codec, included unmodified"),
+            Component(
+                name: "esptool flasher stub 1.4.0",
+                licence: .gpl2OrLater,
+                note: "Runs on the radio while flashing, included unmodified"
+            ),
+            Component(name: "kv4p HT Android app", licence: .gpl3, note: "Protocol, audio and radio logic, ported"),
+            Component(name: "java-aprs", licence: .gpl3, note: "APRS parsing, messaging and APRS-IS, ported"),
+            Component(name: "javAX25", licence: .gpl2OrLater, note: "AX.25 frames, ported"),
+            Component(name: "esp32-flash-lib", licence: .gpl3, note: "ESP32 bootloader protocol, ported"),
+        ]
     }
 }

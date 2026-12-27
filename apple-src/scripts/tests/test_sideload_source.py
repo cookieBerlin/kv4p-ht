@@ -41,10 +41,10 @@ class SideloadSourceTests(unittest.TestCase):
                 archive.writestr(name, b"x")
         return path
 
-    def run_script(self, ipa, repository="someone/project"):
+    def run_script(self, ipa, repository="https://github.com/someone/project"):
         output = self.root / "apps.json"
         result = subprocess.run(
-            [sys.executable, str(SCRIPT), "--ipa", str(ipa), "--repository", repository, "--tag", "ios-sideload",
+            [sys.executable, str(SCRIPT), "--ipa", str(ipa), "--repository-url", repository, "--tag", "ios-sideload",
              "--date", "2026-01-02T03:04:00Z", "--notes", str(self.root / "notes.md"), "--output", str(output)],
             capture_output=True, text=True)
         return result, output

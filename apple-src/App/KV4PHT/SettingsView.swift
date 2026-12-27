@@ -288,7 +288,7 @@ struct FirmwareAdvice: View {
                         openSettings()
                     }
                 #else
-                    if let manual = URL(string: FirmwareHelp.manualAddress) {
+                    if let manual = FirmwareHelp.manualURL(in: .ofThisApp) {
                         Link("Firmware updates in the manual", destination: manual)
                     }
                 #endif
@@ -307,7 +307,7 @@ struct FirmwareElsewhereNotice: View {
                 "Connect the radio by USB to a Mac with this app and update the firmware there. The Android app can write it too."
             )
             .foregroundStyle(Color.strongSecondary)
-            if let manual = URL(string: FirmwareHelp.manualAddress) {
+            if let manual = FirmwareHelp.manualURL(in: .ofThisApp) {
                 Link("Firmware updates in the manual", destination: manual)
             }
         }

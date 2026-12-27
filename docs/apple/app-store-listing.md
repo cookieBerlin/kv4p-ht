@@ -14,9 +14,12 @@ there by hand, field by field; the limit of each field is in its heading. The no
 | Secondary category | Reference |
 | Age rating | 4+; no item of the questionnaire applies. Messages over APRS are not moderated, so *Unrestricted Web Access* and *User-Generated Content* are answered for APRS-IS, see below. |
 | Copyright | 2026 DB3AC Angelo Cuccato |
-| Support URL | <https://cookieberlin.github.io/kv4p-ht/support.html> |
-| Marketing URL | <https://cookieberlin.github.io/kv4p-ht/> |
-| Privacy Policy URL | <https://cookieberlin.github.io/kv4p-ht/privacy.html> |
+| Support URL | `<website>support.html` |
+| Marketing URL | `<website>` |
+| Privacy Policy URL | `<website>privacy.html` |
+
+`<website>` is the website of the repository the build comes from, which `tools/repository-url.sh pages` prints
+([ADR-0089](adr/0089-links-follow-the-building-repository.md)).
 
 **Age rating and APRS:** the app shows APRS messages and packets from other radio amateurs, received on air and,
 when the user turns it on, from the internet through APRS-IS. They are not filtered. The questionnaire's item on

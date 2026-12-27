@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the website of the Apple app (ADR-0067) with pandoc: the pages of docs/apple/site and, as they are,
-# the FAQ and the manual of docs/apple, and the changelog the app bundles (ADR-0069). Links to other files of the repository point to GitHub.
+# the FAQ and the manual of docs/apple, and the changelog the app bundles (ADR-0069). Links to other files of the repository point to the repository
+# that builds the site.
 # Usage: site.sh <output folder> (run by `make site`)
 set -euo pipefail
 
@@ -16,13 +17,16 @@ cp "$site/style.css" "$out/"
 cp "$root/apple-src/App/KV4PHT/Assets.xcassets/AppIcon.appiconset/AppIcon.png" "$out/img/app-icon.png"
 if [[ -d "$site/img" ]]; then cp -R "$site/img/." "$out/img/"; fi
 
+# The repository the website is built in, which its links lead to (ADR-0089).
+repository=$("$root/tools/repository-url.sh")
+
 # page <source, repository-relative> <reader> <output name> [pandoc options]
 page() {
   local source="$1" reader="$2" name="$3"
   shift 3
   pandoc "$root/$source" --from "$reader" --to html5 --standalone \
     --template "$site/template.html" --metadata-file "$site/site.yaml" \
-    --metadata srcdir="$(dirname "$source")" --lua-filter "$site/links.lua" \
+    --metadata srcdir="$(dirname "$source")" --metadata repo="$repository" --lua-filter "$site/links.lua" \
     "$@" --output "$out/$name"
 }
 

@@ -47,7 +47,7 @@
 - Repeaters added by the online search keep their comment and position.
 - Without a callsign, nothing is transmitted.
 - APRS: on repeater channels, automatic acknowledgements and digipeating pause.
-- *Report a problem* opens its GitHub issue in this fork's repository.
+- *Report a problem* opens its GitHub issue in the repository the app was built from.
 - Without a beacon frequency of your choice, position beacons on 2 m go out on 144.800 MHz, not on
   the frequency you are tuned to.
 

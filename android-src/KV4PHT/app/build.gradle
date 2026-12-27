@@ -2,6 +2,31 @@ plugins {
     id 'com.android.application'
 }
 
+// The address of the repository this build runs in, for the links of the app (ADR-0089). The rule lives in
+// tools/repository-url.sh only; without bash the app has no such links.
+def repositoryUrl() {
+    def script = rootProject.file('../../tools/repository-url.sh')
+    try {
+        def bash = 'bash'
+        if (System.getProperty('os.name').startsWith('Windows')) {
+            // The bash of Git for Windows; the one of System32 would start WSL.
+            def gitFolder = providers.exec { commandLine 'git', '--exec-path' }.standardOutput.asText.get().trim()
+            bash = new File(gitFolder, '../../../bin/bash.exe').canonicalPath
+        }
+        def run = providers.exec { commandLine bash, script.absolutePath.replace('\\', '/') }
+        def warnings = run.standardError.asText.get().trim()
+        if (warnings) {
+            logger.warn(warnings)
+        }
+        def url = run.standardOutput.asText.get().trim()
+        // It goes into Java source, so nothing but an address may come through.
+        return url ==~ '[A-Za-z0-9:/._-]+' ? url : ''
+    } catch (Exception e) {
+        logger.warn("No address of the repository, so the app has no links to it: ${e.message}")
+        return ''
+    }
+}
+
 android {
     namespace = 'com.vagell.kv4pht'
     compileSdk 36
@@ -13,6 +38,7 @@ android {
         // CI adds its run number, so that each of its builds is newer than the one before (ADR-0083).
         versionCode 56 + (providers.gradleProperty('versionCodeOffset').getOrElse('0') as int)
         versionName "2.1.0.1"
+        buildConfigField 'String', 'REPOSITORY_URL', "\"${repositoryUrl()}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions {
