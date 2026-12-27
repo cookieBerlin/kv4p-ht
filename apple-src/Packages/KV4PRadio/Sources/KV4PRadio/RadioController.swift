@@ -598,6 +598,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         transmission += 1
         let current = transmission
         isCapturing = true
+        pttSequence = .max  // until PTT is asked of the radio
         let samples: AsyncStream<[Int16]>
         do {
             samples = try await microphone.start()
@@ -642,6 +643,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         transmission += 1
         let current = transmission
         isCapturing = true
+        pttSequence = .max  // until PTT is asked of the radio
         isKeyed = true
         isSendingAccessTone = true
         let gain = txEncoder.gain

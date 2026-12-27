@@ -16,11 +16,12 @@ struct PacketWaitingTests {
     struct Setup {
         let clock = ManualClock()
         let transport = ScriptedTransport()
-        let microphone = FakeMicrophone()
+        let microphone: FakeMicrophone
         let controller: RadioController<ManualClock>
         var snapshots: AsyncStream<RadioSnapshot>.Iterator
 
-        init() async throws {
+        init(microphone: FakeMicrophone = FakeMicrophone()) async throws {
+            self.microphone = microphone
             var simulator = RadioSimulator(scenario: .ble)
             controller = RadioController(transport: transport, clock: clock, microphone: microphone)
             snapshots = controller.snapshots.makeAsyncIterator()
@@ -116,6 +117,20 @@ struct PacketWaitingTests {
         await setup.report(transmitting: true)
         await setup.pass(.seconds(12))
         #expect(try await tone.value == .finished)
+    }
+
+    @Test("the packet's transmission is not taken for PTT's while the microphone starts")
+    func slowMicrophone() async throws {
+        let setup = try await Setup(microphone: FakeMicrophone(holdsStart: true))
+        try await setup.controller.transmitAX25(Self.frame, frequency: 144.8)
+        let controller = setup.controller
+        let keying = Task { try await controller.startTransmitting() }
+        #expect(await eventually { setup.microphone.starts == 1 })
+        await setup.report(transmitting: true)
+        await setup.report(transmitting: false)
+        #expect(await !setup.controller.snapshot.isPacketWaiting)
+        setup.microphone.release()
+        try await keying.value
     }
 
     @Test("a packet the radio never sends no longer counts after 2 min")
