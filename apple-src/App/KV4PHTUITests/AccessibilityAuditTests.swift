@@ -618,6 +618,8 @@ final class AccessibilityAuditTests: XCTestCase {
             // map, whose list stays in the main window behind the other screens.
             if isDescription || issue.auditType == .parentChild, isUnnamedGroup,
                 screen.hasSuffix("settings Memories") || pass.mapListFrame?.contains(seen.frame) == true
+                    // The same list of groups behind the sheet of its import.
+                    || screen.hasSuffix("settings repeater import") && isBehindTheFront(seen.frame)
             {
                 return 12
             }
