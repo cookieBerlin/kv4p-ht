@@ -1580,7 +1580,6 @@ public final class RadioViewModel {
         if !wasReady, isReady, !snapshot.desired.flags.contains(.radioConfigValid) {
             Task { await tune(to: vfoFrequency(activeVFO)) }
         }
-        rememberVFO()
         // The access tone keeps the microphone closed, so nothing of other apps goes on air.
         let isUsingMicrophone = isTransmitting && !snapshot.isSendingAccessTone
         otherAudio?.update(isBusy: isUsingMicrophone || (isReceiving && squelch > 0))
@@ -2710,15 +2709,8 @@ public final class RadioViewModel {
         await tune(to: target)
     }
 
-    /// The simplex frequency the radio is on belongs to the active VFO, however it got there. Not before the radio has
-    /// the frequency the app asked for.
-    private func rememberVFO() {
-        guard isReady, !isScanning, askedFrequency == nil, waitingStep == nil, snapshot.desired.memoryId < 0,
-            snapshot.desired.flags.contains(.radioConfigValid)
-        else { return }
-        store(snapshot.desired.freqRx, in: activeVFO)
-    }
-
+    /// What the operator tunes by hand belongs to the active VFO; what a radio reports does not, so that connecting a
+    /// radio of the other band or the simulator leaves it.
     private func store(_ frequency: Float, in vfo: VFO) {
         guard frequency != (vfo == .a ? vfoA : vfoB) else { return }
         if vfo == .a {
@@ -3070,6 +3062,7 @@ public final class RadioViewModel {
         waitingStep = nil
         frequency = entered
         frequencyText = shown(entered)
+        store(entered, in: activeVFO)
         await tune(to: entered)
     }
 
@@ -3092,6 +3085,7 @@ public final class RadioViewModel {
         message = nil
         frequency = stepped
         frequencyText = shown(stepped)
+        store(stepped, in: activeVFO)
         if snapshot.isInSync || snapshot.isRejected {
             await tune(to: stepped)
         } else {
@@ -3133,7 +3127,7 @@ public final class RadioViewModel {
     }
 
     /// Transmitting makes no use of the squelch, and a scan works with its own.
-    public var canChangeSquelch: Bool { isReady && !isTransmitting && !isScanning }
+    public var canChangeSquelch: Bool { isReady && !isTransmitting && !isOnAir && !isScanning }
 
     /// A change on the S-meter, or by VoiceOver; only while the squelch can change.
     public func changeSquelch(to level: Int) {
