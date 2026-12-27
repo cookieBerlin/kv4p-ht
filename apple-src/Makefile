@@ -18,7 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight ci a11y a11y-mac screenshots site site-tools site-check
+.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test
@@ -99,6 +99,19 @@ screenshots:
 testflight:
 	scripts/release-testflight.sh
 
+# The unsigned iOS app without iCloud, as an IPA with its source JSON, for sideloading (ADR-0083); TAG is the rolling
+# GitHub pre-release that holds them, and whose source URL users add. `sideload-publish` uploads them, in CI only.
+SIDELOAD_TAG ?= ios-sideload
+
+sideload:
+	TAG='$(SIDELOAD_TAG)' scripts/sideload.sh
+
+sideload-test:
+	python3 -B -m unittest discover -s scripts/tests
+
+sideload-publish:
+	TAG='$(SIDELOAD_TAG)' scripts/sideload-publish.sh
+
 # Renders the app icon from ../artwork/app-icon.svg (ADR-0033); commit the result.
 icon:
 	scripts/app-icon.sh
@@ -116,4 +129,4 @@ site-check: site
 	lychee --offline --include-fragments --no-progress '$(SITE_DIR)/**/*.html'
 	scripts/site-links.sh $(SITE_DIR)
 
-ci: lint privacy coverage ios-build app
+ci: lint privacy coverage sideload-test ios-build app

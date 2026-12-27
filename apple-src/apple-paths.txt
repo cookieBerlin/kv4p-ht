@@ -7,3 +7,5 @@ tools/test-vectors
 tools/codec2-vectors
 .github/workflows/apple-ci.yml
 .github/workflows/apple-pages.yml
+.github/workflows/sideload-ios.yml
+.github/scripts/publish-rolling-release.sh
