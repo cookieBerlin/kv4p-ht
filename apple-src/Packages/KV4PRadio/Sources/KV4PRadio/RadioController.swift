@@ -64,6 +64,8 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isScanning = false
     /// The tone that opens a repeater goes out (`sendAccessTone`).
     public var isSendingAccessTone = false
+    /// How often a PTT was ended because the radio did not start to transmit.
+    public var unansweredPTTs = 0
     /// Counts the snapshots of one controller, so a reader can drop stale ones.
     public var revision = 0
 
@@ -76,6 +78,10 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isBoardConfigurationMissing: Bool {
         firmware?.features.isSuperset(of: [.nvsStatus, .nvsMissing]) == true
     }
+
+    /// The radio could not apply the desired state (`lastError`). Its applied sequence merely lagging behind is not
+    /// that.
+    public var isRejected: Bool { status == .ready && !isInSync && (deviceState?.lastError ?? 0) != 0 }
 
     /// S-meter bars, see `SMeter`.
     public var sMeter: Int { SMeter.value(rssi: deviceState?.latestRssi ?? 0) }
@@ -107,6 +113,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     public static var defaultScanSquelch: UInt8 { 7 }
     /// How long the radio has to report that it transmits, before the access tone gives up.
     public static var accessToneOnAirTimeout: Duration { .seconds(2) }
+    /// How long the radio has to report that it transmits, before PTT ends.
+    public static var pttOnAirTimeout: Duration { .seconds(2) }
     /// A short wait for room in the window is normal; one this long is worth a line in the log.
     public static var stallLogDelay: Duration { .seconds(2) }
 
@@ -134,6 +142,10 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     private var isSendingAccessTone = false
     private var capture: Task<Void, Never>?
     private var runawayTimer: Task<Void, Never>?
+    private var onAirTimer: Task<Void, Never>?
+    private var unansweredPTTs = 0
+    /// Numbers sessions, so that work suspended in an ended one does not go on.
+    private var session = 0
     /// The memories being scanned; `nil` while not scanning.
     private var scanList: [ChannelMemory]?
     private var scanBaseSquelch: UInt8 = 0
@@ -209,6 +221,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         helloTimer?.cancel()
         capture?.cancel()
         runawayTimer?.cancel()
+        onAirTimer?.cancel()
         scanTimer?.cancel()
         outbox.finish()
         snapshotContinuation.finish()
@@ -218,6 +231,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     // MARK: Session
 
     public func connect() async {
+        session += 1
         unreadableFrames = 0
         didLogSendFailure = false
         didLogDroppedVoice = false
@@ -251,6 +265,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     }
 
     public func disconnect() async {
+        session += 1
         helloTimer?.cancel()
         await transport.disconnect()
         rxAudio?.reset()
@@ -299,11 +314,13 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         stopScan()
         activeMemoryId = memoryId
         let band = txLimits.band(for: firmware.moduleType)
-        update { state in
-            state.setRxFrequency(rx)
-            state.setTxFrequency(tx)
-            state.setMemoryId(memoryId)
-            state.setTXAllowed(band.allows(tx, bandwidth: state.desired.bandwidth))
+        retryingIfRejected {
+            $0.update { state in
+                state.setRxFrequency(rx)
+                state.setTxFrequency(tx)
+                state.setMemoryId(memoryId)
+                state.setTXAllowed(band.allows(tx, bandwidth: state.desired.bandwidth))
+            }
         }
     }
 
@@ -311,7 +328,18 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     public func tune(to memory: ChannelMemory) throws(RadioError) {
         guard snapshot.status == .ready, let firmware = desiredState.firmware else { throw .notReady }
         stopScan()
-        update(tuning(to: memory, firmware: firmware))
+        let changes = tuning(to: memory, firmware: firmware)
+        retryingIfRejected { $0.update(changes) }
+    }
+
+    /// Tuning to what the radio rejected changes nothing, so it is sent again.
+    private func retryingIfRejected(_ tune: (isolated RadioController) -> Void) {
+        let wasRejected = snapshot.isRejected
+        let before = desiredState.desired
+        tune(self)
+        guard wasRejected, desiredState.desired == before else { return }
+        desiredState.resend()
+        flush()
     }
 
     /// The changes of `tuneToMemory`; `squelch` replaces the squelch while scanning.
@@ -517,6 +545,10 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             }
         }
         let clock = clock
+        onAirTimer = Task { [weak self] in
+            guard (try? await clock.sleep(for: Self.pttOnAirTimeout)) != nil else { return }  // cancelled
+            await self?.onAirTimedOut(transmission: current)
+        }
         runawayTimer = Task { [weak self] in
             guard (try? await clock.sleep(for: Self.runawayTXTimeout)) != nil else { return }  // cancelled
             await self?.runawayTimedOut(transmission: current)
@@ -620,6 +652,15 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         }
     }
 
+    private func onAirTimedOut(transmission timedOut: Int) {
+        guard timedOut == transmission, desiredState.deviceState?.radio.flags.contains(.txActive) != true else {
+            return
+        }
+        diagnostics?.log(.error, .transmit, "The radio did not start transmitting, so PTT was ended")
+        unansweredPTTs += 1
+        stopTransmitting()
+    }
+
     private func runawayTimedOut(transmission timedOut: Int) {
         guard timedOut == transmission else { return }
         diagnostics?.log(.error, .transmit, "The transmission reached its time limit and was ended")
@@ -635,6 +676,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         pendingAudio = []
         capture?.cancel()
         runawayTimer?.cancel()
+        onAirTimer?.cancel()
         microphone?.stop()
         rxAudio?.reset()
     }
@@ -660,6 +702,9 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             case .command(.deviceState, let payload):
                 if let state = try? DeviceState(decoding: payload) {
                     desiredState.update(state)
+                    if state.radio.flags.contains(.txActive) {
+                        onAirTimer?.cancel()
+                    }
                     applyTXRule()
                     flush()
                     checkScan()
@@ -725,11 +770,15 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let version = hello.version
         guard version.version >= Self.minimumFirmwareVersion else { return fail(.firmwareTooOld(version.version)) }
         guard !Self.isForAndroid(version) else { return fail(.firmwareForAndroid) }
+        // Before anything changes, as the session can end while the transport answers.
+        let current = session
+        let framesPerPacket = await transport.txAudioFramesPerPacket
+        guard current == session else { return }
         desiredState.seed(version)
         guard version.radioModuleStatus != .notFound else { return fail(.radioModuleNotFound) }
         deviceName = hello.name
         // Firmware before 19 is not known to take several blocks in one frame.
-        audioBlocksPerFrame = version.version >= Hello.firstNamedVersion ? await transport.txAudioFramesPerPacket : 1
+        audioBlocksPerFrame = version.version >= Hello.firstNamedVersion ? framesPerPacket : 1
         desiredState.seed(hello.deviceState)
         desiredState.markReady()
         desiredState.openAudio()
@@ -845,6 +894,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     }
 
     private func fail(_ failure: RadioFailure) {
+        session += 1
         helloTimer?.cancel()
         rxAudio?.reset()
         endTransmission()
@@ -856,7 +906,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     }
 
     private func publish(_ status: RadioStatus) {
-        let next = RadioSnapshot(
+        var next = RadioSnapshot(
             status: status,
             firmware: desiredState.firmware,
             deviceName: deviceName,
@@ -867,7 +917,11 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             isSendingAccessTone: isSendingAccessTone,
             revision: snapshot.revision
         )
+        next.unansweredPTTs = unansweredPTTs
         guard next != snapshot else { return }
+        if next.isRejected, !snapshot.isRejected {
+            diagnostics?.log(.error, .connection, "The radio rejected the settings")
+        }
         snapshot = next
         snapshot.revision += 1
         snapshotContinuation.yield(snapshot)

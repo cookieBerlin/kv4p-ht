@@ -82,6 +82,7 @@ import com.vagell.kv4pht.memories.MemoryOrder;
 import com.vagell.kv4pht.memories.MemoryRules;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
 import com.vagell.kv4pht.radio.AccessToneSession;
+import com.vagell.kv4pht.radio.TransmitPermission;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.RadioModuleController;
 import com.vagell.kv4pht.radio.RadioMode;
@@ -133,6 +134,9 @@ public class MainActivity extends AppCompatActivity {
     // Radio params and related settings
     private String activeFrequencyStr = "0.0000";
     private String callsign = null;
+    private boolean listenOnly;
+    private boolean aprsEnabled = true;
+    private androidx.appcompat.app.AlertDialog stationQuestion;
     private boolean stickyPTT = false;
     private boolean moduleTxActive = false;
     private int currentSMeterValue = 0;
@@ -316,6 +320,8 @@ public class MainActivity extends AppCompatActivity {
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         ContextCompat.registerReceiver(this, serviceShutdownReceiver, new IntentFilter(RadioAudioService.ACTION_SERVICE_STOPPING), ContextCompat.RECEIVER_NOT_EXPORTED);
         viewModel.loadDataAsync(this::applySettings);
+        WhatsNew.offerAfterUpdate(this);
+        CrashQuestion.askAfterCrash(this);
     }
 
     final MainActivity context = this;
@@ -706,6 +712,7 @@ public class MainActivity extends AppCompatActivity {
             if (Boolean.TRUE.equals(allGranted)) {
                 final Intent svc = new Intent(this, RadioAudioService.class)
                     .putExtra(AppSetting.SETTING_CALLSIGN, callsign)
+                    .putExtra("listenOnly", listenOnly)
                     .putExtra("activeMemoryId", activeMemoryId)
                     .putExtra("activeFrequencyStr", activeFrequencyStr);
                 startForegroundService(svc);
@@ -726,6 +733,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (stationQuestion != null) stationQuestion.dismiss();
         unregisterReceiver(usbReceiver);
         unregisterReceiver(serviceShutdownReceiver);
         try {
@@ -756,7 +764,7 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
 
         // If we arrived here from an APRS text chat notification, open text chat.
-        if (intent != null && intent.getAction() != null && intent.getAction().equals(INTENT_OPEN_CHAT)) {
+        if (aprsEnabled && intent != null && INTENT_OPEN_CHAT.equals(intent.getAction())) {
             showScreen(ScreenType.SCREEN_CHAT);
         }
     }
@@ -912,7 +920,7 @@ public class MainActivity extends AppCompatActivity {
         // This Activity intentionally owns the bottom-navigation screen switching.
         // Controls for voice mode
         findViewById(R.id.voiceModeLineHolder).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.pttButton).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
+        findViewById(R.id.pttFrame).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
         findViewById(R.id.memoriesList).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
         findViewById(R.id.voiceModeBottomControls).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
 
@@ -930,7 +938,7 @@ public class MainActivity extends AppCompatActivity {
 
             // If their callsign is not set, display a snackbar asking them to set it before they
             // can transmit.
-            if (callsign == null || callsign.isEmpty()) {
+            if (TransmitPermission.needsStationSetup(callsign, listenOnly)) {
                 showCallsignSnackbar(getString(R.string.set_your_callsign_to_send_text_chat));
                 ImageButton sendButton = findViewById(R.id.sendButton);
                 sendButton.setEnabled(false);
@@ -990,7 +998,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Known once the settings are read; the service refuses to transmit on its own. */
+    private boolean isTransmitBlocked() {
+        return callsign != null && !TransmitPermission.canSendOnAir(callsign, listenOnly);
+    }
+
+    private void showTransmitBlocked() {
+        showSimpleSnackbar(getString(listenOnly
+            ? R.string.no_transmit_listen_only : R.string.no_transmit_no_callsign));
+    }
+
+    /** Stands where PTT would; the settings are where this is changed. */
+    public void noTransmitClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startSettingsActivity();
+    }
+
     public void sendTextClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        if (isTransmitBlocked()) {
+            showTransmitBlocked();
+            return;
+        }
         if (null != radioAudioService && !radioAudioService.isTxAllowed()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -1039,12 +1066,47 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyCallSignSetting(Map<String, String> settings) {
         this.callsign = settings.getOrDefault(AppSetting.SETTING_CALLSIGN, "");
+        listenOnly = Boolean.parseBoolean(settings.get(AppSetting.SETTING_LISTEN_ONLY));
+        aprsEnabled = Boolean.parseBoolean(
+            settings.getOrDefault(AppSetting.SETTING_APRS_ENABLED, DEFAULT_BOOLEAN_TRUE));
         boolean empty = callsign.isEmpty();
         findViewById(R.id.sendButton).setEnabled(!empty);
         findViewById(R.id.sendButtonOverlay).setVisibility(empty ? VISIBLE : GONE);
         if (radioAudioService != null) {
-            radioAudioService.setCallsign(callsign);
+            radioAudioService.setAprsEnabled(aprsEnabled);
+            radioAudioService.setStation(callsign, listenOnly);
         }
+        if (!aprsEnabled && activeScreenType == ScreenType.SCREEN_CHAT) {
+            showScreen(ScreenType.SCREEN_VOICE);
+            this.<BottomNavigationView>findViewById(R.id.bottomNavigationView)
+                .setSelectedItemId(R.id.voice_mode);
+        }
+        StationScreen.apply(this, callsign, listenOnly, aprsEnabled);
+        askWhoIsOnAir();
+    }
+
+    /** Asked once, at the start, not while the callsign is changed in the settings. */
+    private void askWhoIsOnAir() {
+        boolean open = TransmitPermission.needsStationSetup(callsign, listenOnly);
+        Boolean asking = viewModel.getAskStation();
+        viewModel.setAskStation(asking == null ? open : asking && open);
+        if (Boolean.TRUE.equals(viewModel.getAskStation()) && !isFinishing()
+                && (stationQuestion == null || !stationQuestion.isShowing())) {
+            stationQuestion = StationQuestion.show(this, viewModel.getTypedCallsign(),
+                viewModel::setTypedCallsign, this::saveStation);
+        }
+    }
+
+    private void saveStation(String chosenCallsign, boolean chosenListenOnly) {
+        viewModel.setAskStation(false);
+        settingsWriter.execute(() -> {
+            viewModel.getAppDb().saveAppSetting(AppSetting.SETTING_LISTEN_ONLY,
+                Boolean.toString(chosenListenOnly));
+            if (!chosenListenOnly) {
+                viewModel.getAppDb().saveAppSetting(AppSetting.SETTING_CALLSIGN, chosenCallsign);
+            }
+            runOnUiThread(this::applySettings);
+        });
     }
 
     /**
@@ -1199,7 +1261,7 @@ public class MainActivity extends AppCompatActivity {
                 // It's so they can use the typical quick double-tap to toggle PTT on and off. So
                 // if stickyPTT isn't being used, don't handle a click on the PTT button (they need
                 // to hold since it's not sticky).
-                if (!stickyPTT || isAccessToneRunning()) {
+                if (!stickyPTT || isAccessToneRunning() || isTransmitBlocked()) {
                     return;
                 }
 
@@ -1295,8 +1357,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handlePttPress() {
-        pttPressIgnored = isAccessToneRunning();
+        pttPressIgnored = isAccessToneRunning() || isTransmitBlocked();
         if (pttPressIgnored) {
+            if (isTransmitBlocked()) showTransmitBlocked();
             return;
         }
         if (radioAudioService != null && !radioAudioService.isTxAllowed()) {
@@ -1843,6 +1906,14 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("MissingPermission")
     public void singleBeaconButtonClicked(View view) {
+        if (!aprsEnabled) {
+            showSimpleSnackbar(getString(R.string.aprs_is_off));
+            return;
+        }
+        if (listenOnly) {
+            showTransmitBlocked();
+            return;
+        }
         if (null == callsign || callsign.trim().isEmpty()) {
             showCallsignSnackbar(getString(R.string.set_your_callsign_to_beacon_your_position));
             return;

@@ -52,7 +52,7 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0046](0046-lock-screen-ptt.md) | PTT from the lock screen | Proposed (deferred) |
 | [0047](0047-callsign-and-listen-only.md) | Callsign and listen-only | Proposed |
 | [0048](0048-settings-structure.md) | Settings structure | Proposed |
-| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Proposed |
+| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Superseded by 0084 |
 | [0050](0050-draggable-squelch-mark.md) | Draggable squelch mark | Proposed |
 | [0051](0051-settings-sync.md) | Settings sync | Proposed |
 | [0052](0052-memory-sync.md) | Memory sync | Proposed |
@@ -88,3 +88,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0082](0082-feature-parity-with-android.md) | Feature parity with the Android app | Accepted |
 | [0083](0083-sideloading-the-ios-app.md) | Sideloading the iOS app | Accepted |
 | [0084](0084-one-bundled-firmware.md) | One bundled firmware, version 19 | Proposed |
+| [0086](0086-one-changelog-per-app.md) | One changelog per app | Proposed |

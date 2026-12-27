@@ -1508,6 +1508,7 @@ public final class RadioViewModel {
         guard snapshot.revision >= self.snapshot.revision else { return }  // already showing a newer one
         logChanges(to: snapshot)
         let hadFailed = hasFailed
+        let unanswered = self.snapshot.unansweredPTTs
         self.snapshot = snapshot
         updateBeaconSession()
         if case .failed(let failure) = snapshot.status {
@@ -1515,6 +1516,9 @@ public final class RadioViewModel {
             message = text
             if !hadFailed { report(text) }
             refreshPermissions()
+        }
+        if snapshot.unansweredPTTs > unanswered {
+            message = Self.unansweredPTTText
         }
         if askedFrequency == snapshot.desired.freqRx {
             askedFrequency = nil
@@ -1527,7 +1531,9 @@ public final class RadioViewModel {
             frequency = reported
             frequencyText = shown(reported)
         }
-        if snapshot.status == .ready, snapshot.isInSync, askedFrequency == nil, let step = waitingStep {
+        if snapshot.status == .ready, snapshot.isInSync || snapshot.isRejected, askedFrequency == nil,
+            let step = waitingStep
+        {
             waitingStep = nil
             Task { await tune(to: step) }
         }
@@ -2522,6 +2528,8 @@ public final class RadioViewModel {
 
     // MARK: Access tone
 
+    static let unansweredPTTText = "The radio did not start transmitting. Press PTT again."
+
     private static let accessToneCutShort = "The tone was cut short, so the repeater may not have opened."
     private static let accessToneNotSent = "The radio did not start transmitting, so no tone went out."
 
@@ -2858,7 +2866,7 @@ public final class RadioViewModel {
         message = nil
         frequency = stepped
         frequencyText = shown(stepped)
-        if snapshot.isInSync {
+        if snapshot.isInSync || snapshot.isRejected {
             await tune(to: stepped)
         } else {
             waitingStep = stepped
@@ -2965,10 +2973,12 @@ public final class RadioViewModel {
         case .disconnected: "Not connected"
         case .connecting: "Connecting…"
         case .waitingForHello: "Waiting for the radio…"
-        case .ready: connectedText(for: snapshot)
+        case .ready: snapshot.isRejected ? rejectedText : connectedText(for: snapshot)
         case .failed(let failure): message(for: failure)
         }
     }
+
+    static let rejectedText = "The radio rejected the settings. Tune again to retry."
 
     /// With the radio's name, if it has one.
     private static func connectedText(for snapshot: RadioSnapshot) -> String {

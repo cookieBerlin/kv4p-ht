@@ -141,4 +141,126 @@ struct Firmware19ControllerTests {
         #expect(await transport.simulator.transmittedAudioBlocks < 10)
         #expect(setup.log.read().contains("TX audio was dropped"))
     }
+
+    /// A radio whose module no longer takes a configuration.
+    static var rejecting: Scenario {
+        var scenario = Scenario.ble
+        scenario.faults.radioModuleStopsResponding = true
+        return scenario
+    }
+
+    @Test("rejected settings are told, and tuning the same frequency again sends them again")
+    func rejected() async throws {
+        var setup = Setup(Self.rejecting)
+        await setup.controller.connect()
+        _ = try #require(await setup.snapshots.next { $0.status == .ready })
+        try await setup.controller.tune(rx: 146.52, tx: 146.52)
+        let rejected = try #require(await setup.snapshots.next { $0.isRejected })
+        #expect(!rejected.isInSync)
+        let controller = setup.controller
+        let log = setup.log
+        let transport = setup.transport
+        let before = await transport.simulator.receivedDesiredStates
+        try await controller.tune(rx: 146.52, tx: 146.52)
+        #expect(await eventually { await transport.simulator.receivedDesiredStates > before })
+        #expect(log.read().contains("The radio rejected the settings"))
+    }
+
+    @Test("the applied sequence lagging behind is not a rejection")
+    func lag() async throws {
+        var setup = Setup()
+        let ready = try await setup.ready()
+        #expect(!ready.isRejected)
+        var behind = ready
+        behind.isInSync = false
+        #expect(!behind.isRejected)
+    }
+
+    @Test("a PTT the radio does not follow ends after 2 s")
+    func pttWithoutTransmission() async throws {
+        var setup = Setup(Self.rejecting)
+        await setup.controller.connect()
+        _ = try #require(await setup.snapshots.next { $0.status == .ready })
+        try await setup.controller.tune(rx: 146.52, tx: 146.52)
+        _ = try #require(await setup.snapshots.next { $0.desired.flags.contains(.txAllowed) })
+        try await setup.controller.startTransmitting()
+        let controller = setup.controller
+        let clock = setup.clock
+        #expect(
+            await eventually {
+                clock.advance(by: .milliseconds(100))
+                return await !controller.snapshot.isTransmitting
+            }
+        )
+        #expect(await controller.snapshot.unansweredPTTs == 1)
+        #expect(setup.microphone.stops == 1)
+    }
+
+    @Test("a PTT the radio follows goes on")
+    func pttWithTransmission() async throws {
+        var setup = Setup()
+        try await setup.transmitting()
+        let controller = setup.controller
+        _ = try #require(await setup.snapshots.next { $0.deviceState?.mode == .tx })
+        setup.clock.advance(by: .seconds(1))
+        setup.microphone.speak(Self.speech(1))
+        setup.clock.advance(by: .milliseconds(1100))
+        for _ in 0..<200 { await Task.yield() }
+        #expect(await controller.snapshot.unansweredPTTs == 0)
+        #expect(await controller.snapshot.isTransmitting)
+    }
+
+    @Test("the squelch override is only asked for with firmware 19 or later", arguments: [17, 19] as [UInt16])
+    func squelchOverride(version: UInt16) {
+        var desired = DesiredStateController()
+        desired.seed(
+            FirmwareVersion(
+                version: version,
+                radioModuleStatus: .found,
+                windowSize: 4096,
+                moduleType: .sa818VHF,
+                minRadioFreq: 134,
+                maxRadioFreq: 174,
+                features: []
+            )
+        )
+        desired.setSquelchOpenOverride(true)
+        #expect(desired.desired.flags.contains(.squelchOpenOverride) == (version >= 19))
+    }
+
+    @Test("a disconnect while HELLO is being handled stays a disconnect")
+    func disconnectDuringHello() async {
+        let transport = SlowTransport()
+        let controller = RadioController(transport: transport, clock: ManualClock())
+        await transport.whileAsked { await controller.disconnect() }
+        await controller.connect()
+        var simulator = RadioSimulator(scenario: .ble)
+        transport.base.streams.deliver(simulator.connect(at: .zero))
+        #expect(await eventually { await transport.wasAsked })
+        for _ in 0..<500 { await Task.yield() }
+        #expect(await controller.snapshot.status == .disconnected)
+    }
+}
+
+/// Lets a test act while the controller asks the transport something.
+private actor SlowTransport: RadioTransport {
+    nonisolated let base = ScriptedTransport()
+    private var action: (@Sendable () async -> Void)?
+    private(set) var wasAsked = false
+
+    nonisolated var incoming: AsyncStream<[UInt8]> { base.streams.incoming }
+    nonisolated var states: AsyncStream<TransportState> { base.streams.states }
+
+    func whileAsked(_ action: @escaping @Sendable () async -> Void) { self.action = action }
+    func connect() async throws(TransportError) { try await base.connect() }
+    func send(_ bytes: [UInt8]) async throws(TransportError) { try await base.send(bytes) }
+    func disconnect() async { await base.disconnect() }
+
+    var txAudioFramesPerPacket: Int {
+        get async {
+            await action?()
+            wasAsked = true
+            return 3
+        }
+    }
 }

@@ -56,7 +56,9 @@ import com.vagell.kv4pht.data.AppSetting;
 import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.radio.AccessTone;
 import com.vagell.kv4pht.radio.BeaconFrequency;
+import com.vagell.kv4pht.diagnostics.LogActivity;
 import com.vagell.kv4pht.radio.RadioAudioService;
+import com.vagell.kv4pht.radio.TransmitPermission;
 import com.vagell.kv4pht.repeaterbook.RepeaterBookTokenStore;
 
 import java.util.ArrayList;
@@ -429,6 +431,10 @@ public class SettingsActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 String mhz = getString(R.string.mhz);
                 setTextIfPresent(settings, AppSetting.SETTING_CALLSIGN, R.id.callsignTextInputEditText);
+                setSwitchIfPresent(settings, AppSetting.SETTING_LISTEN_ONLY, R.id.listenOnlySwitch);
+                setSwitchIfPresent(settings, AppSetting.SETTING_APRS_ENABLED, R.id.aprsPageSwitch);
+                showStationWarning();
+                showAprsSection();
                 setSwitchIfPresent(settings, AppSetting.SETTING_STICKY_PTT, R.id.stickyPTTSwitch);
                 setPhysicalButtonAction(R.id.physicalButton1Action,
                     settings.get(PhysicalButtonSetting.BUTTON_1));
@@ -606,6 +612,8 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void attachListeners() {
         attachTextView(R.id.callsignTextInputEditText, text -> setCallsign(text.toUpperCase()));
+        attachSwitch(R.id.listenOnlySwitch, this::setListenOnly);
+        attachSwitch(R.id.aprsPageSwitch, this::setAprsPage);
         attachTextView(R.id.aprsPositionAccuracyTextView, this::setAprsPositionAccuracy);
         attachTextView(R.id.aprsIconTextView, this::setAprsIcon);
         attachTextView(R.id.aprsDestinationFilterTextView, this::setAprsDestinationFilter);
@@ -772,6 +780,55 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setCallsign(String callsign) {
         saveAppSettingAsync(AppSetting.SETTING_CALLSIGN, callsign);
+        applyStation();
+    }
+
+    public void whatsNewClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, ChangelogActivity.class));
+    }
+
+    public void loggingClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, LogActivity.class));
+    }
+
+    private void setListenOnly(boolean listenOnly) {
+        saveAppSettingAsync(AppSetting.SETTING_LISTEN_ONLY, Boolean.toString(listenOnly));
+        applyStation();
+    }
+
+    /** At once, so that removing the callsign or listening only ends a transmission. */
+    private void applyStation() {
+        showStationWarning();
+        if (radioAudioService != null) {
+            radioAudioService.setStation(enteredCallsign(), isListenOnlyChecked());
+        }
+    }
+
+    private String enteredCallsign() {
+        return String.valueOf(this.<TextInputEditText>findViewById(R.id.callsignTextInputEditText).getText());
+    }
+
+    private boolean isListenOnlyChecked() {
+        return this.<Switch>findViewById(R.id.listenOnlySwitch).isChecked();
+    }
+
+    private void showStationWarning() {
+        findViewById(R.id.stationWarning).setVisibility(
+            TransmitPermission.needsStationSetup(enteredCallsign(), isListenOnlyChecked())
+                ? View.VISIBLE : View.GONE);
+    }
+
+    private void setAprsPage(boolean enabled) {
+        saveAppSettingAsync(AppSetting.SETTING_APRS_ENABLED, Boolean.toString(enabled));
+        showAprsSection();
+        if (radioAudioService != null) {
+            radioAudioService.setAprsEnabled(enabled);
+        }
+    }
+
+    private void showAprsSection() {
+        findViewById(R.id.aprsSettingsSection).setVisibility(
+            this.<Switch>findViewById(R.id.aprsPageSwitch).isChecked() ? View.VISIBLE : View.GONE);
     }
 
     private void setStickyPTT(boolean enabled) {

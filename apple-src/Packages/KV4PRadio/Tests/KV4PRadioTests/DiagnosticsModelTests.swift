@@ -545,6 +545,7 @@ struct DiagnosticsControllerTests {
         var setup = TransmitControllerTests.Scripted(microphone: FakeMicrophone(), diagnostics: log)
         try await setup.ready()
         try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: .seconds(180))
         #expect(await eventually { store.read().contains("reached its time limit") })

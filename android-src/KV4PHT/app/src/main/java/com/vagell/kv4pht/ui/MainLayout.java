@@ -80,13 +80,17 @@ final class MainLayout {
         navigation.setLayoutParams(params);
 
         View ptt = activity.findViewById(R.id.pttButton);
-        params = (ViewGroup.MarginLayoutParams) ptt.getLayoutParams();
-        params.width = pixels(resources, compact,
+        ViewGroup.LayoutParams size = ptt.getLayoutParams();
+        size.width = pixels(resources, compact,
             R.dimen.main_ptt_size, R.dimen.main_ptt_size_compact);
-        params.height = params.width;
+        size.height = size.width;
+        ptt.setLayoutParams(size);
+
+        View frame = activity.findViewById(R.id.pttFrame);
+        params = (ViewGroup.MarginLayoutParams) frame.getLayoutParams();
         params.topMargin = pixels(resources, compact,
             R.dimen.main_ptt_margin, R.dimen.main_ptt_margin_compact);
-        ptt.setLayoutParams(params);
+        frame.setLayoutParams(params);
 
         // Keeps Scan clear of the PTT button when the list pane starts at the middle.
         View scanRow = (View) activity.findViewById(R.id.scanButton).getParent();

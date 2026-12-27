@@ -51,6 +51,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
@@ -69,6 +70,8 @@ import com.google.android.gms.tasks.CancellationTokenSource;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
+import com.vagell.kv4pht.diagnostics.DiagnosticLog;
+import com.vagell.kv4pht.diagnostics.TrafficCounter;
 import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
 import io.github.dkaukov.aprs.AprsController;
@@ -290,7 +293,27 @@ public class RadioAudioService extends Service {
     // === Radio State ===
     @Getter
     private volatile @NonNull RadioMode mode = RadioMode.STARTUP;
-    private @NonNull String callsign = "";
+    /** Callsign and listen-only as one value: a reader never sees half of a change. */
+    private static final class Station {
+        final String callsign;
+        final boolean listenOnly;
+
+        Station(String callsign, boolean listenOnly) {
+            this.callsign = callsign;
+            this.listenOnly = listenOnly;
+        }
+    }
+
+    private volatile @NonNull Station station = new Station("", false);
+    /** Last TX frequency checked against the band limits, to allow TX again after a block. */
+    private float checkedTxFrequency;
+    private volatile boolean aprsEnabled = true;
+    /** Longer than the controller keeps an acknowledgement. */
+    private static final long ACKNOWLEDGEMENT_HORIZON_MS = 2_000;
+    /** Only touched on the APRS thread. */
+    private boolean droppingAcknowledgements;
+    private boolean radioReportedTx;
+    private final TrafficCounter traffic = new TrafficCounter();
     @Getter
     private @NonNull String activeFrequencyStr = "";
     private int activeMemoryId = -1;
@@ -393,7 +416,8 @@ public class RadioAudioService extends Service {
         }
 
         // Retrieve necessary parameters from the intent.
-        setCallsign(Optional.ofNullable(bundle.getString("callsign")).orElse(""));
+        setStation(Optional.ofNullable(bundle.getString("callsign")).orElse(""),
+            bundle.getBoolean("listenOnly"));
         if (bundle.containsKey("squelch")) {
             radioModule.seedDesiredSquelch(bundle.getInt("squelch"));
         }
@@ -492,18 +516,79 @@ public class RadioAudioService extends Service {
     }
 
     public void setCallsign(@NonNull String callsign) {
-        this.callsign = callsign;
-        if (aprsController != null) executeAprs(() -> aprsController.setCallsign(callsign));
+        setStation(callsign, station.listenOnly);
+    }
+
+    /**
+     * Who uses the app and whether it may only listen. Both at once, so that a change never passes
+     * through a state that would allow more than either.
+     */
+    public void setStation(@NonNull String callsign, boolean listenOnly) {
+        String cleanedCallsign = TransmitPermission.cleanCallsign(callsign);
+        Station previous = station;
+        if (cleanedCallsign.isEmpty() != previous.callsign.isEmpty() || listenOnly != previous.listenOnly) {
+            // Whether there is a callsign, never which.
+            DiagnosticLog.log("station", "callsign set: " + !cleanedCallsign.isEmpty()
+                + ", listen only: " + listenOnly);
+        }
+        station = new Station(cleanedCallsign, listenOnly);
+        applyTransmitPermission();
+        updateAprsIsConnection();
+        if (aprsController != null) executeAprs(() -> aprsController.setCallsign(cleanedCallsign));
         if (aprsFeedRepository != null) aprsFeedRepository.refresh();
-        AprsIsClient client = aprsIsClient;
-        if (client != null) client.setCallsign(callsign);
+    }
+
+    /** The one rule in front of every way to transmit (ADR-0047). */
+    public boolean canSendOnAir() {
+        Station current = station;
+        return TransmitPermission.canSendOnAir(current.callsign, current.listenOnly);
+    }
+
+    /** APRS-IS takes no transmitting, only a callsign. */
+    public boolean isAprsIsAvailable() {
+        return aprsEnabled && !station.callsign.isEmpty();
+    }
+
+    /** Ends a running transmission at once, then forbids the next one to the radio too. */
+    private void applyTransmitPermission() {
+        boolean allowed = canSendOnAir();
+        if (!allowed) {
+            endPtt();
+            holdTransmitter();
+        } else if (checkedTxFrequency > 0) {
+            updateTxAllowed(checkedTxFrequency);
+        }
+    }
+
+    /**
+     * Tells the radio that TX is not allowed, which also keeps it from sending AX.25 frames of its
+     * own queue. The radio's state can bring the flag back, so this follows every one.
+     */
+    private void holdTransmitter() {
+        radioModule.pttUp();
+        radioModule.setTxAllowed(false);
+    }
+
+    /** APRS switched off as a whole (ADR-0066): nothing is received or sent; settings wait. */
+    public void setAprsEnabled(boolean enabled) {
+        if (enabled != aprsEnabled) {
+            DiagnosticLog.log("aprs", enabled ? "switched on" : "switched off");
+        }
+        boolean wasEnabled = aprsEnabled;
+        aprsEnabled = enabled;
+        updateAprsIsConnection();
+        if (wasEnabled && !enabled && aprsController != null) {
+            executeAprs(this::dropPendingAcknowledgements);
+        } else if (!wasEnabled && enabled && needsAprsLocation()) {
+            refreshAprsIsFilterLocation();
+        }
     }
 
     private void updateAprsIsConnection() {
         AprsIsClient client = aprsIsClient;
         if (client == null) return;
-        client.setCallsign(callsign);
-        boolean active = aprsIgateEnabled || aprsIsDisplayEnabled;
+        client.setCallsign(station.callsign);
+        boolean active = isAprsIsAvailable() && (aprsIgateEnabled || aprsIsDisplayEnabled);
         if (!active) {
             client.setEnabled(false);
             client.setTransmitEnabled(false);
@@ -513,10 +598,28 @@ public class RadioAudioService extends Service {
         client.setEnabled(true);
     }
 
+    /**
+     * The controller keeps acknowledgements for a second and has no way to take them back, so they
+     * are asked for now and turned down. Runs on the APRS thread.
+     */
+    private void dropPendingAcknowledgements() {
+        droppingAcknowledgements = true;
+        try {
+            aprsController.tick(System.currentTimeMillis() + ACKNOWLEDGEMENT_HORIZON_MS);
+        } finally {
+            droppingAcknowledgements = false;
+        }
+    }
+
+    boolean needsAprsLocation() {
+        return aprsEnabled && aprsIsDisplayEnabled;
+    }
+
     private void refreshAprsIsFilterLocation() {
         AprsIsClient client = aprsIsClient;
         if (client == null) return;
         client.setFilterLocation(null, null);
+        if (!aprsEnabled) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                     != PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -528,7 +631,7 @@ public class RadioAudioService extends Service {
         CancellationToken token = new CancellationTokenSource().getToken();
         locationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token)
             .addOnSuccessListener(location -> {
-                if (aprsIsDisplayEnabled && location != null) {
+                if (needsAprsLocation() && location != null) {
                     updateAprsIsFilterLocation(location.getLatitude(), location.getLongitude());
                 }
             });
@@ -542,15 +645,11 @@ public class RadioAudioService extends Service {
     }
 
     public void setAprsHistoryWindow(String historyWindow) {
-        if (aprsFeedRepository != null) { // Bound, but not started yet.
-            aprsFeedRepository.setHistoryWindow(historyWindow);
-        }
+        if (aprsFeedRepository != null) aprsFeedRepository.setHistoryWindow(historyWindow);
     }
 
     public void setAprsDestinationFilter(String destinationFilter) {
-        if (aprsFeedRepository != null) { // Bound, but not started yet.
-            aprsFeedRepository.setDestinationFilter(destinationFilter);
-        }
+        if (aprsFeedRepository != null) aprsFeedRepository.setDestinationFilter(destinationFilter);
     }
 
     public boolean getAprsBeaconPosition() {
@@ -565,6 +664,7 @@ public class RadioAudioService extends Service {
                 Log.w(TAG, "Firmware flashing requires USB serial; current transport is not flash-capable.");
                 return;
             }
+            DiagnosticLog.log("radio", "firmware flashing");
             radioModule.stop();
             if (audioTrack != null) {
                 audioTrack.stop();
@@ -652,7 +752,9 @@ public class RadioAudioService extends Service {
         aprsExecutor = Executors.newSingleThreadScheduledExecutor();
         aprsController = createAprsController();
         aprsIsClient = new AprsIsClient("kv4p-ht", BuildConfig.VERSION_NAME,
-            packet -> executeAprs(() -> aprsController.handleAprsIsPacket(packet)));
+            packet -> {
+                if (aprsEnabled) executeAprs(() -> aprsController.handleAprsIsPacket(packet));
+            });
         aprsIsClient.setServer("rotate.aprs2.net:14580");
 
         // Keep CPU on while service is running so we can play and process audio
@@ -685,6 +787,8 @@ public class RadioAudioService extends Service {
                 aprsRepository.failPendingEventsFromPreviousSession();
                 previousSessionPendingEventsFailed = true;
             }
+            // Off, retries wait until APRS is on again.
+            if (!aprsEnabled) return;
             aprsController.tick(System.currentTimeMillis());
         } catch (RuntimeException e) {
             // Unhandled exceptions cancel future executions of a scheduled periodic task.
@@ -695,11 +799,11 @@ public class RadioAudioService extends Service {
     private AprsController createAprsController() {
         AppDatabase database = AppDatabase.getInstance(getApplicationContext());
         aprsFeedRepository = new AprsFeedRepository(database.aprsEventDao(), aprsExecutor,
-            () -> callsign);
+            () -> station.callsign);
         aprsRepository = new RoomAprsRepository(database, aprsFeedRepository);
         AprsController controller = new AprsController(
             aprsRepository, new ServiceAprsCallbacks());
-        controller.setCallsign(callsign);
+        controller.setCallsign(station.callsign);
         controller.setTxDestination(APRS_TOCALL);
         controller.setTxPath(DEFAULT_DIGIPEATERS);
         return controller;
@@ -718,6 +822,8 @@ public class RadioAudioService extends Service {
 
     /** Uses the existing connection tick; GPS and frequency switching stay asynchronous. */
     private void tickPositionBeacon() {
+        // Not due while blocked: the beacon that was on goes out once it is allowed again.
+        if (!aprsEnabled || !canSendOnAir()) return;
         long now = System.currentTimeMillis();
         if (!aprsBeaconSchedule.isDue(now)) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -745,6 +851,16 @@ public class RadioAudioService extends Service {
 
         @Override public AprsController.RfTransmission submitRf(APRSPacket packet, Long requestedFrequencyHz,
                 AprsController.RfTransmissionPurpose purpose) {
+            if (droppingAcknowledgements
+                    && purpose == AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT) {
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
+            if (!aprsEnabled) {
+                return null; // Null leaves a waiting message for when APRS is on again.
+            }
+            if (!canSendOnAir()) {
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
             if (purpose == AprsController.RfTransmissionPurpose.RELIABLE_MESSAGE_RETRY
                     && !aprsRetryMessagesEnabled) {
                 // The user disabled retries: keep the initial send, but never retransmit.
@@ -779,7 +895,7 @@ public class RadioAudioService extends Service {
 
         @Override public boolean submitAprsIs(String tnc2, Runnable onSuccess) {
             AprsIsClient client = aprsIsClient;
-            return client != null && client.send(callsign, tnc2,
+            return client != null && isAprsIsAvailable() && client.send(station.callsign, tnc2,
                 () -> executeAprs(onSuccess));
         }
 
@@ -1066,7 +1182,8 @@ public class RadioAudioService extends Service {
     }
 
     private void updateTxAllowed(float txFrequency) {
-        radioModule.setTxAllowed(canTransmitOnFrequency(txFrequency));
+        checkedTxFrequency = txFrequency;
+        radioModule.setTxAllowed(canSendOnAir() && canTransmitOnFrequency(txFrequency));
     }
 
     public boolean isTxAllowed() {
@@ -1101,6 +1218,7 @@ public class RadioAudioService extends Service {
 
     public void tuneToFreq(String frequencyStr) {
         if (mode == RadioMode.STARTUP) {
+            DiagnosticLog.warn("tuning", "refused: the radio is not ready");
             return; // Not fully loaded and initialized yet, don't tune.
         }
         setMode(RadioMode.RX);
@@ -1110,8 +1228,10 @@ public class RadioAudioService extends Service {
             updateForegroundNotification(SIMPLEX_PREFIX + String.format(Locale.US, "%.4f", freq) + MEGAHERTZ);
         } catch (NumberFormatException e) {
             Log.w(TAG, "Invalid frequency string: " + frequencyStr, e);
+            DiagnosticLog.warn("tuning", "refused: not a frequency");
             return;
         }
+        DiagnosticLog.log("tuning", String.format(Locale.US, "%.4f MHz", freq));
         activeFrequencyStr = frequencyStr;
         activeMemoryId = -1; // Reset active memory ID since we're tuning to a frequency, not a memory.
         callbacks.tunedToFreq(activeFrequencyStr);
@@ -1176,11 +1296,20 @@ public class RadioAudioService extends Service {
 
     public void tuneToMemory(ChannelMemory memory) {
         if (memory == null || mode == RadioMode.STARTUP) {
+            DiagnosticLog.warn("tuning", "memory refused: none, or the radio is not ready");
             return;
         }
         activeFrequencyStr = validateFrequency(memory.frequency);
         activeMemoryId = memory.memoryId;
         final float txFreq = Float.parseFloat(getTxFreq(memory.frequency, memory.offset, memory.offsetKhz));
+        // Its frequencies, never its name. A scan tunes all the time, so only in detail.
+        String tuned = "memory, RX " + activeFrequencyStr + " MHz, TX "
+            + String.format(Locale.US, "%.4f", txFreq) + " MHz";
+        if (mode == RadioMode.SCAN) {
+            DiagnosticLog.detail("scan", tuned);
+        } else {
+            DiagnosticLog.log("tuning", tuned);
+        }
         radioModule.beginUpdate();
         try {
             radioModule.setMemoryId(memory.memoryId);
@@ -1286,6 +1415,7 @@ public class RadioAudioService extends Service {
         txTimeoutHandler = () -> {
             if (RadioMode.TX.equals(getMode())) {
                 Log.d(TAG, "Warning: runaway TX timeout reached, PTT stopped.");
+                DiagnosticLog.warn("tx", "ended by its time limit");
                 endPtt();
             }
         };
@@ -1298,7 +1428,7 @@ public class RadioAudioService extends Service {
             radioMissing();
             return;
         }
-        if (mode == RadioMode.RX && isTxAllowed()) {
+        if (mode == RadioMode.RX && canSendOnAir() && isTxAllowed()) {
             synchronized (this) {
                 txAudioEncoder.reset();
                 pendingTxAudioBytes = 0;
@@ -1308,13 +1438,17 @@ public class RadioAudioService extends Service {
             setMode(RadioMode.TX);
             callbacks.sMeterUpdate(0);
             setTxRunAwayTimer();
+            DiagnosticLog.log("tx", "PTT");
             audioTrackVolume = 0.0f;
             Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
             if (!startVoiceCapture(false)) {
+                DiagnosticLog.fail("tx", "microphone did not start");
                 endPtt();
             }
         } else {
             Log.w(TAG, "Attempted to start PTT when not allowed", new Throwable());
+            DiagnosticLog.warn("tx", "PTT refused: mode " + mode + ", may send " + canSendOnAir()
+                + ", frequency allowed " + isTxAllowed());
         }
     }
 
@@ -1329,7 +1463,8 @@ public class RadioAudioService extends Service {
      * tone. {@link #stopAccessTone()} ends it early.
      */
     public boolean startAccessTone(AccessTone tone) {
-        if (hostToEsp32 == null || mode != RadioMode.RX || !isTxAllowed() || freeDv2400bEnabled) {
+        if (hostToEsp32 == null || mode != RadioMode.RX || !canSendOnAir() || !isTxAllowed()
+                || freeDv2400bEnabled) {
             return false;
         }
         synchronized (this) {
@@ -1345,6 +1480,7 @@ public class RadioAudioService extends Service {
         setTxRunAwayTimer();
         audioTrackVolume = 0.0f;
         Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        DiagnosticLog.log("tx", "access tone");
         radioModule.pttDown();
         // A TX state reported before this is left over from an earlier transmission.
         final int keyed = radioModule.getDesiredSequence();
@@ -2411,6 +2547,7 @@ public class RadioAudioService extends Service {
     }
 
     private void failConnection(String message) {
+        DiagnosticLog.fail("connection", message);
         connectingDeviceId = null;
         connectingLink = RadioLinkType.NONE;
         lastConnectionError = message;
@@ -2888,6 +3025,7 @@ public class RadioAudioService extends Service {
     private void validateHello(int handshakeId, Optional<Protocol.Hello> hello) {
         if (!hello.isPresent()) {
             Log.e(TAG, handshakeLog(handshakeId, "HELLO missing valid Hello payload; firmware upgrade required"));
+            DiagnosticLog.fail("connection", "HELLO without a readable payload");
             markActiveFirmwareStatus(FirmwareStatus.OUTDATED);
             callbacks.incorrectFirmware(0);
             setMode(RadioMode.BAD_FIRMWARE);
@@ -2897,6 +3035,10 @@ public class RadioAudioService extends Service {
         Protocol.Hello helloPayload = hello.get();
         Protocol.FirmwareVersion version = helloPayload.getVersion();
         Log.d(TAG, handshakeLog(handshakeId, "hello=" + helloPayload));
+        String firmware = version.getVer() + ", " + version.getModuleType();
+        DiagnosticLog.log("connection", "HELLO, firmware " + firmware
+            + ", module " + version.getRadioModuleStatus());
+        DiagnosticLog.rememberFirmware(firmware);
 
         // Our firmware is not backwards or forwards compatible, so ensure radio has
         // the exact required firmware version for this app version.
@@ -2949,6 +3091,7 @@ public class RadioAudioService extends Service {
     private void notifyRadioMissing() {
         if (!radioMissingNotified) {
             radioMissingNotified = true;
+            DiagnosticLog.log("connection", "no radio");
             callbacks.radioMissing(); // Notify UI only on transition into missing state
         }
     }
@@ -3145,11 +3288,13 @@ public class RadioAudioService extends Service {
                     radioModule.endUpdate();
                 }
             }
+            DiagnosticLog.log("scan", "stopped");
             scanBaseSquelch = -1;
             if (goToRxMode) {
                 setMode(RadioMode.RX);
             }
         } else { // Start scanning
+            DiagnosticLog.log("scan", "started");
             scanBaseSquelch = radioModule.getDesiredSquelch();
             setMode(RadioMode.SCAN);
             nextScan();
@@ -3169,6 +3314,7 @@ public class RadioAudioService extends Service {
         // Make sure channelMemoriesLiveData is set and has items.
         if (channelMemoriesLiveData == null) {
             Log.d(TAG, "Error: attempted nextScan() but channelMemories was never set.");
+            DiagnosticLog.warn("scan", "refused: no memories loaded");
             return;
         }
         List<ChannelMemory> channelMemories = channelMemoriesLiveData.getValue();
@@ -3192,6 +3338,7 @@ public class RadioAudioService extends Service {
         } while (nextIndex != firstTriedIndex);
         // If we reach here, all memories are marked skipDuringScan.
         Log.d(TAG, "Warning: All memories are skipDuringScan, no next memory found to scan to.");
+        DiagnosticLog.warn("scan", "no memory to scan");
     }
 
     private int indexOfActiveMemory(List<ChannelMemory> channelMemories) {
@@ -3366,6 +3513,7 @@ public class RadioAudioService extends Service {
      */
     @SuppressWarnings({"java:S6541"})
     private void handleParsedCommand(final RcvCommand cmd, final ByteBuffer param, final int offset, final int len) {
+        countPacket(cmd);
         switch (cmd) {
             case COMMAND_DEBUG_INFO:
                 Log.i(FIRMWARE_TAG, firmwareString(param, offset, len));
@@ -3378,10 +3526,13 @@ public class RadioAudioService extends Service {
             case COMMAND_DEBUG_CRASHDUMP:
             case COMMAND_DEBUG_ERROR:
                 Log.e(FIRMWARE_TAG, firmwareString(param, offset, len));
+                DiagnosticLog.fail(cmd == RcvCommand.COMMAND_DEBUG_CRASHDUMP ? "radio crash" : "firmware error",
+                    firmwareString(param, offset, len));
                 break;
 
             case COMMAND_DEBUG_WARN:
                 Log.w(FIRMWARE_TAG, firmwareString(param, offset, len));
+                DiagnosticLog.warn("firmware", firmwareString(param, offset, len));
                 break;
 
             case COMMAND_DEBUG_TRACE:
@@ -3446,6 +3597,11 @@ public class RadioAudioService extends Service {
 
     private void handleDeviceState(Protocol.DeviceState state) {
         radioModule.updateDeviceState(state);
+        if (!canSendOnAir()) holdTransmitter();
+        if (radioModule.isDeviceTxActive() != radioReportedTx) {
+            radioReportedTx = radioModule.isDeviceTxActive();
+            DiagnosticLog.log("tx", radioReportedTx ? "radio transmits" : "radio stopped transmitting");
+        }
         syncFreeDvModeFromDevice();
         syncActiveRadioConfig(state);
         final boolean deviceTxActive = radioModule.isDeviceTxActive();
@@ -3592,7 +3748,19 @@ public class RadioAudioService extends Service {
         }
     }
 
+    /** For detailed logging: each packet by its kind, audio only in the sum of a minute. */
+    private void countPacket(RcvCommand cmd) {
+        String summary = traffic.count(String.valueOf(cmd), SystemClock.elapsedRealtime());
+        if (summary != null) {
+            DiagnosticLog.detail("traffic", summary);
+        }
+        if (cmd != RcvCommand.COMMAND_RX_AUDIO) {
+            DiagnosticLog.detail("packet", String.valueOf(cmd));
+        }
+    }
+
     private void handleAx25Packet(byte[] packet, int offset, int len) {
+        if (!aprsEnabled) return;
         try {
             byte[] rawAx25 = java.util.Arrays.copyOfRange(packet, offset, offset + len);
             APRSPacket aprsPacket = Parser.parseAX25(packet, offset, len);
@@ -3615,30 +3783,40 @@ public class RadioAudioService extends Service {
      */
     @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
     public void sendPositionBeacon() {
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.d(TAG, "Skipping position beacon: transmitting or APRS is off.");
+            DiagnosticLog.log("aprs", "beacon skipped: transmitting or APRS is off.");
+            return;
+        }
         // Beaconing while scanning is intentionally skipped.
         // The firmware can temporarily override frequency for AX.25 TX, but scan
         // updates may change desired radio state while the override is waiting for
         // channel access. Keep scan/beacon interaction simple for now.
         if (getMode() == RadioMode.SCAN) {
             Log.d(TAG, "Skipping position beacon: scanning is active.");
+            DiagnosticLog.log("aprs", "beacon skipped: scanning is active.");
             return;
         }
         if (!isRadioConnected()) {
             Log.d(TAG, "Skipping position beacon: radio disconnected.");
+            DiagnosticLog.log("aprs", "beacon skipped: radio disconnected.");
             return;
         }
 
         if (!AprsRfFrequencyPolicy.allowsMode(getMode())) {
             Log.d(TAG, "Skipping position beacon: mode does not allow this beacon frequency.");
+            DiagnosticLog.log("aprs", "beacon skipped: mode does not allow this beacon frequency.");
             return;
         }
         if (isBeaconFrequencyMissing()) {
             Log.d(TAG, "Skipping position beacon: no beacon frequency chosen.");
+            DiagnosticLog.log("aprs", "beacon skipped: no beacon frequency chosen.");
             callbacks.beaconFrequencyMissing();
             return;
         }
         if (!canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
+            DiagnosticLog.log("aprs", "beacon skipped: beacon frequency is not permitted for TX.");
             return;
         }
 
@@ -3661,8 +3839,9 @@ public class RadioAudioService extends Service {
     }
 
     private void performPositionBeacon(final double latitude, final double longitude) {
-        if (!canTransmitPositionBeacon()) {
+        if (!aprsEnabled || !canSendOnAir() || !canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
+            DiagnosticLog.log("aprs", "beacon skipped: beacon frequency is not permitted for TX.");
             return;
         }
         String beaconFrequencySetting = selectedAprsBeaconFrequency();
@@ -3706,6 +3885,7 @@ public class RadioAudioService extends Service {
                                     final String beaconFrequency) {
         if (!AprsRfFrequencyPolicy.allowsMode(getMode())) {
             Log.d(TAG, "Skipping position beacon because mode does not allow this beacon frequency");
+            DiagnosticLog.log("aprs", "beacon skipped: mode does not allow this beacon frequency");
             return;
         }
         final boolean isApprox = aprsPositionAccuracy == APRS_POSITION_APPROX;
@@ -3744,8 +3924,9 @@ public class RadioAudioService extends Service {
         // Sanitize message text
         final String outText = text.replace('|', ' ').replace('~', ' ').replace('{', ' ');
         final String targetCallsign = (to == null || to.trim().isEmpty()) ? "BLN1CQ" : to;
-        if (callsign.trim().isEmpty()) {
-            Log.d(TAG, "Error: Tried to send message with no sender callsign.");
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.d(TAG, "Not sending a message: transmitting or APRS is off.");
+            handler.post(() -> callbacks.chatError(getString(R.string.aprs_message_not_accepted)));
             return;
         }
         final Long frequencyHz = activeTxFrequencyHz();
@@ -3771,6 +3952,11 @@ public class RadioAudioService extends Service {
     // Radio transport and TX safety belong to the service, not its APRS callback adapter.
     @SuppressWarnings("java:S3398")
     private boolean txAX25PacketOnFrequency(Packet ax25Packet, float txFrequency) {
+        // The radio sends such a frame also while its TX flag is clear, so the app must not.
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.w(TAG, "Not sending an AX.25 packet: transmitting or APRS is off.");
+            return false;
+        }
         if (!canTransmitOnFrequency(txFrequency)) {
             Log.e(TAG, "Tried to send an AX.25 packet on a disallowed frequency, did not send.");
             return false;
