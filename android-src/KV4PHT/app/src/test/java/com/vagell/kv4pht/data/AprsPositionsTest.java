@@ -106,4 +106,20 @@ public class AprsPositionsTest {
         event.lastSeenMs = seenMs;
         database.aprsEventDao().insert(event);
     }
+
+    @Test public void whatTheSimulatorBroughtSaysSo() {
+        AppDatabase database = androidx.room.Room.inMemoryDatabaseBuilder(
+            org.robolectric.RuntimeEnvironment.getApplication(), AppDatabase.class).allowMainThreadQueries().build();
+        storePosition(database, "N1CALL", 1000);
+        storePosition(database, "N2CALL", 2000);
+        AprsEventFlags flags = new AprsEventFlags();
+        flags.eventId = database.aprsHistoryDao().positioned(
+            java.util.List.of(io.github.dkaukov.aprs.AprsEvent.POSITION_TYPE), 0, 10).get(0).id;
+        flags.simulated = true;
+        database.aprsHistoryDao().save(flags);
+        java.util.List<AprsPositions.Heard> heard = AprsPositions.read(database, 0, 10);
+        org.junit.Assert.assertTrue(heard.get(0).simulated);
+        org.junit.Assert.assertFalse(heard.get(1).simulated);
+        database.close();
+    }
 }

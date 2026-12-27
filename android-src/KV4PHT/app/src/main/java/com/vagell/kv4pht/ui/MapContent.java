@@ -73,12 +73,14 @@ final class MapContent {
         final String id;
         final AprsEvent event;
         final String symbol;
+        final boolean simulated;
 
         private Station(String id, AprsPositions.Heard heard, double[] own) {
             super(heard.event.getPositionLat(), heard.event.getPositionLong(), own);
             this.id = id;
             event = heard.event;
             symbol = heard.symbol;
+            simulated = heard.simulated;
         }
 
         /** What its marker says. */

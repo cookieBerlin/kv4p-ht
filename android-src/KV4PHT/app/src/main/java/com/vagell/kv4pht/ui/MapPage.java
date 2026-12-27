@@ -656,9 +656,12 @@ final class MapPage {
 
     private Bitmap icon(MapContent.Station station) {
         String symbol = AprsSymbolIcons.of(station.symbol);
-        String key = "station " + symbol + ' ' + station.label();
+        // A made-up station says so on the map itself, not only once it is tapped.
+        String label = station.simulated
+            ? station.label() + " · " + activity.getString(R.string.simulator) : station.label();
+        String key = "station " + symbol + ' ' + label;
         Bitmap icon = icons.get(key);
-        if (icon == null) icons.put(key, icon = MarkerBitmaps.station(activity, symbol, station.label()));
+        if (icon == null) icons.put(key, icon = MarkerBitmaps.station(activity, symbol, label));
         return icon;
     }
 
@@ -894,7 +897,8 @@ final class MapPage {
         int name = type == AprsEvent.OBJECT_TYPE ? R.string.map_type_object
             : type == AprsEvent.WEATHER_TYPE ? R.string.map_type_weather : R.string.map_type_position;
         long heardAt = station.event.getLastSeenMs();
-        return join(" · ", activity.getString(name),
+        return join(" · ", station.simulated ? activity.getString(R.string.simulator) : null,
+            activity.getString(name),
             DateUtils.getRelativeTimeSpanString(heardAt, Math.max(heardAt, clock.getAsLong()),
                 DateUtils.MINUTE_IN_MILLIS).toString(),
             distance(station));

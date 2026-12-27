@@ -552,4 +552,17 @@ public class MapPageTest {
         assertTrue(notices.contains("Boost"));
         assertTrue(notices.contains("FreeType"));
     }
+
+    @Test public void aSimulatedStationIsMarkedInTheListAndOnItsCard() {
+        AprsEvent event = AprsEvent.builder().type(AprsEvent.POSITION_TYPE).fromCallsign("N9CALL")
+            .positionLat(49.3).positionLong(-72).lastSeenMs(NOW - 60_000).build();
+        settings(AppSetting.SETTING_MAP_TILES, "true");
+        show();
+        page.show(Arrays.asList(new AprsPositions.Heard(event, false, "/>", true)));
+        engine.listener.onCameraIdle(14);
+        engine.listener.onTap("station:N9CALL");
+        assertTrue(text(R.id.mapCardDetails).startsWith("Simulator"));
+        tap(R.id.mapModeList);
+        assertTrue(row("N9CALL").getContentDescription().toString().contains("Simulator"));
+    }
 }

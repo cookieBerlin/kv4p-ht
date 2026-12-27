@@ -28,8 +28,10 @@ import io.github.dkaukov.aprs.parser.Parser;
 import io.github.dkaukov.aprs.parser.PositionField;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The packets with a position, for the map. Every packet is stored as it comes, so this is all that was
@@ -48,10 +50,18 @@ public final class AprsPositions {
         /** Table and code as in the packet, or null. */
         public final String symbol;
 
+        /** Brought by the simulator, not heard on air. */
+        public final boolean simulated;
+
         public Heard(AprsEvent event, boolean removed, String symbol) {
+            this(event, removed, symbol, false);
+        }
+
+        public Heard(AprsEvent event, boolean removed, String symbol, boolean simulated) {
             this.event = event;
             this.removed = removed;
             this.symbol = symbol;
+            this.simulated = simulated;
         }
     }
 
@@ -71,9 +81,11 @@ public final class AprsPositions {
                 frames.put(frame.eventId, frame);
             }
         }
+        Set<Long> simulated = new HashSet<>(database.aprsHistoryDao().simulatedIds());
         List<Heard> heard = new ArrayList<>(events.size());
         for (AprsEventEntity event : events) {
-            heard.add(heard(AprsPersistenceMapper.toDomain(event), frames.get(event.id)));
+            Heard one = heard(AprsPersistenceMapper.toDomain(event), frames.get(event.id));
+            heard.add(simulated.contains(event.id) ? new Heard(one.event, one.removed, one.symbol, true) : one);
         }
         return heard;
     }
