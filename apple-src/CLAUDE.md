@@ -33,13 +33,8 @@ apple-src/
 │   ├── KV4PSimulatorPeripheral/ # kv4p-sim-peripheral: simulated kv4p HT over real BLE (macOS)
 │   ├── KV4PTestSupport/ # Test doubles shared by test targets (ManualClock); not shipped
 │   └── KV4PProbe/       # kv4p-probe: prints the HELLO of real hardware (macOS dev tool)
-<<<<<<< HEAD
-├── App/                 # KV4PHT.xcodeproj + thin SwiftUI app target (ADR-0019); Firmware/: nightly image (ADR-0049)
-├── Config/              # xcconfig files; Sideload.xcconfig: the iOS app without iCloud (ADR-0083)
-=======
 ├── App/                 # KV4PHT.xcodeproj + thin SwiftUI app target (ADR-0019)
-├── Config/              # xcconfig files
->>>>>>> worktree-agent-a804be97425aec16d
+├── Config/              # xcconfig files; Sideload.xcconfig: the iOS app without iCloud (ADR-0083)
 ├── scripts/             # coverage gate, privacy check, change detection
 ├── apple-paths.txt      # Apple port paths (CI change detection, privacy check)
 ├── coverage-exclusions.txt

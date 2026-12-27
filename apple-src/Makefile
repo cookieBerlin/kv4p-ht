@@ -18,11 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-<<<<<<< HEAD
-.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac screenshots site site-tools site-check
-=======
-.PHONY: test coverage lint format privacy changed vectors vectors-check ios-build app icon testflight ci a11y a11y-mac screenshots site site-tools site-check
->>>>>>> worktree-agent-a804be97425aec16d
+.PHONY: test coverage lint format privacy changed vectors vectors-check ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test

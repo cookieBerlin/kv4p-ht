@@ -7,14 +7,11 @@ own, with its version, build and date.
 
 ### Added
 
-<<<<<<< HEAD
 - iPhone and iPad: the app can also be installed by sideloading, for example with SideInstaller. That version has no
   iCloud sync.
-=======
 - Works with firmware 19 of the kv4p HT. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*.
 - A warning when the radio's board configuration (NVS) is missing, and crash reports of the radio in
   problem reports.
->>>>>>> worktree-agent-a804be97425aec16d
 
 ### Changed
 
