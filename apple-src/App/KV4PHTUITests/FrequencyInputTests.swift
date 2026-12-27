@@ -1,6 +1,7 @@
 import XCTest
 
-/// The frequency steps by the raster: with − and + on iPhone and iPad, with ↑ and ↓ in the field on the Mac (ADR-0064).
+/// − and + go to the previous or next memory, and on a VFO step the frequency by the raster, as do ↑ and ↓ in the field
+/// on the Mac (ADR-0064, ADR-0085).
 @MainActor
 final class FrequencyInputTests: XCTestCase {
     private var app: XCUIApplication!
@@ -13,14 +14,14 @@ final class FrequencyInputTests: XCTestCase {
         app.launch()
     }
 
-    func testStepsUpAndDownByTheRaster() throws {
+    func testStepsThroughMemoriesAndByTheRaster() throws {
         let field = app.textFields["frequency"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 60), "No frequency field")
         XCTAssertTrue(waitUntilEnabled(field), "The demo radio did not connect")
         #if os(macOS)
             app.closeAbout()
         #endif
-        // On a memory, its name stands above the frequency, and a step leaves the memory.
+        // On a memory, its name stands above the frequency, and up and down go to the memories beside it.
         // Its row begins with its kind; the Mac's list holds the row's text in an element around it.
         let row = "Frequency, Calling channel"
         let memory = app.descendants(matching: .any)
@@ -33,6 +34,15 @@ final class FrequencyInputTests: XCTestCase {
         #endif
         XCTAssertEqual(try waitForChange(of: field, to: 145.5), 145.5, accuracy: 0.000_01)
         let top = field.frame.minY
+        app.buttons["frequency-up"].firstMatch.press()
+        _ = try waitForChange(of: field, from: 145.5)
+        app.buttons["frequency-down"].firstMatch.press()
+        XCTAssertEqual(try waitForChange(of: field, to: 145.5), 145.5, accuracy: 0.000_01)
+        let vfo = app.buttons["vfo-a"].firstMatch
+        vfo.press()
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: vfo)
+        wait(for: [selected], timeout: 5)
+        XCTAssertEqual(field.frame.minY, top, accuracy: 0.5, "The frequency moved as the name of the memory went")
         let start = try megahertz(field)
         #if os(macOS)
             field.click()
@@ -42,7 +52,6 @@ final class FrequencyInputTests: XCTestCase {
             app.buttons["frequency-up"].firstMatch.tap()
         #endif
         let up = try waitForChange(of: field, from: start)
-        XCTAssertEqual(field.frame.minY, top, accuracy: 0.5, "The frequency moved as the name of the memory went")
         let step = up - start
         XCTAssertTrue(abs(step - 0.0125) < 0.000_01 || abs(step - 0.025) < 0.000_01, "A step of \(step) MHz")
         #if os(macOS)
@@ -80,5 +89,16 @@ final class FrequencyInputTests: XCTestCase {
     private func waitUntilEnabled(_ element: XCUIElement) -> Bool {
         let enabled = NSPredicate(format: "isEnabled == true")
         return XCTWaiter.wait(for: [expectation(for: enabled, evaluatedWith: element)], timeout: 60) == .completed
+    }
+}
+
+extension XCUIElement {
+    /// A tap on iPhone and iPad, a click on the Mac.
+    fileprivate func press() {
+        #if os(macOS)
+            click()
+        #else
+            tap()
+        #endif
     }
 }

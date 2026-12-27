@@ -163,7 +163,8 @@ struct FrequencyField: View {
         private func pressed(_ event: NSEvent) -> Bool {
             let up: UInt16 = 126
             let down: UInt16 = 125
-            guard event.keyCode == up || event.keyCode == down,
+            // With ⌘ the keys belong to the menu.
+            guard event.keyCode == up || event.keyCode == down, !event.modifierFlags.contains(.command),
                 let editor = NSApp.keyWindow?.firstResponder as? NSTextView
             else { return false }
             stepAtCursor(in: editor, by: event.keyCode == up ? 1 : -1, exact: event.modifierFlags.contains(.option))
@@ -216,7 +217,7 @@ struct FrequencyField: View {
     #endif
 }
 
-/// − and + beside the frequency on iPhone and iPad: a step by the raster, repeated while held.
+/// − and + beside the frequency: a step of the VFO by the raster, or to the next memory, repeated while held.
 struct FrequencyStepButtons: View {
     let model: RadioViewModel
 
@@ -225,16 +226,16 @@ struct FrequencyStepButtons: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            button("Frequency down", systemImage: "minus", id: "frequency-down", count: -1)
-            button("Frequency up", systemImage: "plus", id: "frequency-up", count: 1)
+            button(model.downLabel, systemImage: "minus", id: "frequency-down", direction: -1)
+            button(model.upLabel, systemImage: "plus", id: "frequency-up", direction: 1)
         }
         .buttonRepeatBehavior(.enabled)
-        .disabled(!model.canStepFrequency)
+        .disabled(!model.canStepUpDown)
     }
 
-    private func button(_ title: LocalizedStringKey, systemImage: String, id: String, count: Int) -> some View {
+    private func button(_ title: String, systemImage: String, id: String, direction: Int) -> some View {
         Button {
-            step(count)
+            Task { await model.stepUpDown(direction) }
         } label: {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
@@ -244,10 +245,7 @@ struct FrequencyStepButtons: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.borderless)
+        .help(title)
         .accessibilityIdentifier(id)
-    }
-
-    private func step(_ count: Int) {
-        Task { await model.stepFrequency(digit: FrequencyField.rasterDigit, by: count) }
     }
 }

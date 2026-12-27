@@ -675,8 +675,11 @@ final class AccessibilityAuditTests: XCTestCase {
 
     /// The header's texts and buttons, the page bar's count and PTT.
     private static func isCappedOnPurpose(_ label: String) -> Bool {
-        let header = ["MHz", "VHF", "UHF", "Connect", "Disconnect", "Simulator", "Push to talk"]
-        return header.contains(label) || label.wholeMatch(of: /S\d.*|\d+/) != nil
+        let header = [
+            "MHz", "VHF", "UHF", "Connect", "Disconnect", "Simulator", "Push to talk", "Receive and transmit", "APRS",
+            "VFO A", "VFO B", "Frequency up", "Frequency down", "Next memory", "Previous memory",
+        ]
+        return header.contains(label) || label.wholeMatch(of: /S\d.*|\d+|Squelch \d/) != nil
     }
 
     private static func name(of type: XCUIAccessibilityAuditType) -> String {
