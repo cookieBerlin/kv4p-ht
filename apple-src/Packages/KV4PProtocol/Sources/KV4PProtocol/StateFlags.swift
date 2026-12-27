@@ -26,9 +26,13 @@ public struct StateFlags: OptionSet, Hashable, Sendable {
     public static let enableStatusReports = StateFlags(rawValue: 1 << 12)
     /// Host only.
     public static let freeDV2400B = StateFlags(rawValue: 1 << 13)
+    /// Device only: the second physical button, from firmware 19 on (`physicalPTTDown` is the first).
+    public static let physicalPTT2Down = StateFlags(rawValue: 1 << 14)
+    /// Session scope, from firmware 19 on: the squelch stays open while any session asks for it.
+    public static let squelchOpenOverride = StateFlags(rawValue: 1 << 15)
 
     /// Flags that apply only to the sending session (`HOST_STATE_SESSION_FLAG_MASK`).
-    public static let sessionScope: StateFlags = [.rxAudioOpen, .enableStatusReports]
+    public static let sessionScope: StateFlags = [.rxAudioOpen, .enableStatusReports, .squelchOpenOverride]
     /// Flags that change the radio for all sessions (`HOST_STATE_GLOBAL_FLAG_MASK`).
     public static let globalScope: StateFlags = [
         .radioConfigValid, .pttRequested, .highPower, .rssiEnabled, .filterPre, .filterHigh, .filterLow, .txAllowed,

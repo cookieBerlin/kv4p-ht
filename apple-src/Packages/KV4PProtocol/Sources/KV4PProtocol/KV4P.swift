@@ -3,8 +3,10 @@
 /// Specification: `docs/apple/03-protocol-spec.md` §3.
 public enum KV4P {
     public static let protocolVersion: UInt8 = 0x01
-    /// The firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`); older firmware needs an update.
-    public static let packagedFirmwareVersion: UInt16 = 17
+    /// The firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`), which the Mac app flashes.
+    public static let packagedFirmwareVersion: UInt16 = 19
+    /// The oldest firmware the app works with: 17 with the FreeDV modem, for which it recommends the update.
+    public static let minimumFirmwareVersion: UInt16 = 17
     public static let vendorPrefix: [UInt8] = Array("KV4P".utf8)
     /// `"KV4P"` + version + command.
     public static let vendorHeaderLength = vendorPrefix.count + 2
@@ -55,4 +57,6 @@ public enum DeviceCommand: UInt8, Sendable {
     case deviceState = 0x0B
     case rxAudio = 0x0C
     case rxDigital = 0x0E
+    /// The stored crash summary after a crash, as UTF-8 text, right after `HELLO` (firmware 19).
+    case debugCrashDump = 0x11
 }
