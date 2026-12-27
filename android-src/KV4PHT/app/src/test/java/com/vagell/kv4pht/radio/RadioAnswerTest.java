@@ -130,4 +130,47 @@ public class RadioAnswerTest {
 
         assertEquals(before, sequence());
     }
+
+    @Test public void aPacketThatHasGoneOutIsNoLongerWaitedFor() throws Exception {
+        sendPacketOn(144.8f);
+        radioReports(sequence(), Protocol.DeviceMode.DEVICE_MODE_TX, 0);
+        radioReports(sequence(), Protocol.DeviceMode.DEVICE_MODE_RX, 0);
+        service.startPtt();
+        pass(3);
+
+        assertEquals(RadioMode.RX, service.getMode());
+        assertEquals(List.of(service.getString(R.string.ptt_unanswered)), messages);
+    }
+
+    @Test public void theEndOfAPttSaysNothingAboutAWaitingPacket() throws Exception {
+        service.startPtt();
+        int keyed = sequence();
+        radioReports(keyed, Protocol.DeviceMode.DEVICE_MODE_TX, 0);
+        service.endPtt();
+        sendPacketOn(144.8f); // Queued behind the end of the PTT.
+        radioReports(keyed, Protocol.DeviceMode.DEVICE_MODE_TX, 0); // Still on its way.
+        radioReports(keyed, Protocol.DeviceMode.DEVICE_MODE_RX, 0);
+        service.startPtt();
+        pass(3);
+
+        assertEquals(RadioMode.TX, service.getMode());
+    }
+
+    @Test public void aDisconnectForgetsTheWaitingPacket() throws Exception {
+        sendPacketOn(144.8f);
+        ReflectionHelpers.callInstanceMethod(service, "closePortAndReset");
+
+        assertEquals(Integer.valueOf(-1),
+            ReflectionHelpers.<Integer>getField(service, "offChannelPacketSequence"));
+    }
+
+    @Test public void onARepeaterAPacketOnTheInputIsStillAnotherChannel() throws Exception {
+        service.getRadioModule().setRxFrequency(145.6f);
+        service.getRadioModule().setTxFrequency(145.0f);
+        sendPacketOn(145.0f);
+        service.startPtt();
+        pass(3);
+
+        assertEquals(RadioMode.TX, service.getMode());
+    }
 }

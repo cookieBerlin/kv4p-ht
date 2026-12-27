@@ -319,6 +319,11 @@ public class RadioAudioService extends Service {
     private boolean settingsRejected;
     /** Desired sequence when an AX.25 frame for another channel was sent; -1 once the radio is free. */
     private int offChannelPacketSequence = -1;
+    /** The desired sequences from which and before which the radio transmits for a PTT. */
+    private int pttFromSequence = Integer.MAX_VALUE;
+    private int pttUntilSequence = Integer.MAX_VALUE;
+    /** The radio reports a transmission that no PTT asked for: a packet is going out. */
+    private boolean packetOnAir;
     private final TrafficCounter traffic = new TrafficCounter();
     @Getter
     private @NonNull String activeFrequencyStr = "";
@@ -713,6 +718,7 @@ public class RadioAudioService extends Service {
         audioTrackVolume = 0.0f;
         Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
         radioModule.pttUp();
+        pttUntilSequence = radioModule.getDesiredSequence();
         callbacks.txEnded();
         if (tone) {
             callbacks.accessToneEnded(result);
@@ -1492,6 +1498,7 @@ public class RadioAudioService extends Service {
         Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
         DiagnosticLog.log("tx", "access tone");
         radioModule.pttDown();
+        notePttKeyed();
         // A TX state reported before this is left over from an earlier transmission.
         final int keyed = radioModule.getDesiredSequence();
         callbacks.txStarted();
@@ -1628,7 +1635,25 @@ public class RadioAudioService extends Service {
         return voiceCaptureActive;
     }
 
+    private void notePttKeyed() {
+        pttFromSequence = radioModule.getDesiredSequence();
+        pttUntilSequence = Integer.MAX_VALUE;
+    }
+
+    /** A waiting packet is gone once a transmission that was not a PTT's has ended. */
+    private void notePacketTransmission(Protocol.DeviceState state) {
+        boolean transmits = radioModule.isDeviceTxActive();
+        int applied = state.getAppliedSequence();
+        if (transmits && (applied < pttFromSequence || applied >= pttUntilSequence)) {
+            packetOnAir = true;
+        } else if (!transmits && packetOnAir) {
+            packetOnAir = false;
+            offChannelPacketSequence = -1;
+        }
+    }
+
     private void awaitOnAir() {
+        notePttKeyed();
         final int transmission = ++voiceTransmission;
         final int keyed = radioModule.getDesiredSequence();
         handler.postDelayed(() -> checkOnAir(transmission, keyed, false), PTT_ON_AIR_TIMEOUT_MS);
@@ -2402,6 +2427,11 @@ public class RadioAudioService extends Service {
         }
         radioModule.detachSender();
         hostToEsp32 = null;
+        // What the radio was busy with is gone with the link.
+        settingsRejected = false;
+        offChannelPacketSequence = -1;
+        packetOnAir = false;
+        pttFromSequence = Integer.MAX_VALUE;
         connectingDeviceId = null;
         connectingLink = RadioLinkType.NONE;
         RadioTransport transport = activeTransport.getAndSet(null);
@@ -3150,8 +3180,6 @@ public class RadioAudioService extends Service {
         Log.i(TAG, connectLog("radioMissing(): state=" + connectionStateSummary()));
         stopVoiceCapture();
         closePortAndReset();
-        settingsRejected = false;
-        offChannelPacketSequence = -1;
         notifyRadioMissing();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release(); // Don't keep screen on
@@ -3669,6 +3697,7 @@ public class RadioAudioService extends Service {
     private void handleDeviceState(Protocol.DeviceState state) {
         radioModule.updateDeviceState(state);
         noteRejection(state);
+        notePacketTransmission(state);
         if (!canSendOnAir()) holdTransmitter();
         if (radioModule.isDeviceTxActive() != radioReportedTx) {
             radioReportedTx = radioModule.isDeviceTxActive();
@@ -4042,7 +4071,9 @@ public class RadioAudioService extends Service {
             Log.e(TAG, "Tried to send AX.25 packet with no ESP32 connection.");
             return false;
         }
-        if (Math.abs(txFrequency - radioModule.getDesiredTxFrequency()) > 0.0001f) {
+        // As the firmware decides it: on the channel only if it is both what is sent and heard on.
+        if (Math.abs(txFrequency - radioModule.getDesiredTxFrequency()) > 0.0001f
+                || Math.abs(txFrequency - radioModule.getDesiredRxFrequency()) > 0.0001f) {
             offChannelPacketSequence = radioModule.getDesiredSequence();
         }
         sender.txAx25OnFrequency(txFrequency, radioModule.getDesiredBandwidth(), radioModule.getDesiredTxTone(),
