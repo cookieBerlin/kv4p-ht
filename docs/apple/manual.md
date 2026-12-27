@@ -24,9 +24,9 @@
 
 - 🖥 Mac with Apple Silicon, macOS 27 or later.
 - 📱 iPhone or iPad with iOS/iPadOS 27 or later.
-- A kv4p HT radio with the firmware for this app, the nightly build. The released firmware 17
-  is for the Android app, and this app does not connect to it
-  (see [FAQ](faq.md#which-firmware-do-i-need)). 🖥 The Mac app can write it over USB.
+- A kv4p HT radio with firmware 19. The app also works with the nightly build of firmware 17, but not
+  with the released firmware 17 or older ones (see [FAQ](faq.md#which-firmware-do-i-need)). 🖥 The Mac
+  app can write firmware 19 over USB.
 - A valid amateur radio license to transmit.
 
 ## Installation
@@ -110,8 +110,8 @@ under *Connection*, together with the state of the connection:
   the power switch, the radio module and whether it answers, which apply at the next
   connection and are locked while connected. The app remembers that the simulator was
   chosen. Each connection starts with squelch 3, as with its fixed frequency. It behaves like a real radio: 🖥 on the Mac,
-  **Update firmware…** runs a simulated update with the chosen firmware; 📱 on iPhone and iPad, a firmware other than the one
-  for this app fails the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
+  **Update firmware…** runs a simulated update; 📱 on iPhone and iPad, firmware 17 as released and
+  older firmware fail the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
   strengths up and down, lose the connection and receive APRS test packets. A weak signal
   is quiet noise, out of which the tone grows up to S9; a real FM signal stays equally
   loud and only gets less noisy. Each squelch level opens from the same S value on.
@@ -125,7 +125,8 @@ under *Connection*, otherwise under *Radio*. It does so only for a radio you cho
 *Bluetooth (first radio found)*, which could be anyone's, and not over USB.
 
 After connecting, the app shows the firmware version, RF module (VHF/UHF) and
-frequency range. The status *Connected, applying settings…* means the radio has not yet
+frequency range. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*, the name under
+which it also shows over Bluetooth. The status *Connected, applying settings…* means the radio has not yet
 confirmed the latest change. **Disconnect** ends the session; the radio keeps its
 settings. It is in ⚙ **Settings** under *Connection* (🖥 under *Radio*), 🖥 and on a wide 📱 iPad at the top right of
 the header, and 🖥 in the *Radio* menu (⌘K).
@@ -566,37 +567,32 @@ easy to read.
 
 <img src="site/img/screens/mac-settings-radio-light.webp" width="600" alt="The radio settings on the Mac, with the firmware update">
 
-The app needs the firmware for this app, and warns when the radio has another or none
-(*The radio needs a firmware update.*). 🖥 The dialog and the main window then offer **Open
-Settings**, which leads straight to the update.
+The app comes with firmware 19. When the radio has older or no firmware, it says
+*The radio needs a firmware update.* With the nightly build of firmware 17 the radio works, and the app
+says *Firmware 17 works, but an update to firmware 19 is recommended.* 🖥 The dialog and the main window
+offer **Open Settings**, which leads straight to the update.
 
-- 🖥 Connect the radio by USB, select it under **Radio** and choose **Update
-  firmware…** in ⚙ **Settings** under *Radio*, then choose a firmware and **Flash**. The app verifies it, in less than a minute, and the status bar shows the progress. Do
-  not disconnect the cable until *Firmware updated and verified.* appears. If an
+- 🖥 Connect the radio by USB, select it under **Radio**, choose **Update firmware…** in ⚙ **Settings**
+  under *Radio* and confirm with **Flash**. The app writes and verifies the firmware it contains,
+  without an internet connection, in less than a minute; the status bar shows the progress. Do not
+  disconnect the cable until *Firmware updated and verified.* appears. The app then reconnects. If an
   update fails, simply start it again: the radio's bootloader is always there.
-- 🖥 The app contains two firmwares, and neither needs an internet connection:
-  - **Nightly build, for this app** (preselected): sound, USB and Bluetooth LE work. It is a
-    development build of the kv4p HT project. The window shows its build time, commit and
-    SHA-256; the app offers it only if the checksum matches. The app reconnects afterwards.
-  - **Firmware 17, only for the Android app:** for going back to the Android app. It has no
-    Bluetooth LE, and this app does not connect to it, as it would have no sound and
-    PTT would transmit silence. The app stays disconnected and says that the radio is set up for
-    Android; you can come back at any time with the nightly build.
-- Neither changes the radio's board configuration.
-- 📱 Updating from iPhone or iPad is not possible. As such a radio has no Bluetooth LE, the app
-  cannot connect to it and points to a Mac with this app, the Android nightly app and this
-  section. The project's [web flasher](https://kv4p.com/firmware.html) offers only firmware 17,
-  which does not help here.
+- The update does not change the radio's board configuration (NVS). If the radio says that it is
+  missing, the app warns: *The radio's board configuration (NVS) is missing.* Write it with the Android
+  app over USB; this app cannot.
+- Firmware 19 switches Bluetooth LE off as soon as an app talks to it over USB, until the radio is
+  switched off and on again.
+- 📱 Updating from iPhone or iPad is not possible. Use a Mac with this app or the Android app.
 
 ## Troubleshooting
 
 | Message | What to do |
 |---|---|
-| *The radio did not answer.* | Switch the radio on; it needs the firmware for this app. |
+| *The radio did not answer.* | Switch the radio on; it needs current firmware. After USB use, switch it off and on to get Bluetooth back. |
 | *Firmware … is too old.* | Update the firmware (see [Firmware updates](#firmware-updates)). |
-| *This radio has the firmware for the Android app…* | Update it to the firmware for this app (see [Firmware updates](#firmware-updates)). |
+| *This radio has firmware 17 without the FreeDV modem…* | Update it to firmware 19 (see [Firmware updates](#firmware-updates)). |
 | *The SA818 radio module did not respond.* | Restart the radio. The app sends no settings in this state, because the firmware would stop responding. |
-| *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to the firmware for this app ([Firmware updates](#firmware-updates)). |
+| *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to firmware 19 ([Firmware updates](#firmware-updates)). |
 | *Bluetooth access is not allowed.* | 🖥 System Settings / 📱 Settings → Privacy & Security → Bluetooth. |
 | *… cannot be opened.* | Close other apps that use the USB port. |
 | *Microphone access is not allowed…* | 🖥 System Settings / 📱 Settings → Privacy & Security → Microphone, then press PTT again. |

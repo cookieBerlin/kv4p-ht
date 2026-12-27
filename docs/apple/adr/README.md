@@ -86,3 +86,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0080](0080-page-bar-at-the-side-in-landscape.md) | The page bar of an iPhone stands at the side in landscape | Proposed |
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
 | [0082](0082-feature-parity-with-android.md) | Feature parity with the Android app | Accepted |
+| [0084](0084-one-bundled-firmware.md) | One bundled firmware, version 19 | Proposed |
