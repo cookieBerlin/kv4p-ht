@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 public class ReportActivity extends AppCompatActivity {
     /** As much of the log as is shown, and so shared. */
     private static final int LOG_CHARS = 60_000;
+    private static final long SHARED_FILE_KEPT_MS = 3_600_000;
     private static final String FILE_NAME = "kv4p-problem-report.txt";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -42,7 +43,10 @@ public class ReportActivity extends AppCompatActivity {
         findViewById(R.id.shareReportButton).setOnClickListener(this::share);
         findViewById(R.id.deleteLogButton).setOnClickListener(this::delete);
         findViewById(R.id.openIssueButton).setOnClickListener(this::openIssue);
-        deleteSharedFile();
+        // Not one just shared: the app that got it may still be reading it, also after a rotation.
+        if (System.currentTimeMillis() - sharedFile().lastModified() > SHARED_FILE_KEPT_MS) {
+            deleteSharedFile();
+        }
         load();
     }
 
@@ -96,7 +100,7 @@ public class ReportActivity extends AppCompatActivity {
         return new File(new File(getCacheDir(), "reports"), FILE_NAME);
     }
 
-    /** Whoever received the last one has read it by now. */
+    /** A file that does not exist counts as old, and there is nothing to delete. */
     private void deleteSharedFile() {
         File file = sharedFile();
         if (file.exists() && !file.delete()) {

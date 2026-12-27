@@ -382,4 +382,7 @@
     <string name="log_resume">继续</string>
     <string name="log_copy">复制所显示的行</string>
     <string name="whats_new_all">全部更改</string>
+    <string name="settings_rejected">电台拒绝了设置。请重新调谐重试。</string>
+    <string name="ptt_unanswered">电台没有开始发射。请再次按 PTT。</string>
+    <string name="ptt_waits_for_packet">一个 APRS 数据包正在等待信道空闲。电台在发出它之后才发射你的语音。</string>
 </resources>
