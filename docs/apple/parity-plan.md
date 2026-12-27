@@ -27,7 +27,8 @@ Work packages for operator feedback and for the same feature set in both apps
   tuned channel, which may be a repeater. An explicitly stored choice is never changed.
 - **Repeater channels:** no automatic acknowledgements and no digipeating while transmit and
   receive frequencies differ ([ADR-0088](adr/0088-no-automatic-aprs-on-repeaters.md)).
-- **Problem reports** open a GitHub issue at the fork.
+- **Problem reports** and the other links to the project lead to the repository the app was built from
+  ([ADR-0089](adr/0089-links-follow-the-building-repository.md)).
 - **Repeater access tone:** as in [ADR-0045](adr/0045-repeater-access-tone.md).
 
 ## Wave 1: foundation and feedback
@@ -37,7 +38,7 @@ Work packages for operator feedback and for the same feature set in both apps
 | ✅ | W1 | Build workflows: Android APK; iOS IPA without iCloud and its sideloading source JSON | both |
 | ✅ | W2 | Protocol and firmware v19: HELLO with device name, new flags, crash report, bundled firmware | Apple |
 | ✅ | W3 | Shared behaviour above | Android |
-| ⬜ | W4 | Shared behaviour above, as far as missing | Apple |
+| ✅ | W4 | Shared behaviour above, as far as missing | Apple |
 
 ## Wave 2: Android catches up
 
@@ -55,7 +56,7 @@ Work packages for operator feedback and for the same feature set in both apps
 
 | | # | Package |
 |---|---|---|
-| ⬜ | I1 | Physical button actions, squelch override, separate VHF and UHF beacon frequencies |
+| ✅ | I1 | Physical button actions, squelch override, separate VHF and UHF beacon frequencies |
 | ✅ | I2 | RepeaterBook search; on Apple in the browser, as its API terms exclude this app ([ADR-0091](adr/0091-repeaterbook-search-in-the-browser.md)) |
 
 ## Not possible or deferred
