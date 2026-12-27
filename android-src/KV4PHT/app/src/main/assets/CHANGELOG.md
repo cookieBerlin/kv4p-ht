@@ -31,7 +31,7 @@
 
 ### Changed
 
-- The download is larger, about 17 MB more, for the map.
+- The download is larger, about 16 MB more, for the map.
 - The permission for notifications is asked once when a radio connects, or when you first open the
   chats or switch notifications on, no longer at the start.
 - APRS: the *Message filter* setting is now *Only for me* in the filter of the list.

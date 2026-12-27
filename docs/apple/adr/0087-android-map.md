@@ -23,7 +23,7 @@ Rejected: osmdroid (archived in November 2024), Google Maps (Play services, key,
 itself (pan, zoom, tiles and caching to write and maintain).
 
 The native library is large. It is compressed in the APK (`useLegacyPackaging`), with all four ABIs kept: the debug
-APK grows from 15.0 MB to about 32.5 MB, and the installed app grows by more, as Android unpacks the library of the
+APK grows from 15.0 MB to about 30.6 MB (Lombok, needed only to compile, is no longer packed), and the installed app grows by more, as Android unpacks the library of the
 device's processor.
 
 The library's Wi-Fi state permission is removed, and its cache of tiles is kept out of backups.
