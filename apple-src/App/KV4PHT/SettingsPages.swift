@@ -263,6 +263,15 @@ struct TransmitSettings: View {
                 .explained(ControlHelp.micGain)
             }
             Section {
+                buttonPicker("Physical button 1", selection: $model.buttonAction1)
+                buttonPicker("Physical button 2", selection: $model.buttonAction2)
+                if let note = model.physicalButtonNote {
+                    Text(note).foregroundStyle(Color.strongSecondary)
+                }
+            } header: {
+                Text("Buttons on the radio").foregroundStyle(Color.strongSecondary)
+            }
+            Section {
                 Picker("Tone", selection: $model.accessToneHz) {
                     Text("Off").tag(0)
                     ForEach(AccessTone.frequencies, id: \.self) { Text("\($0) Hz").tag($0) }
@@ -280,6 +289,13 @@ struct TransmitSettings: View {
                 Text("Repeater access tone").foregroundStyle(Color.strongSecondary)
             }
         }
+    }
+
+    private func buttonPicker(_ title: String, selection: Binding<ButtonAction>) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(ButtonAction.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .explained(ControlHelp.physicalButton)
     }
 }
 

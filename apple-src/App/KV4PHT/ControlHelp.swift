@@ -54,6 +54,8 @@ enum ControlHelp {
     static let highPass = "Removes low tones, such as CTCSS, from the sound."
     static let lowPass = "Removes high tones, such as hiss, from the sound."
     static let stickyPTT = "Press PTT once to start transmitting and again to stop, instead of holding it."
+    static let physicalButton =
+        "PTT and Open squelch last while the button is held. Beacon sends your position at each press."
     static let micGain = "Makes a quiet microphone louder."
     static let frequencyLimits =
         "The app transmits only inside these frequencies. Set them to what your licence allows."
