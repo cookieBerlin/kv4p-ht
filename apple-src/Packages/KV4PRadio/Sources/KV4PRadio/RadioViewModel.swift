@@ -532,13 +532,15 @@ public final class RadioViewModel {
     public var beaconAccuracy = BeaconAccuracy.exact {
         didSet { saveSettings() }
     }
-    /// MHz, if the user chose a beacon frequency; `beaconChoice` says what counts.
-    public var beaconFrequency: Float? {
+    /// Where the beacon goes with a VHF radio and with a UHF radio.
+    public var beaconChoiceVHF = BeaconChoice.standard {
         didSet { saveSettings() }
     }
-    /// The user chose to beacon on the tuned channel.
-    public var isBeaconOnTunedChannel = false {
-        didSet { saveSettings() }
+    public var beaconChoiceUHF = BeaconChoice.standard {
+        didSet {
+            saveSettings()
+            updateBeaconSession()
+        }
     }
     /// The user has not yet seen that beacons without a choice now go out on 144.800 MHz (ADR-0085).
     public private(set) var isBeaconNoticeDue = false
@@ -822,8 +824,8 @@ public final class RadioViewModel {
         settings.isBeaconEnabled = isBeaconEnabled
         settings.beaconSymbol = beaconSymbol
         settings.beaconAccuracy = beaconAccuracy
-        settings.beaconFrequency = beaconFrequency
-        settings.isBeaconOnTunedChannel = isBeaconOnTunedChannel
+        settings.beaconChoiceVHF = beaconChoiceVHF
+        settings.beaconChoiceUHF = beaconChoiceUHF
         settings.isBeaconNoticeSeen = isBeaconNoticeSeen
         settings.vfoA = vfoA
         settings.vfoB = vfoB
@@ -885,7 +887,9 @@ public final class RadioViewModel {
         vfoB = settings.vfoB
         activeVFO = settings.activeVFO
         // Only who beacons without a choice sees the notice; anyone else never will.
-        isBeaconNoticeDue = !settings.isBeaconNoticeSeen && settings.isBeaconEnabled && beaconChoice == .standard
+        isBeaconNoticeDue =
+            !settings.isBeaconNoticeSeen && settings.isBeaconEnabled && beaconChoiceVHF == .standard
+            && beaconChoiceUHF == .standard
         isBeaconNoticeSeen = !isBeaconNoticeDue
         isDigipeatingEnabled = settings.isDigipeatingEnabled
         isIGateEnabled = settings.isIGateEnabled
@@ -909,8 +913,8 @@ public final class RadioViewModel {
         accessToneWaitMs = settings.accessToneWaitMs
         beaconSymbol = settings.beaconSymbol
         beaconAccuracy = settings.beaconAccuracy
-        beaconFrequency = settings.beaconFrequency
-        isBeaconOnTunedChannel = settings.isBeaconOnTunedChannel
+        beaconChoiceVHF = settings.beaconChoiceVHF
+        beaconChoiceUHF = settings.beaconChoiceUHF
         beaconIntervalMinutes = settings.beaconIntervalMinutes
         self[.main].filter = settings.aprsListFilter
         self[.packetsPage].filter = settings.aprsPageFilter
@@ -2589,44 +2593,28 @@ public final class RadioViewModel {
     static let beaconFrequencyMissingText =
         "No beacon frequency is chosen for UHF. Position beacons stay off until you choose one."
 
-    public var beaconChoice: BeaconChoice {
-        get {
-            if isBeaconOnTunedChannel { return .tuned }
-            return beaconFrequency.map(BeaconChoice.fixed) ?? .standard
-        }
-        set {
-            switch newValue {
-            case .standard: beaconFrequency = nil
-            case .tuned: beaconFrequency = nil
-            case .fixed(let frequency): beaconFrequency = frequency
-            }
-            isBeaconOnTunedChannel = newValue == .tuned
-        }
-    }
-
     private enum BeaconChannel {
         case tuned, frequency(Float)
     }
 
-    /// Where the beacon goes with the connected radio; `nil` if nowhere. A frequency of the other band counts as no
-    /// choice.
-    private var beaconChannel: BeaconChannel? {
-        let module = snapshot.firmware?.moduleType
-        switch beaconChoice {
-        case .tuned: return .tuned
-        case .fixed(let frequency) where module?.frequencyRange.contains(frequency) ?? true:
-            return .frequency(frequency)
-        case .fixed, .standard:
-            return module == .sa818UHF ? nil : .frequency(Self.standardBeaconFrequency)
+    /// Where the beacon goes with a radio of `module`; `nil` if nowhere.
+    private func beaconChannel(of module: RFModuleType) -> BeaconChannel? {
+        switch module == .sa818UHF ? beaconChoiceUHF : beaconChoiceVHF {
+        case .tuned: .tuned
+        case .fixed(let frequency): .frequency(frequency)
+        case .standard: module == .sa818UHF ? nil : .frequency(Self.standardBeaconFrequency)
         }
     }
+
+    /// With the connected radio, and as with a VHF radio before one is known.
+    private var beaconChannel: BeaconChannel? { beaconChannel(of: snapshot.firmware?.moduleType ?? .sa818VHF) }
 
     /// A UHF radio without a chosen beacon frequency sends no beacon.
     public var isBeaconFrequencyMissing: Bool { beaconChannel == nil }
 
-    /// What to know about the choice, below it.
-    public var beaconFrequencyNote: String? {
-        switch beaconChannel {
+    /// What to know about the choice for `module`, below it.
+    public func beaconNote(_ module: RFModuleType) -> String? {
+        switch beaconChannel(of: module) {
         case .none: Self.beaconFrequencyMissingText
         case .tuned: "Beacons go out on the tuned channel, which may be a repeater."
         case .frequency: nil
@@ -2634,23 +2622,17 @@ public final class RadioViewModel {
     }
 
     /// The name of the choice without a choice.
-    public var beaconDefaultText: String {
-        snapshot.firmware?.moduleType == .sa818UHF
-            ? "Not set (off)" : "Default (\(shown(Self.standardBeaconFrequency)) MHz)"
+    public func beaconDefaultText(_ module: RFModuleType) -> String {
+        module == .sa818UHF ? "Not set (off)" : "Default (\(shown(Self.standardBeaconFrequency)) MHz)"
     }
 
-    /// The frequencies of the connected radio's band, of both before one is known, and the chosen one.
-    public var beaconFrequencyOptions: [Float] {
-        var options =
-            switch snapshot.firmware?.moduleType {
-            case .sa818VHF: AppSettings.beaconFrequencyOptions
-            case .sa818UHF: AppSettings.uhfBeaconFrequencyOptions
-            case nil: AppSettings.beaconFrequencyOptions + AppSettings.uhfBeaconFrequencyOptions
-            }
-        if let beaconFrequency, !options.contains(beaconFrequency) {
-            options.append(beaconFrequency)
-        }
-        return options
+    /// The frequencies offered for `module`, and the chosen one.
+    public func beaconOptions(_ module: RFModuleType) -> [Float] {
+        let options =
+            module == .sa818UHF ? AppSettings.uhfBeaconFrequencyOptions : AppSettings.beaconFrequencyOptions
+        let choice = module == .sa818UHF ? beaconChoiceUHF : beaconChoiceVHF
+        guard case .fixed(let chosen) = choice, !options.contains(chosen) else { return options }
+        return options + [chosen]
     }
 
     public func dismissBeaconNotice() {

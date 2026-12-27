@@ -20,6 +20,7 @@ own, with its version, build and date.
 - **−** and **+** now also show on the Mac, and on a memory go to the previous or next memory.
 - Position beacons without a chosen frequency go out on 144.800 MHz instead of the tuned channel; on UHF they stay
   off until you choose one. Choose *Current frequency* for the former behaviour.
+- VHF and UHF radios each have their own beacon frequency.
 - The RX/TX light replaces the speaker symbol.
 - **Push to talk** waits while a beacon goes out first, and the status says so.
 

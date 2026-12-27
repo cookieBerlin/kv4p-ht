@@ -20,9 +20,13 @@ behaviour is written down in [the parity plan](../parity-plan.md); this records 
 - **A squelch menu** in addition to the mark on the S-meter ([ADR-0050](0050-draggable-squelch-mark.md)): the drag
   stays, but it is hard to discover. The menu takes little room.
 - **Lights** have a symbol and a word each, never the colour alone. The RX/TX light replaces the squelch symbol.
-- **Beacon frequency:** no choice means 144.800 MHz on VHF and no beacon on UHF. *Current frequency* is a choice of
-  its own, so that stored settings without the marker no longer send on the tuned channel; a one-time notice tells
-  users who had the beacon on.
+- **Beacon frequency:** VHF and UHF each have a choice of their own, stored and synced apart, as on Android. No choice
+  means 144.800 MHz on VHF and no beacon on UHF. *Current frequency* is an explicit choice; earlier versions stored
+  it as no frequency, so those settings no longer send on the tuned channel, and a one-time notice tells users who had
+  the beacon on.
+- **The single frequency of earlier versions** goes to the band it belongs to. Their synced value, which another
+  device may still write, only fills a band without a choice while the cloud has none of the new ones; the app never
+  writes it, so earlier versions cannot undo a choice and do not learn of new ones.
 - **A packet waiting for a free channel** keeps the firmware from keying, without a time limit. While one may be
   waiting (a packet off the tuned channel, until the radio reported its transmission, at most 2 minutes), PTT and
   the access tone wait 10 s instead of 2 s and the app shows **WAIT**.

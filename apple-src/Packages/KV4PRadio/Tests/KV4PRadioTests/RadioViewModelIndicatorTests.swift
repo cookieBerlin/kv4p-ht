@@ -40,6 +40,14 @@ struct RadioViewModelIndicatorTests {
             #expect(await RadioViewModelTests.eventually(model) { $0.isReady && $0.snapshot.isInSync })
         }
 
+        /// Ends the flash, also one that a late frame starts again.
+        func flashOver() async -> Bool {
+            await eventually {
+                flashEnds.advance(by: RadioViewModel.aprsFlash)
+                return await model.aprsIndicator == .on
+            }
+        }
+
         func hear() async throws {
             let packet = try APRSParser.parse(tnc2: "N1CALL>APRS:>hello")
             await simulator.value?.hear(try packet.ax25Frame())
@@ -112,8 +120,7 @@ struct RadioViewModelIndicatorTests {
         #expect(await RadioViewModelTests.eventually(setup.model) { $0.aprsIndicator == .flash })
         try await setup.hear()
         #expect(await eventually { setup.flashEnds.sleeperCount >= 1 })
-        setup.flashEnds.advance(by: RadioViewModel.aprsFlash)
-        #expect(await RadioViewModelTests.eventually(setup.model) { $0.aprsIndicator == .on })
+        #expect(await setup.flashOver())
     }
 
     @Test("a packet sent flashes it")

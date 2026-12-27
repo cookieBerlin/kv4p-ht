@@ -63,9 +63,9 @@ struct RadioViewModelBeaconFrequencyTests {
     func standard() async {
         let setup = Setup()
         await setup.connect("145.5")
-        #expect(setup.model.beaconChoice == .standard)
-        #expect(setup.model.beaconDefaultText == "Default (144.8000 MHz)")
-        #expect(setup.model.beaconFrequencyNote == nil)
+        #expect(setup.model.beaconChoiceVHF == .standard)
+        #expect(setup.model.beaconDefaultText(.sa818VHF) == "Default (144.8000 MHz)")
+        #expect(setup.model.beaconNote(.sa818VHF) == nil)
         setup.model.isBeaconEnabled = true
         #expect(await eventually { await setup.channels == [144.8] })
         #expect(setup.model.snapshot.desired.freqTx == 145.5)
@@ -76,34 +76,31 @@ struct RadioViewModelBeaconFrequencyTests {
     func tuned() async {
         let setup = Setup()
         await setup.connect("145.5")
-        setup.model.beaconChoice = .tuned
-        #expect(setup.model.beaconChoice == .tuned)
-        #expect(setup.model.beaconFrequencyNote == "Beacons go out on the tuned channel, which may be a repeater.")
+        setup.model.beaconChoiceVHF = .tuned
+        #expect(setup.model.beaconNote(.sa818VHF) == "Beacons go out on the tuned channel, which may be a repeater.")
         setup.model.isBeaconEnabled = true
         #expect(await eventually { await setup.channels == [145.5] })
-        #expect(setup.store.settings.isBeaconOnTunedChannel)
+        #expect(setup.store.settings.beaconChoiceVHF == .tuned)
+        #expect(setup.store.settings.beaconChoiceUHF == .standard)
     }
 
     @Test("a chosen frequency stays, and the default can be chosen again")
     func fixed() async {
         let setup = Setup()
         await setup.connect("145.5")
-        setup.model.beaconChoice = .fixed(144.39)
-        #expect(setup.model.beaconChoice == .fixed(144.39))
-        #expect(setup.model.beaconFrequency == 144.39)
+        setup.model.beaconChoiceVHF = .fixed(144.39)
         setup.model.isBeaconEnabled = true
         #expect(await eventually { await setup.channels == [144.39] })
-        setup.model.beaconChoice = .standard
-        #expect(setup.model.beaconFrequency == nil)
-        #expect(!setup.model.isBeaconOnTunedChannel)
+        setup.model.beaconChoiceVHF = .standard
+        #expect(setup.store.settings.beaconChoiceVHF == .standard)
     }
 
     @Test("a UHF radio has no default: nothing goes out and the app says so, once")
     func uhfWithoutChoice() async {
         let setup = Setup(scenario: Self.uhf)
         await setup.connect("433.5")
-        #expect(setup.model.beaconDefaultText == "Not set (off)")
-        #expect(setup.model.beaconFrequencyNote == RadioViewModel.beaconFrequencyMissingText)
+        #expect(setup.model.beaconDefaultText(.sa818UHF) == "Not set (off)")
+        #expect(setup.model.beaconNote(.sa818UHF) == RadioViewModel.beaconFrequencyMissingText)
         setup.model.isBeaconEnabled = true
         #expect(
             await RadioViewModelTests.eventually(setup.model) {
@@ -116,47 +113,49 @@ struct RadioViewModelBeaconFrequencyTests {
         try? await Task.sleep(for: .milliseconds(30))
         #expect(setup.model.message == nil)
         #expect(await setup.channels.isEmpty)
-        setup.model.beaconChoice = .fixed(432.5)
+        setup.model.beaconChoiceUHF = .fixed(432.5)
         setup.time.advance(by: 600_000)
         #expect(await eventually { await setup.channels == [432.5] })
     }
 
-    @Test("a choice for the other band counts as none")
+    @Test("each band has its own choice, and that of the other band does not count")
     func otherBand() async {
         let setup = Setup(scenario: Self.uhf)
         await setup.connect("433.5")
-        setup.model.beaconChoice = .fixed(144.39)
-        #expect(setup.model.beaconFrequencyNote == RadioViewModel.beaconFrequencyMissingText)
+        setup.model.beaconChoiceVHF = .fixed(144.39)
+        #expect(setup.model.beaconNote(.sa818UHF) == RadioViewModel.beaconFrequencyMissingText)
+        #expect(setup.model.isBeaconFrequencyMissing)
+        setup.model.beaconChoiceUHF = .tuned
+        #expect(!setup.model.isBeaconFrequencyMissing)
+        #expect(setup.model.beaconChoiceVHF == .fixed(144.39))
     }
 
-    @Test("the choices are those of the module, all of them before a radio is known, and include the chosen one")
-    func options() async {
-        let setup = Setup(scenario: Self.uhf)
-        setup.model.beaconChoice = .fixed(432.5)
-        #expect(setup.model.beaconFrequencyNote == nil)
-        setup.model.beaconChoice = .standard
-        #expect(
-            setup.model.beaconFrequencyOptions
-                == AppSettings.beaconFrequencyOptions + AppSettings.uhfBeaconFrequencyOptions
-        )
-        await setup.connect("433.5")
-        #expect(setup.model.beaconFrequencyOptions == [432.5, 432.575, 433.8, 439.1])
-        setup.model.beaconChoice = .fixed(144.39)
-        #expect(setup.model.beaconFrequencyOptions == [432.5, 432.575, 433.8, 439.1, 144.39])
-    }
-
-    @Test("a VHF radio offers the VHF frequencies")
-    func vhfOptions() async {
+    @Test("each band offers its frequencies, and a chosen one that is none of them")
+    func options() {
         let setup = Setup()
-        await setup.connect("145.5")
-        #expect(setup.model.beaconFrequencyOptions == AppSettings.beaconFrequencyOptions)
+        #expect(setup.model.beaconOptions(.sa818VHF) == AppSettings.beaconFrequencyOptions)
+        #expect(setup.model.beaconOptions(.sa818UHF) == AppSettings.uhfBeaconFrequencyOptions)
+        setup.model.beaconChoiceUHF = .fixed(430.5)
+        #expect(setup.model.beaconOptions(.sa818UHF) == AppSettings.uhfBeaconFrequencyOptions + [430.5])
+    }
+
+    @Test(
+        "the single frequency of earlier versions goes to its band",
+        arguments: [
+            (144.39, BeaconChoice.fixed(144.39), BeaconChoice.standard),
+            (432.5, .standard, .fixed(432.5)), (200, .standard, .standard),
+        ] as [(Float, BeaconChoice, BeaconChoice)]
+    )
+    func migration(frequency: Float, vhf: BeaconChoice, uhf: BeaconChoice) {
+        let settings = AppSettings(data: Data(#"{"beaconFrequency":\#(frequency)}"#.utf8))
+        #expect(settings.beaconChoiceVHF == vhf && settings.beaconChoiceUHF == uhf)
     }
 
     @Test("the TX limits apply to the beacon frequency")
     func limits() async {
         var settings = AppSettings()
         settings.txLimits.max2m = 146
-        settings.beaconFrequency = 147
+        settings.beaconChoiceVHF = .fixed(147)
         let setup = Setup(settings)
         await setup.connect("145.5")
         setup.model.isBeaconEnabled = true

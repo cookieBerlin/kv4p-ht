@@ -461,10 +461,11 @@ minutes, as long as the radio is connected and receiving. Choose the symbol
 others see (phone, car, house, …) and, under *Position accuracy*, round the position
 to about 50, 100, 500 or 1000 m. While the beacon is on, the APRS list says so. Your own beacons appear in the list.
 
-**Beacon frequency:** *Beacon on* sets where beacons go. Without a choice, a VHF radio sends on **144.800 MHz**, the
-APRS frequency of most of the world. Other regions use others, for example 144.390 MHz in North America. A UHF
-radio has no default: its beacons stay off until you choose a frequency, and the app says so. *Current frequency*
-sends on the tuned channel, which may be a repeater; the settings warn about it. The radio returns to your channel
+**Beacon frequency:** *VHF beacon on* and *UHF beacon on* set where beacons go with a VHF and with a UHF radio; each
+keeps its own choice. Without a choice, a VHF radio sends on **144.800 MHz**, the APRS frequency of most of the
+world. Other regions use others, for example 144.390 MHz in North America. A UHF radio has no default: its beacons
+stay off until you choose a frequency, and the app says so. *Current frequency* sends on the tuned channel, which may
+be a repeater; the settings warn about it. The radio returns to your channel
 after the beacon. A beacon waits while you transmit or scan, and your TX frequency limits apply.
 
 If you had the beacon on without a chosen frequency in an earlier version, beacons used the tuned channel. They now
@@ -570,7 +571,7 @@ no position for it. Both switches stay on this device.
 📱 The [sideloaded app](#sideloading-on-iphone-and-ipad) has no iCloud sync, and says so in this place.
 
 **iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
-tone, the APRS symbol, position accuracy, beacon frequency (also *Current frequency*) and interval, the units and the
+tone, the APRS symbol, position accuracy, VHF and UHF beacon frequencies (also *Current frequency*) and interval, the units and the
 frequency limits to your other iPhones, iPads and Macs with the same Apple ID. A change can take a
 while to arrive. The radio, the memory group, other audio, mic gain, listen only and the
 VFOs and the
