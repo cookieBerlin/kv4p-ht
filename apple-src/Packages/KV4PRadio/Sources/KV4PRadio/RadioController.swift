@@ -606,7 +606,9 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         // The access tone is paced block by block and must arrive whole.
         let deadline = isSendingAccessTone ? nil : clock.now.advanced(by: Self.voiceWindowWait)
         if snapshot.isFreeDV, let voice = voice() {
-            voice.encode(chunk).forEach { outbox.yield(Outgoing(bytes: FrameEncoder.txDigital($0), deadline: deadline)) }
+            voice.encode(chunk).forEach {
+                outbox.yield(Outgoing(bytes: FrameEncoder.txDigital($0), deadline: deadline))
+            }
         } else {
             let blocksPerFrame = isSendingAccessTone ? 1 : audioBlocksPerFrame
             for block in txEncoder.encode(chunk) {

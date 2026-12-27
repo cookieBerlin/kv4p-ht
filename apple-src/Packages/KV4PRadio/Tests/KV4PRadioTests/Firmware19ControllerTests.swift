@@ -71,8 +71,10 @@ struct Firmware19ControllerTests {
         let snapshot = try await setup.ready()
         #expect(snapshot.deviceName == nil)
         #expect(snapshot.recommendsFirmwareUpdate)
-        #expect(await RadioController<ManualClock>(transport: ScriptedTransport(), clock: ManualClock())
-            .snapshot.recommendsFirmwareUpdate == false)
+        #expect(
+            await RadioController<ManualClock>(transport: ScriptedTransport(), clock: ManualClock())
+                .snapshot.recommendsFirmwareUpdate == false
+        )
     }
 
     @Test("a missing board configuration is told")

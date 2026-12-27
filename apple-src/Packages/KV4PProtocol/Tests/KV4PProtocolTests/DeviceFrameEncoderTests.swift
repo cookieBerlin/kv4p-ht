@@ -14,7 +14,9 @@ struct DeviceFrameEncoderTests {
 
     @Test("the crash report is sent as text")
     func crashDump() {
-        #expect(parse(DeviceFrameEncoder.crashDump("panic")) == [.command(.debugCrashDump, payload: Array("panic".utf8))])
+        #expect(
+            parse(DeviceFrameEncoder.crashDump("panic")) == [.command(.debugCrashDump, payload: Array("panic".utf8))]
+        )
     }
 
     @Test("HELLO round-trips through the KISS parser")

@@ -247,8 +247,10 @@ public struct DesiredStateController: Sendable {
             return defaults
         }
         var desired = state.radio
-        desired.flags = state.radio.flags.intersection(comparedFlags).subtracting([.pttRequested, .rxAudioOpen, .squelchOpenOverride])
-            .union(.enableStatusReports)
+        desired.flags = state.radio.flags.intersection(comparedFlags).subtracting([
+            .pttRequested, .rxAudioOpen, .squelchOpenOverride,
+        ])
+        .union(.enableStatusReports)
         return desired
     }
 
