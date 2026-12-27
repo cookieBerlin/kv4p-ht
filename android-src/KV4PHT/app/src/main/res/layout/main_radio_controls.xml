@@ -11,12 +11,15 @@
     android:paddingStart="@dimen/main_controls_padding"
     android:paddingEnd="@dimen/main_controls_padding">
 
-    <LinearLayout
+    <com.vagell.kv4pht.ui.WrapRowLayout
         android:id="@+id/vfoRow"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/vfoAButton"
@@ -28,11 +31,12 @@
             style="@style/Widget.KV4PHT.Vfo"
             android:layout_marginStart="8dp"
             android:text="@string/vfo_b" />
+        </LinearLayout>
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/stepDownButton"
@@ -46,7 +50,8 @@
             android:layout_marginStart="4dp"
             android:contentDescription="@string/step_up"
             app:icon="@drawable/ic_step_up" />
-    </LinearLayout>
+        </LinearLayout>
+    </com.vagell.kv4pht.ui.WrapRowLayout>
 
     <LinearLayout
         android:id="@+id/squelchRow"

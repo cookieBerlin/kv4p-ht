@@ -80,6 +80,11 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
+            <com.vagell.kv4pht.ui.ReservingScrollView
+                android:id="@+id/frequencyPane"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
             <androidx.appcompat.widget.LinearLayoutCompat
                 android:id="@+id/frequencyContainer"
                 android:layout_width="match_parent"
@@ -315,6 +320,7 @@
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
             </androidx.appcompat.widget.LinearLayoutCompat>
+            </com.vagell.kv4pht.ui.ReservingScrollView>
 
             <androidx.appcompat.widget.LinearLayoutCompat
                 android:id="@+id/listPane"

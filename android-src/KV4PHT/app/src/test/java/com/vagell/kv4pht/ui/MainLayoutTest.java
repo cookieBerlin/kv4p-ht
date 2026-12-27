@@ -19,12 +19,18 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 package com.vagell.kv4pht.ui;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.widget.LinearLayoutCompat;
 import android.content.res.Configuration;
 import com.vagell.kv4pht.R;
+import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import org.robolectric.annotation.GraphicsMode;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -61,5 +67,42 @@ public class MainLayoutTest {
         assertEquals(LinearLayoutCompat.VERTICAL, orientation(activity));
         assertEquals(activity.getResources().getDimension(R.dimen.main_frequency_text),
             activity.<TextView>findViewById(R.id.activeFrequency).getTextSize(), 0f);
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 32)
+    @Test public void vfoRowFitsAtLargeText() {
+        for (String qualifiers : new String[] {"w320dp-h568dp-port-xhdpi", "w360dp-h640dp-port-xhdpi",
+                "w640dp-h360dp-land-xhdpi"}) {
+            for (float scale : new float[] {1.0f, 1.3f, 2.0f}) {
+                RuntimeEnvironment.setFontScale(scale);
+                MainActivity activity = activity(qualifiers);
+                View root = activity.findViewById(android.R.id.content);
+                float density = activity.getResources().getDisplayMetrics().density;
+                int width = (int) (activity.getResources().getConfiguration().screenWidthDp * density);
+                int height = (int) (activity.getResources().getConfiguration().screenHeightDp * density);
+                root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, width, height);
+                View controls = activity.findViewById(R.id.radioControls);
+                for (int id : new int[] {R.id.vfoAButton, R.id.vfoBButton, R.id.stepDownButton,
+                        R.id.stepUpButton}) {
+                    View button = activity.findViewById(id);
+                    Rect bounds = new Rect(0, 0, button.getWidth(), button.getHeight());
+                    ((ViewGroup) controls).offsetDescendantRectToMyCoords(button, bounds);
+                    String what = qualifiers + " x" + scale + " " + bounds;
+                    assertTrue(what, bounds.left >= 0 && bounds.right <= controls.getWidth());
+                    assertTrue(what, button.getWidth() >= 48 * density);
+                }
+            }
+        }
+    }
+
+    @Test public void theBarOfALowScreenKeepsItsFullHeightAndIcons() {
+        MainActivity activity = activity("w640dp-h360dp-land");
+        BottomNavigationView navigation = activity.findViewById(R.id.bottomNavigationView);
+        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.main_nav_height),
+            navigation.getLayoutParams().height);
+        assertTrue(navigation.getItemIconSize() > 0);
     }
 }

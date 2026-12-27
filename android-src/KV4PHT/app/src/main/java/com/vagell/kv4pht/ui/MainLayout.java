@@ -28,7 +28,6 @@ import android.widget.TextView;
 
 import androidx.appcompat.widget.LinearLayoutCompat;
 
-import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.vagell.kv4pht.R;
 
 /**
@@ -57,10 +56,13 @@ final class MainLayout {
         LinearLayoutCompat pane = activity.findViewById(R.id.mainPane);
         pane.setOrientation(compact ? LinearLayoutCompat.HORIZONTAL : LinearLayoutCompat.VERTICAL);
         // Stays as high as its content: a part of it would otherwise stretch to the full height.
-        half(activity.findViewById(R.id.frequencyContainer), compact,
+        half(activity.findViewById(R.id.frequencyPane), compact,
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0);
         half(activity.findViewById(R.id.listPane), compact,
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+
+        activity.<ReservingScrollView>findViewById(R.id.frequencyPane).setReserved(compact ? 0
+            : resources.getDimensionPixelSize(R.dimen.main_list_reserved));
 
         topMargin(activity, R.id.topBar, pixels(resources, compact,
             R.dimen.main_top_margin, R.dimen.main_top_margin_compact));
@@ -69,16 +71,8 @@ final class MainLayout {
         textSize(activity, R.id.activeFrequency, resources.getDimension(smallText
             ? R.dimen.main_frequency_text_compact : R.dimen.main_frequency_text));
 
-        BottomNavigationView navigation = activity.findViewById(R.id.bottomNavigationView);
-        // The Voice tab has no visible icon, so a low bar shows the labels of both tabs only.
-        navigation.setItemIconSize(pixels(resources, compact,
-            R.dimen.main_nav_icon_size, R.dimen.main_nav_icon_size_compact));
-        navigation.setItemActiveIndicatorEnabled(!compact);
-        navigation.setItemPaddingTop(pixels(resources, compact,
-            R.dimen.main_nav_item_padding_top, R.dimen.main_nav_item_padding_top_compact));
+        View navigation = activity.findViewById(R.id.bottomNavigationView);
         ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) navigation.getLayoutParams();
-        params.height = pixels(resources, compact,
-            R.dimen.main_nav_height, R.dimen.main_nav_height_compact);
         params.topMargin = pixels(resources, compact,
             R.dimen.main_nav_margin, R.dimen.main_nav_margin_compact);
         navigation.setLayoutParams(params);
