@@ -39,6 +39,11 @@
         android:text="@string/share_report" />
 
     <com.google.android.material.button.MaterialButton
+        android:id="@+id/openIssueButton"
+        style="@style/Widget.KV4PHT.Link"
+        android:text="@string/open_issue" />
+
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/deleteLogButton"
         style="@style/Widget.KV4PHT.Link"
         android:text="@string/delete_log" />

@@ -313,6 +313,7 @@ public class MainActivity extends AppCompatActivity {
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         ContextCompat.registerReceiver(this, serviceShutdownReceiver, new IntentFilter(RadioAudioService.ACTION_SERVICE_STOPPING), ContextCompat.RECEIVER_NOT_EXPORTED);
         viewModel.loadDataAsync(this::applySettings);
+        WhatsNew.offerAfterUpdate(this);
         CrashQuestion.askAfterCrash(this);
     }
 
@@ -723,6 +724,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (stationQuestion != null) stationQuestion.dismiss();
         unregisterReceiver(usbReceiver);
         unregisterReceiver(serviceShutdownReceiver);
         try {
@@ -1006,7 +1008,8 @@ public class MainActivity extends AppCompatActivity {
         viewModel.setAskStation(asking == null ? open : asking && open);
         if (Boolean.TRUE.equals(viewModel.getAskStation()) && !isFinishing()
                 && (stationQuestion == null || !stationQuestion.isShowing())) {
-            stationQuestion = StationQuestion.show(this, this::saveStation);
+            stationQuestion = StationQuestion.show(this, viewModel.getTypedCallsign(),
+                viewModel::setTypedCallsign, this::saveStation);
         }
     }
 

@@ -112,6 +112,14 @@
         </activity>
 
         <activity
+            android:name=".diagnostics.LogActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
+            android:name=".diagnostics.LogViewActivity"
+            android:exported="false"
+            android:theme="@style/Theme.KV4PHT" />
+        <activity
             android:name=".diagnostics.ReportActivity"
             android:exported="false"
             android:theme="@style/Theme.KV4PHT" />

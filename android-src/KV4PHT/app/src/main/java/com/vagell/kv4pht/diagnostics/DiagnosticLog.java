@@ -43,12 +43,29 @@ public final class DiagnosticLog {
     }
 
     public static void log(String category, String message) {
-        write(target -> target.append(category, message));
+        write(target -> target.append(LogLevel.INFO, category, message));
+    }
+
+    /** Something was refused or did not work, and the app goes on. */
+    public static void warn(String category, String message) {
+        write(target -> target.append(LogLevel.WARNING, category, message));
+    }
+
+    public static void fail(String category, String message) {
+        write(target -> target.append(LogLevel.ERROR, category, message));
+    }
+
+    /** Written only with detailed logging. */
+    public static void detail(String category, String message) {
+        DiagnosticStore target = store;
+        if (target != null && target.isDetailed()) {
+            write(current -> current.append(LogLevel.DETAIL, category, message));
+        }
     }
 
     /** An error by its class only; its text can hold a path or what was typed. */
     public static void error(String category, String message, Throwable error) {
-        log(category, message + " (" + error.getClass().getSimpleName() + ")");
+        fail(category, message + " (" + error.getClass().getSimpleName() + ")");
     }
 
     public static void rememberFirmware(String description) {

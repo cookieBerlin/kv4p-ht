@@ -9,10 +9,13 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -38,14 +41,26 @@ final class DiagnosticStore {
     private final File crashes;
     private final File newCrash;
     private final File firmware;
+    private final File detailed;
     private final Supplier<LocalDateTime> clock;
+    private final List<Consumer<String>> listeners = new CopyOnWriteArrayList<>();
+    /** When detailed logging ends; null while it is off. */
+    private LocalDateTime detailedUntil;
 
     DiagnosticStore(File directory, Supplier<LocalDateTime> clock) {
         logs = new File(directory, "logs");
         crashes = new File(directory, "crashes");
         newCrash = new File(directory, "new-crash");
         firmware = new File(directory, "firmware.txt");
+        detailed = new File(directory, "detailed-until");
         this.clock = clock;
+        if (detailed.exists()) {
+            try {
+                detailedUntil = LocalDateTime.parse(read(detailed));
+            } catch (DateTimeParseException e) {
+                delete(detailed);
+            }
+        }
     }
 
     static String filtered(String text) {
@@ -55,12 +70,19 @@ final class DiagnosticStore {
         return ADDRESS.matcher(result).replaceAll("[address]");
     }
 
-    synchronized void append(String category, String message) {
+    void append(String category, String message) {
+        append(LogLevel.INFO, category, message);
+    }
+
+    synchronized void append(LogLevel level, String category, String message) {
+        if (level == LogLevel.DETAIL && !isDetailed()) {
+            return;
+        }
         LocalDateTime now = clock.get();
         String text = filtered(message.length() > MAX_LINE_CHARS
             ? message.substring(0, MAX_LINE_CHARS) : message).replace('\n', ' ');
-        byte[] line = (TIME.format(now) + " " + category + ": " + text + "\n")
-            .getBytes(StandardCharsets.UTF_8);
+        String entry = TIME.format(now) + " " + level.mark + " " + category + ": " + text;
+        byte[] line = (entry + "\n").getBytes(StandardCharsets.UTF_8);
         if (!logs.isDirectory() && !logs.mkdirs()) {
             return;
         }
@@ -70,6 +92,40 @@ final class DiagnosticStore {
         if (isNew) {
             prune(now.toLocalDate());
         }
+        for (Consumer<String> listener : listeners) {
+            listener.accept(entry);
+        }
+    }
+
+    /** Detailed logging ends by itself after a day. */
+    synchronized void setDetailed(boolean on) {
+        detailedUntil = on ? clock.get().plusDays(1) : null;
+        File directory = detailed.getParentFile();
+        if (!on) {
+            delete(detailed);
+        } else if (directory != null && (directory.isDirectory() || directory.mkdirs())) {
+            write(detailed, detailedUntil.toString().getBytes(StandardCharsets.UTF_8), false);
+        }
+    }
+
+    synchronized boolean isDetailed() {
+        return detailedUntil != null && clock.get().isBefore(detailedUntil);
+    }
+
+    void addListener(Consumer<String> listener) {
+        listeners.add(listener);
+    }
+
+    void removeListener(Consumer<String> listener) {
+        listeners.remove(listener);
+    }
+
+    synchronized long size() {
+        long size = 0;
+        for (File file : sorted(logs)) {
+            size += file.length();
+        }
+        return size;
     }
 
     /** The day's last part, or the next one when the line would not fit. */

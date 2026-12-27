@@ -13,6 +13,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.radio.TransmitPermission;
 
+import java.util.function.Consumer;
+
 /**
  * Asked at a start without a callsign: transmit with one, or only listen. It closes only with a
  * choice (ADR-0047).
@@ -25,7 +27,8 @@ final class StationQuestion {
     private StationQuestion() {
     }
 
-    static AlertDialog show(Activity activity, Choice choice) {
+    /** {@code typed} is what was entered before the screen was built anew. */
+    static AlertDialog show(Activity activity, String typed, Consumer<String> onTyped, Choice choice) {
         View form = LayoutInflater.from(activity).inflate(R.layout.dialog_station_setup, null);
         EditText callsign = form.findViewById(R.id.stationCallsign);
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
@@ -37,7 +40,8 @@ final class StationQuestion {
             .setNegativeButton(R.string.listen_only, (d, which) -> choice.made("", true))
             .show();
         View confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        confirm.setEnabled(false);
+        callsign.setText(typed);
+        confirm.setEnabled(!TransmitPermission.cleanCallsign(typed).isEmpty());
         callsign.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
                 // Only the result matters.
@@ -48,6 +52,7 @@ final class StationQuestion {
             }
 
             @Override public void afterTextChanged(Editable text) {
+                onTyped.accept(text.toString());
                 confirm.setEnabled(!TransmitPermission.cleanCallsign(text.toString()).isEmpty());
             }
         });

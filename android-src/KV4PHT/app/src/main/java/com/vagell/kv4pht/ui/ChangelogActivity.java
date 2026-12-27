@@ -1,5 +1,6 @@
 package com.vagell.kv4pht.ui;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,7 +23,7 @@ public class ChangelogActivity extends AppCompatActivity {
         setContentView(R.layout.activity_changelog);
         setTitle(R.string.whats_new);
         LinearLayout list = findViewById(R.id.changelogList);
-        for (Changelog.Block block : Changelog.parse(read())) {
+        for (Changelog.Block block : Changelog.parse(read(this))) {
             list.addView(view(block));
         }
     }
@@ -44,8 +45,8 @@ public class ChangelogActivity extends AppCompatActivity {
         return view;
     }
 
-    private String read() {
-        try (InputStream in = getAssets().open("CHANGELOG.md");
+    static String read(Context context) {
+        try (InputStream in = context.getAssets().open("CHANGELOG.md");
              Scanner scanner = new Scanner(in, StandardCharsets.UTF_8.name())) {
             return scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
         } catch (IOException e) {

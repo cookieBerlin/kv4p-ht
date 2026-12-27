@@ -45,6 +45,10 @@ public class MainViewModel extends AndroidViewModel {
     @Getter
     @lombok.Setter
     private Boolean askStation;
+    /** Kept while the screen is built anew. */
+    @Getter
+    @lombok.Setter
+    private String typedCallsign = "";
     // LiveData holding the list of ChannelMemory objects
     private final MutableLiveData<List<ChannelMemory>> channelMemories = new MutableLiveData<>();
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();

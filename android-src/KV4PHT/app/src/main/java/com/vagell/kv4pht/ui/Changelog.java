@@ -20,6 +20,26 @@ final class Changelog {
     private Changelog() {
     }
 
+    /**
+     * The section of {@code version}, to show once after an update from another one. Empty after a
+     * first installation, without an update, or when the version has no section of its own.
+     */
+    static List<Block> offer(List<Block> blocks, String version, String seen) {
+        List<Block> section = new ArrayList<>();
+        if (seen == null || seen.equals(version)) {
+            return section;
+        }
+        boolean inside = false;
+        for (Block block : blocks) {
+            if (block.kind == Kind.SECTION) {
+                inside = block.text.equals(version) || block.text.startsWith(version + " ");
+            } else if (inside) {
+                section.add(block);
+            }
+        }
+        return section;
+    }
+
     static List<Block> parse(String markdown) {
         List<Block> blocks = new ArrayList<>();
         boolean continues = false;

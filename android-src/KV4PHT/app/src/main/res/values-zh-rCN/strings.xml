@@ -253,7 +253,7 @@
     <string name="beacon_notice_message">位置信标现在在 144.800 MHz 上发送，而不是在当前调谐的信道上。其他地区使用其他频率，例如北美为 144.390 MHz。在您选择频率之前，UHF 信标保持关闭。</string>
     <string name="beacon_notice_settings">信标设置</string>
     <string name="listen_only">仅收听</string>
-    <string name="listen_only_help">应用不发射：没有 PTT、接入音、APRS 消息、信标或数字中继。设置呼号后，iGate 和 APRS-IS 数据仍可使用。</string>
+    <string name="listen_only_help">应用不发射：没有 PTT、接入音、APRS 消息、确认回执、信标或数字中继。设置呼号后，iGate 和 APRS-IS 数据仍可使用。</string>
     <string name="station_warning">没有呼号时不会发射任何信号。请输入呼号，或选择仅收听。</string>
     <string name="station_title">由谁发射？</string>
     <string name="station_licence_note">发射需要业余无线电执照。没有执照请选择仅收听。</string>
@@ -276,4 +276,24 @@
     <string name="crash_message">要查看报告并发送吗？</string>
     <string name="crash_report">查看报告</string>
     <string name="crash_not_now">暂不</string>
+    <string name="open_issue">创建 GitHub 议题</string>
+    <string name="no_browser">未找到浏览器。</string>
+    <string name="logging">日志</string>
+    <string name="log_size">本设备上的日志：%1$s</string>
+    <string name="detailed_logging">详细日志</string>
+    <string name="detailed_logging_help">同时记录每个数据包的类型和扫描的每一步，并每分钟汇总流量。一天后自动关闭。</string>
+    <string name="live_view">实时查看</string>
+    <string name="log_all_levels">全部级别</string>
+    <string name="log_info">信息及以上</string>
+    <string name="log_warnings">警告和错误</string>
+    <string name="log_errors">错误</string>
+    <string name="log_all_categories">全部类别</string>
+    <string name="log_level_filter">级别</string>
+    <string name="log_category_filter">类别</string>
+    <string name="log_search">搜索</string>
+    <string name="log_filter_on">已启用过滤：并未显示所有行。</string>
+    <string name="log_pause">暂停</string>
+    <string name="log_resume">继续</string>
+    <string name="log_copy">复制所显示的行</string>
+    <string name="whats_new_all">全部更改</string>
 </resources>

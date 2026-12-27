@@ -34,7 +34,7 @@ public class DiagnosticStoreTest {
         String log = store.log(10_000);
         assertTrue(log.indexOf("connected") >= 0);
         assertTrue(log.indexOf("connected") < log.indexOf("lost"));
-        assertTrue(log.startsWith("2026-01-20 12:00:00 radio: connected"));
+        assertTrue(log.startsWith("2026-01-20 12:00:00 I radio: connected"));
     }
 
     @Test public void filesOlderThanAWeekGo() {
@@ -118,5 +118,45 @@ public class DiagnosticStoreTest {
         assertEquals("", store.log(1000));
         assertEquals("", store.crashes());
         assertFalse(store.takeNewCrash());
+    }
+
+    @Test public void linesCarryTheirLevel() {
+        store.append(LogLevel.ERROR, "radio", "broke");
+
+        assertTrue(store.log(1000).startsWith("2026-01-20 12:00:00 E radio: broke"));
+    }
+
+    @Test public void detailedLoggingIsOffAndEndsByItselfAfterADay() {
+        store.append(LogLevel.DETAIL, "radio", "quiet");
+        assertFalse(store.log(1000).contains("quiet"));
+
+        store.setDetailed(true);
+        now = now.plusHours(23);
+        store.append(LogLevel.DETAIL, "radio", "loud");
+        assertTrue(store.isDetailed());
+        now = now.plusHours(2);
+        store.append(LogLevel.DETAIL, "radio", "over");
+
+        assertFalse(store.isDetailed());
+        assertTrue(store.log(1000).contains("loud"));
+        assertFalse(store.log(1000).contains("over"));
+    }
+
+    @Test public void aListenerGetsWhatIsWritten() {
+        java.util.List<String> heard = new java.util.ArrayList<>();
+        java.util.function.Consumer<String> listener = heard::add;
+        store.addListener(listener);
+        store.append("app", "one");
+        store.removeListener(listener);
+        store.append("app", "two");
+
+        assertEquals(1, heard.size());
+        assertTrue(heard.get(0).endsWith("app: one"));
+    }
+
+    @Test public void theSizeIsThatOfTheFiles() {
+        assertEquals(0, store.size());
+        store.append("app", "one");
+        assertTrue(store.size() > 0);
     }
 }

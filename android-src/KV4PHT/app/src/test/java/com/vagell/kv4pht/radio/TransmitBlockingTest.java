@@ -388,4 +388,67 @@ public class TransmitBlockingTest {
             return null;
         }).get();
     }
+
+    @Test public void changingTheStationNeverOpensTheGateOnTheWay() throws Exception {
+        service.setStation("", false);
+        AtomicInteger open = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean running =
+            new java.util.concurrent.atomic.AtomicBoolean(true);
+        Thread reader = new Thread(() -> {
+            while (running.get()) {
+                if (service.canSendOnAir()) open.incrementAndGet();
+            }
+        });
+        reader.start();
+        // Neither station may transmit, so no reader may ever see permission.
+        for (int i = 0; i < 20_000; i++) {
+            service.setStation("N0CALL", true);
+            service.setStation("", false);
+        }
+        running.set(false);
+        reader.join();
+
+        assertEquals(0, open.get());
+    }
+
+    /** A message to us has arrived; its acknowledgement is due in a second. */
+    private AprsController awaitingAcknowledgement() throws Exception {
+        AprsController controller = startAprs();
+        ReflectionHelpers.setField(service, "aprsController", controller);
+        ReflectionHelpers.setField(service, "aprsExecutor", executor);
+        executor.submit(() -> {
+            controller.setCallsign("N0CALL");
+            APRSPacket message = parse("N0CALL-2>APRS::N0CALL   :hi{01");
+            controller.handle(message, AprsSource.RX_RF, 146_520_000L, message.toAX25Frame());
+            return null;
+        }).get();
+        return controller;
+    }
+
+    private void tickLater(AprsController controller) throws Exception {
+        executor.submit(() -> controller.tick(System.currentTimeMillis() + 10_000)).get();
+        ShadowLooper.idleMainLooper();
+    }
+
+    @Test public void aWaitingAcknowledgementGoesOut() throws Exception {
+        tickLater(awaitingAcknowledgement());
+
+        assertEquals(1, onAir.size());
+    }
+
+    @Test public void anAcknowledgementWaitingWhenAprsGoesOffNeverGoesOut() throws Exception {
+        AprsController controller = awaitingAcknowledgement();
+        service.setAprsEnabled(false);
+        service.setAprsEnabled(true);
+        tickLater(controller);
+
+        assertTrue(onAir.isEmpty());
+    }
+
+    @Test public void theFeedsPlaceIsOnlyLookedUpWithAprsOn() {
+        service.setAprsIsDisplayEnabled(true);
+        assertTrue(service.needsAprsLocation());
+        service.setAprsEnabled(false);
+        assertFalse(service.needsAprsLocation());
+    }
 }

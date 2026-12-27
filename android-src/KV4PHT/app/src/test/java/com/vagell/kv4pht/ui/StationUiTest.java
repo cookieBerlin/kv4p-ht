@@ -78,7 +78,7 @@ public class StationUiTest {
 
     @Test public void theQuestionOnlyClosesWithAChoice() {
         List<String> choices = new ArrayList<>();
-        AlertDialog dialog = StationQuestion.show(mainActivity(),
+        AlertDialog dialog = StationQuestion.show(mainActivity(), "", text -> { },
             (callsign, listenOnly) -> choices.add(callsign + " " + listenOnly));
         ShadowLooper.idleMainLooper();
         assertNotNull(dialog);
@@ -99,12 +99,25 @@ public class StationUiTest {
 
     @Test public void listenOnlyNeedsNoCallsign() {
         List<String> choices = new ArrayList<>();
-        AlertDialog dialog = StationQuestion.show(mainActivity(),
+        AlertDialog dialog = StationQuestion.show(mainActivity(), "", text -> { },
             (callsign, listenOnly) -> choices.add(callsign + " " + listenOnly));
         ShadowLooper.idleMainLooper();
         dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
         ShadowLooper.idleMainLooper();
 
         assertEquals(List.of(" true"), choices);
+    }
+
+    @Test public void whatWasTypedComesBack() {
+        List<String> typed = new ArrayList<>();
+        AlertDialog dialog = StationQuestion.show(mainActivity(), "N0CA", typed::add,
+            (callsign, listenOnly) -> { });
+        ShadowLooper.idleMainLooper();
+        EditText field = dialog.findViewById(R.id.stationCallsign);
+
+        assertEquals("N0CA", field.getText().toString());
+        assertTrue(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled());
+        field.setText("N0CALL");
+        assertEquals(List.of("N0CALL"), typed.subList(typed.size() - 1, typed.size()));
     }
 }

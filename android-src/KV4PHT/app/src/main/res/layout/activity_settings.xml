@@ -1146,10 +1146,10 @@
                         android:text="@string/whats_new" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/reportProblemButton"
+                        android:id="@+id/loggingButton"
                         style="@style/Widget.KV4PHT.Link"
-                        android:onClick="reportProblemClicked"
-                        android:text="@string/report_problem" />
+                        android:onClick="loggingClicked"
+                        android:text="@string/logging" />
                 </LinearLayout>
 
             </LinearLayout>

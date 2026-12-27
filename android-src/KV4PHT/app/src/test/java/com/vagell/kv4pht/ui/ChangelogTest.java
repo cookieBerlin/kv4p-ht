@@ -31,4 +31,15 @@ public class ChangelogTest {
         assertTrue(Changelog.parse(markdown).stream()
             .anyMatch(block -> block.kind == Changelog.Kind.SECTION && "Unreleased".equals(block.text)));
     }
+
+    @Test public void onlyAnUpdateToAVersionWithItsOwnSectionIsOffered() {
+        List<Changelog.Block> blocks = Changelog.parse(
+            "## Unreleased\n\n- soon\n\n## 2.0 \u2013 2026-01-01\n\n### Added\n\n- this\n\n## 1.0\n\n- old\n");
+
+        assertTrue(Changelog.offer(blocks, "2.0", null).isEmpty());
+        assertTrue(Changelog.offer(blocks, "2.0", "2.0").isEmpty());
+        assertTrue(Changelog.offer(blocks, "3.0", "2.0").isEmpty());
+        assertEquals(2, Changelog.offer(blocks, "2.0", "1.0").size());
+        assertEquals("this", Changelog.offer(blocks, "2.0", "1.0").get(1).text);
+    }
 }

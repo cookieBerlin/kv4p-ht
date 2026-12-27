@@ -1,5 +1,7 @@
 package com.vagell.kv4pht.diagnostics;
 
+import android.net.Uri;
+
 import java.util.regex.Pattern;
 
 /** The text of a problem report: what the user reads is what gets shared (ADR-0059). */
@@ -17,6 +19,16 @@ final class ProblemReport {
         }
         report.append("\n== Log ==\n").append(log);
         return withoutCallsign(report.toString(), callsign);
+    }
+
+    private static final String NEW_ISSUE = "https://github.com/cookieBerlin/kv4p-ht/issues/new";
+
+    /** A prepared issue without the log, which the user attaches after looking at it. */
+    static String issueUrl(String system, String firmware) {
+        String body = "**What happened?**\n\n\n**What did you expect?**\n\n\n"
+            + "**Attach the report file here, after looking through it. Issues are public.**\n\n"
+            + system + "Firmware: " + (firmware.isEmpty() ? "no radio connected yet" : firmware);
+        return NEW_ISSUE + "?title=" + Uri.encode("Problem: ") + "&body=" + Uri.encode(body);
     }
 
     /** Replaces the callsign by its base call, in any case and with any SSID. */

@@ -1,5 +1,6 @@
 package com.vagell.kv4pht.diagnostics;
 
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
@@ -40,6 +41,8 @@ public class ReportActivity extends AppCompatActivity {
         setTitle(R.string.report_problem);
         findViewById(R.id.shareReportButton).setOnClickListener(this::share);
         findViewById(R.id.deleteLogButton).setOnClickListener(this::delete);
+        findViewById(R.id.openIssueButton).setOnClickListener(this::openIssue);
+        deleteSharedFile();
         load();
     }
 
@@ -72,9 +75,8 @@ public class ReportActivity extends AppCompatActivity {
 
     private void share(View view) {
         try {
-            File directory = new File(getCacheDir(), "reports");
-            Files.createDirectories(directory.toPath());
-            File file = new File(directory, FILE_NAME);
+            File file = sharedFile();
+            Files.createDirectories(file.getParentFile().toPath());
             Files.write(file.toPath(), report.getBytes(StandardCharsets.UTF_8));
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".reports", file);
             Intent send = new Intent(Intent.ACTION_SEND)
@@ -90,10 +92,35 @@ public class ReportActivity extends AppCompatActivity {
         }
     }
 
+    private File sharedFile() {
+        return new File(new File(getCacheDir(), "reports"), FILE_NAME);
+    }
+
+    /** Whoever received the last one has read it by now. */
+    private void deleteSharedFile() {
+        File file = sharedFile();
+        if (file.exists() && !file.delete()) {
+            DiagnosticLog.log("app", "could not delete the shared report");
+        }
+    }
+
+    /** Opens the prepared issue in the browser; nothing is sent before the user submits it. */
+    private void openIssue(View view) {
+        String url = ProblemReport.issueUrl(DiagnosticLog.system(), DiagnosticLog.store().lastFirmware());
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            Snackbar.make(view, R.string.no_browser, Snackbar.LENGTH_LONG).show();
+        }
+    }
+
     private void delete(View view) { // NOSONAR S1172: click listener signature.
         worker.execute(() -> {
             DiagnosticLog.store().deleteAll();
-            runOnUiThread(this::load);
+            deleteSharedFile();
+            runOnUiThread(() -> {
+                if (!isDestroyed()) load();
+            });
         });
     }
 }

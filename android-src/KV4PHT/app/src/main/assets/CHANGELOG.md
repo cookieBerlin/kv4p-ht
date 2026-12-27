@@ -11,8 +11,9 @@
 - A repeater access tone, such as 1750 Hz.
 - Listen only: the app does not transmit. A start without a callsign asks for one or offers this.
 - APRS can be switched off under *Settings*, *Pages*.
-- *Report a problem*: a log on this device, which you read before you share it.
-- *What's new*, this list.
+- *Logging* in the settings: a log on this device with a live view and detailed logging, and
+  *Report a problem*, which shows the report before you share it or opens a GitHub issue.
+- *What's new*, this list, also offered once after an update to a new version.
 
 ### Changed
 
