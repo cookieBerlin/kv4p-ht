@@ -90,3 +90,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0084](0084-one-bundled-firmware.md) | One bundled firmware, version 19 | Proposed |
 | [0085](0085-vfos-and-home-screen-controls.md) | VFOs and home screen controls | Proposed |
 | [0086](0086-one-changelog-per-app.md) | One changelog per app | Proposed |
+| [0087](0087-android-map.md) | Map in the Android app | Proposed |
