@@ -76,7 +76,8 @@ struct SSTVEditorView: View {
         }
         .interactiveDismissDisabled(hasChanges)
         #if os(macOS)
-            .frame(minWidth: 480, minHeight: 680)
+            // The form scrolls; a taller sheet would hang over the Dock of a small screen, out of reach of its buttons.
+            .frame(minWidth: 480, minHeight: 600)
         #endif
         .task(id: photo) {
             guard let photo, let data = try? await photo.loadTransferable(type: Data.self) else { return }
