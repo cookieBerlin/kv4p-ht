@@ -96,3 +96,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0090](0090-vfos-and-home-screen-controls.md) | VFOs and home screen controls | Proposed |
 | [0091](0091-repeaterbook-search-in-the-browser.md) | The Apple app searches RepeaterBook in the browser | Proposed |
 | [0092](0092-privacy-check-skips-upstream-commits.md) | The privacy check skips commits of the original project | Accepted |
+| [0093](0093-ci-one-run-per-commit.md) | CI checks a commit once, and leaves the Macs to what needs one | Proposed |
