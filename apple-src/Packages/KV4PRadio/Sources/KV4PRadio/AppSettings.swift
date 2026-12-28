@@ -74,10 +74,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// The beacon goes on with the screen locked; local to the device (ADR-0056).
     public var isBackgroundBeaconEnabled = true
     /// Where the beacon goes with a VHF radio and with a UHF radio, chosen apart as on Android. Without a choice:
-    /// 144.800 MHz on VHF, nowhere on UHF (ADR-0085).
+    /// 144.800 MHz on VHF, nowhere on UHF (ADR-0090).
     public var beaconChoiceVHF = BeaconChoice.standard
     public var beaconChoiceUHF = BeaconChoice.standard
-    /// Settings stored before ADR-0085 lack it, and then the user may have to be told about the new default.
+    /// Settings stored before ADR-0090 lack it, and then the user may have to be told about the new default.
     public var isBeaconNoticeSeen = true
     /// MHz of the two VFOs; `nil` for the module's default. Local to the device, as the radio and its tuning are.
     public var vfoA: Float?

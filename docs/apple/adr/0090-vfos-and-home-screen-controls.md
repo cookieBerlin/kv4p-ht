@@ -1,4 +1,4 @@
-# ADR-0085: VFOs and home screen controls
+# ADR-0090: VFOs and home screen controls
 
 - **Status:** Proposed
 - **Date:** 2026-12-27

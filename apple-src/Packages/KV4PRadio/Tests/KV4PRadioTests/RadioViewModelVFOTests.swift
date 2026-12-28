@@ -53,7 +53,7 @@ actor UnconfiguredController: RadioControlling {
     func stopScan() {}
 }
 
-/// The two VFOs, the up and down buttons and the name of what is tuned (ADR-0085).
+/// The two VFOs, the up and down buttons and the name of what is tuned (ADR-0090).
 @MainActor
 @Suite("Radio view model: VFOs")
 struct RadioViewModelVFOTests {

@@ -5,7 +5,7 @@ import Testing
 
 @testable import KV4PRadio
 
-/// The RX/TX and APRS indicators and the squelch button of the home screen (ADR-0085).
+/// The RX/TX and APRS indicators and the squelch button of the home screen (ADR-0090).
 @MainActor
 @Suite("Radio view model: indicators")
 struct RadioViewModelIndicatorTests {

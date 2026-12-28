@@ -88,10 +88,11 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0082](0082-feature-parity-with-android.md) | Feature parity with the Android app | Accepted |
 | [0083](0083-sideloading-the-ios-app.md) | Sideloading the iOS app | Accepted |
 | [0084](0084-one-bundled-firmware.md) | One bundled firmware, version 19 | Proposed |
-| [0085](0085-vfos-and-home-screen-controls.md) | VFOs and home screen controls | Proposed |
+| [0085](0085-slim-simulators-for-ui-tests.md) | Slim simulators for the UI tests | Proposed |
 | [0086](0086-one-changelog-per-app.md) | One changelog per app | Proposed |
 | [0087](0087-android-map.md) | Map in the Android app | Proposed |
 | [0088](0088-no-automatic-aprs-on-repeaters.md) | No automatic APRS transmissions on repeater channels | Accepted |
 | [0089](0089-links-follow-the-building-repository.md) | Links to the project follow the repository that built it | Accepted |
+| [0090](0090-vfos-and-home-screen-controls.md) | VFOs and home screen controls | Proposed |
 | [0091](0091-repeaterbook-search-in-the-browser.md) | The Apple app searches RepeaterBook in the browser | Proposed |
 | [0092](0092-privacy-check-skips-upstream-commits.md) | The privacy check skips commits of the original project | Accepted |

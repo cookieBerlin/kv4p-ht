@@ -562,7 +562,7 @@ public final class RadioViewModel {
             updateBeaconSession()
         }
     }
-    /// The user has not yet seen that beacons without a choice now go out on 144.800 MHz (ADR-0085).
+    /// The user has not yet seen that beacons without a choice now go out on 144.800 MHz (ADR-0090).
     public private(set) var isBeaconNoticeDue = false
     private var isBeaconNoticeSeen = true
     /// The warning that beacons have no frequency was shown.

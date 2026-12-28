@@ -6,7 +6,7 @@
 ## Context
 
 An operator reported APRS packets on the frequency of a voice repeater. Beacons have a
-frequency of their own since [ADR-0085](0085-vfos-and-home-screen-controls.md), but both
+frequency of their own since [ADR-0090](0090-vfos-and-home-screen-controls.md), but both
 apps still acknowledged messages and repeated packets on whatever channel was tuned. On a
 repeater channel these keyed the repeater and disturbed conversations, without the user
 having done anything.

@@ -65,6 +65,7 @@ make site-check # make site, then check its links offline; needs lychee
 make ci         # everything CI runs, in the same order
 make vectors    # regenerate golden test vectors (Android code, vendored Codec2) and the app version
 make vectors-check # make vectors, then fail if the committed vectors or Codec2 sources differ
+make sim-slim   # turn off the background services of the a11y simulators with a pinned SimSlim (ADR-0085); SIM_SLIM=off undoes it
 swift run kv4p-probe [--ble | --serial [<device>] [--reset] | --list] [--tune <MHz>] [--listen <s>]  # hardware check
 swift run kv4p-probe --flash <directory> [<device>]  # flash bootloader/partitions/boot_app0/firmware.bin over USB
 swift run kv4p-sim-peripheral [--uhf] [--no-radio-module] [--signal] [--verbose]  # simulated radio over BLE

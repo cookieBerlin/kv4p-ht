@@ -44,7 +44,7 @@ struct AppSettingsTests {
         let partial = Data(#"{"callsign": "N1CALL", "micGain": "loud"}"#.utf8)
         var expected = AppSettings()
         expected.callsign = "N1CALL"
-        // Settings stored without the marker are from before the beacon frequency default (ADR-0085).
+        // Settings stored without the marker are from before the beacon frequency default (ADR-0090).
         expected.isBeaconNoticeSeen = false
         #expect(AppSettings(data: partial) == expected)
         #expect(AppSettings(data: Data("x".utf8)) == AppSettings())

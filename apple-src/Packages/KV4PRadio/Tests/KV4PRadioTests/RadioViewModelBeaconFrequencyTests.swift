@@ -7,7 +7,7 @@ import Testing
 
 @testable import KV4PRadio
 
-/// Where the position beacon goes (ADR-0085).
+/// Where the position beacon goes (ADR-0090).
 @MainActor
 @Suite("Radio view model: beacon frequency")
 struct RadioViewModelBeaconFrequencyTests {

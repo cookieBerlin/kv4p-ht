@@ -1,6 +1,6 @@
 import KV4PPersistence
 
-/// One of the two independent simplex frequencies (ADR-0085).
+/// One of the two independent simplex frequencies (ADR-0090).
 public enum VFO: String, Codable, CaseIterable, Sendable {
     case a, b
 

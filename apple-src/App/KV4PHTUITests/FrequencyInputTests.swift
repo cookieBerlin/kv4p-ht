@@ -1,7 +1,7 @@
 import XCTest
 
 /// − and + go to the previous or next memory, and on a VFO step the frequency by the raster, as do ↑ and ↓ in the field
-/// on the Mac (ADR-0064, ADR-0085).
+/// on the Mac (ADR-0064, ADR-0090).
 @MainActor
 final class FrequencyInputTests: XCTestCase {
     private var app: XCUIApplication!
