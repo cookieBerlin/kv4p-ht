@@ -18,7 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-.PHONY: test coverage lint format privacy changed vectors vectors-check ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac screenshots site site-tools site-check
+.PHONY: test coverage lint format privacy upstream changed vectors vectors-check ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test
@@ -38,6 +38,11 @@ format:
 
 privacy:
 	scripts/privacy-check.sh $(BASE) $(HEAD_REF)
+
+# Fetches the main branch of the original project as upstream/main, for `make privacy` in CI (ADR-0092).
+UPSTREAM := https://github.com/VanceVagell/kv4p-ht
+upstream:
+	git fetch --quiet --no-tags $(UPSTREAM) +main:refs/remotes/upstream/main
 
 # Prints true/false: does BASE...HEAD_REF touch an Apple port path?
 # ORACLE=--oracle also counts the Android sources of the test vectors;

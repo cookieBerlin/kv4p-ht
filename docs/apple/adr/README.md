@@ -94,3 +94,4 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0088](0088-no-automatic-aprs-on-repeaters.md) | No automatic APRS transmissions on repeater channels | Accepted |
 | [0089](0089-links-follow-the-building-repository.md) | Links to the project follow the repository that built it | Accepted |
 | [0091](0091-repeaterbook-search-in-the-browser.md) | The Apple app searches RepeaterBook in the browser | Proposed |
+| [0092](0092-privacy-check-skips-upstream-commits.md) | The privacy check skips commits of the original project | Accepted |

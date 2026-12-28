@@ -82,6 +82,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Commits that the original project has published are not the fork's to check (ADR-0092).
+      - run: make upstream
       - name: Check files and commit metadata
         run: make privacy BASE="$BASE" HEAD_REF="$HEAD_REF"
 
