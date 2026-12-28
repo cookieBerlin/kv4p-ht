@@ -43,7 +43,7 @@ struct RadioControllerTests {
     func connect() async throws {
         var setup = Setup()
         let snapshot = try await setup.ready()
-        #expect(snapshot.firmware?.version == 17)
+        #expect(snapshot.firmware?.version == 19)
         #expect(snapshot.firmware?.windowSize == 4096)
         #expect(snapshot.deviceState?.radio.freqRx == 144)
         #expect(snapshot.deviceState?.mode == .rx)

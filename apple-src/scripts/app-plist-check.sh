@@ -3,6 +3,7 @@
 # - iOS: background modes audio and bluetooth-central (ADR-0031);
 # - an app icon, a privacy manifest and the export compliance answer (ADR-0033);
 # - no nested resource bundles, because the App Store export does not sign them again (ADR-0033);
+# - the address of the repository it was built from (ADR-0089);
 # - a version of three numbers and, for a release, its commit (ADR-0037, ADR-0070).
 # Usage: app-plist-check.sh <path to KV4PHT.app> [<commit>]
 set -euo pipefail
@@ -39,6 +40,9 @@ fi
   fail "$plist does not declare ITSAppUsesNonExemptEncryption = NO"
 [[ -f "$resources/PrivacyInfo.xcprivacy" ]] || fail "$app has no privacy manifest"
 plutil -lint -s "$resources/PrivacyInfo.xcprivacy" || fail "the privacy manifest is not a valid property list"
+expected=$("$(dirname "$0")/../../tools/repository-url.sh")
+[[ "$(cat "$resources/RepositoryURL.txt" 2>/dev/null)" == "$expected" ]] ||
+  fail "$resources/RepositoryURL.txt does not name $expected"
 nested=$(find "$resources" -name '*.bundle')
 [[ -z "$nested" ]] || fail "$app has nested bundles: $nested"
 version=$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null)

@@ -17,7 +17,7 @@ struct AppSettingsTests {
         #expect(!settings.isBeaconEnabled)
         #expect(settings.beaconSymbol == .phone)
         #expect(settings.beaconAccuracy == .exact)
-        #expect(settings.beaconFrequency == nil)
+        #expect(settings.beaconChoiceVHF == .standard && settings.beaconChoiceUHF == .standard)
         #expect(!settings.isDigipeatingEnabled)
         #expect(!settings.isIGateEnabled)
         #expect(!settings.isInternetFeedEnabled)
@@ -32,14 +32,20 @@ struct AppSettingsTests {
         settings.callsign = "N0CALL"
         settings.micGain = .high
         settings.beaconSymbol = .car
-        settings.beaconFrequency = 144.39
+        settings.beaconChoiceVHF = .fixed(144.39)
         settings.aprsListFilter = APRSListFilter(isForMe: true)
         settings.txLimits.max2m = 146
         settings.selectedGroup = "Repeaters"
+        settings.beaconChoiceUHF = .tuned
+        settings.vfoA = 145.55
+        settings.vfoB = 146.52
+        settings.activeVFO = .b
         #expect(AppSettings(data: try settings.encoded()) == settings)
         let partial = Data(#"{"callsign": "N1CALL", "micGain": "loud"}"#.utf8)
         var expected = AppSettings()
         expected.callsign = "N1CALL"
+        // Settings stored without the marker are from before the beacon frequency default (ADR-0090).
+        expected.isBeaconNoticeSeen = false
         #expect(AppSettings(data: partial) == expected)
         #expect(AppSettings(data: Data("x".utf8)) == AppSettings())
         #expect(AppSettings(data: nil) == AppSettings())

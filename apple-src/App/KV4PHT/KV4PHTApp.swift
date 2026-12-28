@@ -38,7 +38,7 @@ struct KV4PHTApp: App {
 }
 
 #if os(macOS)
-    /// The connection, and the keys that transmit, which the menu names so that they can be found (ADR-0075).
+    /// The connection, the VFOs, up and down, and the keys that transmit, which the menu names so that they can be found (ADR-0075).
     private struct RadioCommands: View {
         let model: RadioViewModel
 
@@ -46,6 +46,18 @@ struct KV4PHTApp: App {
             Button(model.connectionAction.title) { Task { await model.runConnectionAction() } }
                 .keyboardShortcut("k")
                 .disabled(model.connectionAction == .connect && !model.canStartConnection)
+            Divider()
+            ForEach(VFO.allCases, id: \.self) { vfo in
+                Button(vfo.name) { Task { await model.selectVFO(vfo) } }
+                    .keyboardShortcut(vfo == .a ? "1" : "2")
+                    .disabled(!model.canSelectVFO)
+            }
+            Button(model.upLabel) { Task { await model.stepUpDown(1) } }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(!model.canStepUpDown)
+            Button(model.downLabel) { Task { await model.stepUpDown(-1) } }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(!model.canStepUpDown)
             Divider()
             // A menu cannot tell when a key is let go; the window takes these keys itself.
             Button("Push to Talk: Hold Space") {}.disabled(true)

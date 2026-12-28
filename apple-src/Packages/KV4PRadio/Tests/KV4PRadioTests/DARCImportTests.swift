@@ -169,4 +169,20 @@ struct RepeaterImportTests {
         )
         #expect(completing.summary == "0 repeaters to import, 1 to complete. Left out: 2 outside 2 m and 70 cm.")
     }
+
+    @Test("a number too large to be a frequency or an input is left out")
+    func unusableNumbers() throws {
+        let huge = String(repeating: "9", count: 400)
+        let csv = """
+            Call;QRG;Input
+            N0CALL;145.6;\(huge)
+            N1CALL;145.7;99999999999999999999
+            N2CALL;\(huge);\(huge)
+            """
+        let memories = try #require(DARCImport.memories(fromCSV: csv, group: "")).memories
+        // Such a frequency is left out by the preview, as outside the bands.
+        #expect(memories.map(\.name) == ["N0CALL", "N1CALL", "N2CALL"])
+        #expect(DARCImport.preview(fromCSV: csv, group: "", existing: [])?.memories.count == 2)
+        #expect(memories.allSatisfy { $0.offset == .none && $0.offsetKHz == 0 })
+    }
 }

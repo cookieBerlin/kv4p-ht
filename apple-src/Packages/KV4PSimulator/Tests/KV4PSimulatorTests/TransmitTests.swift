@@ -3,14 +3,14 @@ import Testing
 
 @testable import KV4PSimulator
 
-/// PTT, TX watchdog and runaway TX protection (firmware 17 `txAudio.h`).
+/// PTT, TX watchdog and runaway TX protection (firmware 17 `txAudio.h`; 19 differs in `Firmware19Tests`).
 @Suite("Simulator transmit")
 struct TransmitTests {
     static let audioBlock = FrameEncoder.txAudio([UInt8](repeating: 0x11, count: 128))
 
     /// A simulator transmitting since 10 ms.
     func transmitting() -> RadioSimulator {
-        var simulator = RadioSimulator()
+        var simulator = RadioSimulator(scenario: .firmware17)
         _ = simulator.connect(at: .zero)
         _ = simulator.receive(
             FrameEncoder.desiredState(desiredState(sequence: 1, flags: [.pttRequested, .txAllowed, .rxAudioOpen])),

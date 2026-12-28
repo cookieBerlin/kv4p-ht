@@ -101,4 +101,5 @@ The tests that need real hardware have IDs and a status per platform in
 
 Test data only uses placeholders (`N0CALL`, `N0CALL-9`, `example.com`, coordinates
 of public reference points rounded to 2 decimals). The CI privacy job enforces
-this ([ADR-0013](adr/0013-ci-pr-gate.md)).
+this ([ADR-0013](adr/0013-ci-pr-gate.md)), and that the fork's own commits name no
+personal e-mail address ([ADR-0092](adr/0092-privacy-check-skips-upstream-commits.md)).

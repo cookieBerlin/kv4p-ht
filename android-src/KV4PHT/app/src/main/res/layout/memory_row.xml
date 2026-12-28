@@ -1,47 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layout xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <androidx.appcompat.widget.LinearLayoutCompat
+    <LinearLayout
         android:id="@+id/memoryContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:focusable="true"
         android:paddingTop="4dp"
-        android:paddingRight="8dp"
-        android:paddingBottom="4dp"
-        android:paddingLeft="8dp">
+        android:paddingBottom="4dp">
 
-        <TextView
-            android:id="@+id/memoryName"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/jost"
-            android:text="@string/simplex"
-            android:textColor="@color/primary_deselected"
-            android:textSize="16dp"
-            android:layout_gravity="center" />
+        <!-- Balances the menu button, so that the text stays centred. -->
+        <Space
+            android:layout_width="48dp"
+            android:layout_height="1dp" />
 
-        <TextView
-            android:id="@+id/memoryFrequency"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/jost"
-            android:text="146.520"
-            android:textColor="@color/primary_deselected"
-            android:textSize="36dp"
-            android:layout_gravity="center" />
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+
+            <TextView
+                android:id="@+id/memoryName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/jost"
+                android:text="@string/simplex"
+                android:textColor="@color/primary_deselected"
+                android:textSize="16sp"
+                android:gravity="center"
+                android:drawablePadding="6dp"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/memoryFrequency"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/jost"
+                android:text="146.520"
+                android:textColor="@color/primary_deselected"
+                android:textSize="36dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/memoryComment"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/jost"
+                android:textColor="@color/primary_deselected"
+                android:textSize="14sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:visibility="gone"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/memoryMenu"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:padding="16dp"
-            android:background="@drawable/ic_menu"
-            android:layout_gravity="right"
-            android:contentDescription="@string/memory_menu"
-            android:layout_marginTop="-56dp"
-            android:layout_marginRight="16dp"
-            android:visibility="gone" />
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:scaleType="center"
+            android:src="@drawable/ic_menu"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/memory_menu" />
 
-    </androidx.appcompat.widget.LinearLayoutCompat>
+    </LinearLayout>
 </layout>

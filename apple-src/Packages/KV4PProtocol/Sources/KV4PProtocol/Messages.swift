@@ -215,6 +215,10 @@ public struct FirmwareFeatures: OptionSet, Hashable, Sendable {
     public static let physicalPTT = FirmwareFeatures(rawValue: 1 << 1)
     public static let esp32AFSK = FirmwareFeatures(rawValue: 1 << 2)
     public static let freeDV2400B = FirmwareFeatures(rawValue: 1 << 3)
+    /// The firmware tells whether its board configuration is there.
+    public static let nvsStatus = FirmwareFeatures(rawValue: 1 << 5)
+    /// The board configuration (NVS) is missing.
+    public static let nvsMissing = FirmwareFeatures(rawValue: 1 << 6)
 }
 
 /// Firmware version and capabilities (`Version`, 17 bytes).
@@ -279,26 +283,52 @@ public struct FirmwareVersion: Equatable, Sendable {
     }
 }
 
-/// First message of a session (`HELLO`, 43 bytes).
+/// First message of a session (`HELLO`): 43 fixed bytes, then from firmware 19 on the length of the device name and
+/// the name in UTF-8.
 public struct Hello: Equatable, Sendable {
+    /// Of the fixed part, which is all that firmware 17 sends.
     public static let byteCount = FirmwareVersion.byteCount + DeviceState.byteCount
+    public static let maxNameLength = KV4P.deviceNameMaxLength
+    /// The first firmware that always sends the name.
+    public static let firstNamedVersion: UInt16 = 19
 
     public var version: FirmwareVersion
     public var deviceState: DeviceState
+    /// The device's own name, e.g. `kv4p-vhf-1A2B3C`; `nil` with firmware 17.
+    public var name: String?
 
-    public init(version: FirmwareVersion, deviceState: DeviceState) {
+    public init(version: FirmwareVersion, deviceState: DeviceState, name: String? = nil) {
         self.version = version
         self.deviceState = deviceState
+        self.name = name
     }
 
     public init(decoding bytes: [UInt8]) throws(ProtocolError) {
-        try bytes.requireCount(Self.byteCount)
+        guard bytes.count >= Self.byteCount else {
+            throw .invalidLength(expected: Self.byteCount, actual: bytes.count)
+        }
         version = try FirmwareVersion(decoding: Array(bytes.prefix(FirmwareVersion.byteCount)))
-        deviceState = try DeviceState(decoding: Array(bytes.dropFirst(FirmwareVersion.byteCount)))
+        deviceState = try DeviceState(
+            decoding: Array(bytes[FirmwareVersion.byteCount..<Self.byteCount])
+        )
+        let rest = bytes.dropFirst(Self.byteCount)
+        if rest.isEmpty, version.version < Self.firstNamedVersion { return }
+        let announced = rest.isEmpty ? 0 : Int(rest[rest.startIndex])
+        let length = min(max(announced, 1), Self.maxNameLength)
+        // Only a later firmware may append more; refusing it would advise an update to an older one.
+        let mayGrow = version.version > Self.firstNamedVersion
+        let fits = mayGrow ? rest.count >= 1 + length : rest.count == 1 + length
+        guard fits, announced == length else {
+            throw .invalidLength(expected: Self.byteCount + 1 + length, actual: bytes.count)
+        }
+        name = String(decoding: rest.dropFirst().prefix(length), as: UTF8.self)
     }
 
     public func encoded() -> [UInt8] {
-        version.encoded() + deviceState.encoded()
+        let fixed = version.encoded() + deviceState.encoded()
+        guard let name else { return fixed }
+        let utf8 = name.utf8.prefix(Self.maxNameLength)
+        return fixed + [UInt8(utf8.count)] + utf8
     }
 }
 

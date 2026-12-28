@@ -9,6 +9,7 @@ import com.vagell.kv4pht.radio.Protocol.WindowUpdate;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -164,6 +165,7 @@ final class ProtocolVectors {
         for (int cmd : new int[] {0x02, 0x03, 0x04, 0x05}) {
             v.add(parse(String.format("DEBUG command 0x%02x", cmd), vendor(cmd, "msg".getBytes())));
         }
+        v.add(parse("DEBUG_CRASHDUMP", vendor(0x11, "Reset reason: Exception/panic".getBytes())));
         v.add(parse("vendor frame without payload", vendor(0x09, new byte[0])));
         v.add(parse("vendor payload at PROTO_MTU", vendor(0x0C, seq(0, 2048))));
         v.add(parse("unknown vendor command is ignored", vendor(0x7F, seq(0, 3))));
@@ -257,11 +259,24 @@ final class ProtocolVectors {
         v.add(decode("FirmwareVersion wrong length", "FirmwareVersion", 16,
                 versionBytes(17, 'f', 4096, 0, 134.0f, 174.0f, 0x0B)));
 
+        v.add(decode("FirmwareVersion with NVS status", "FirmwareVersion",
+                versionBytes(19, 'f', 4096, 0, 134.0f, 174.0f, 0x2D)));
+        v.add(decode("FirmwareVersion with NVS missing", "FirmwareVersion",
+                versionBytes(19, 'f', 4096, 1, 400.0f, 480.0f, 0x6D)));
+
         v.add(decode("Hello", "Hello", helloBytes()));
+        v.add(decode("Hello with a name of one byte", "Hello", helloBytes("x")));
+        v.add(decode("Hello with a UTF-8 name", "Hello", helloBytes("Funk\u00fcbergabe \u00b5")));
+        v.add(decode("Hello with a name of the maximum length", "Hello", helloBytes("a".repeat(24))));
+        v.add(decode("Hello with a name longer than the maximum", "Hello", helloBytes("a".repeat(25))));
+        v.add(decode("Hello with an invalid UTF-8 byte in the name", "Hello",
+                concat(helloFields(0), bytes(3, 'a', 0xFF, 'b'))));
+        v.add(decode("Hello with name length zero", "Hello", concat(helloFields(0), bytes(0))));
+        v.add(decode("Hello with a name shorter than announced", "Hello", concat(helloFields(0), bytes(5, 'a', 'b'))));
+        v.add(decode("Hello with a name longer than announced", "Hello", concat(helloFields(0), bytes(1, 'a', 'b'))));
         v.add(decode("Hello wrong length", "Hello", 42, helloBytes()));
         v.add(decode("Hello unknown module type", "Hello",
-                concat(versionBytes(17, 'f', 4096, 9, 134.0f, 174.0f, 0x0B),
-                        deviceStateBytes(0, 0, 0, 'f', 2, 0, 0))));
+                concat(helloFields(9), bytes(2, 'h', 't'))));
 
         v.add(decode("WindowUpdate", "WindowUpdate", le(4).putInt(4096).array()));
         v.add(decode("WindowUpdate large", "WindowUpdate", le(4).putInt(-1).array()));
@@ -281,7 +296,8 @@ final class ProtocolVectors {
                 case "DeviceState" -> DeviceState.from(buffer, 0, len).map(ProtocolVectors::json).orElse(null);
                 case "FirmwareVersion" -> FirmwareVersion.from(buffer, 0, len).map(ProtocolVectors::json).orElse(null);
                 case "Hello" -> Hello.from(buffer, 0, len).map(h -> Json.obj()
-                        .put("version", json(h.getVersion())).put("deviceState", json(h.getDeviceState())))
+                        .put("version", json(h.getVersion())).put("deviceState", json(h.getDeviceState()))
+                        .put("name", h.getName()))
                         .orElse(null);
                 case "WindowUpdate" -> WindowUpdate.from(buffer, 0, len)
                         .map(w -> Json.obj().put("size", w.getSize())).orElse(null);
@@ -310,11 +326,22 @@ final class ProtocolVectors {
                 .put("windowSize", f.getWindowSize()).put("moduleType", f.getModuleType().name())
                 .put("minRadioFreq", f.getMinRadioFreq()).put("maxRadioFreq", f.getMaxRadioFreq())
                 .put("hasHl", f.isHasHl()).put("hasPhysPtt", f.isHasPhysPtt())
-                .put("hasFreeDv2400b", f.isHasFreeDv2400b());
+                .put("hasFreeDv2400b", f.isHasFreeDv2400b())
+                .put("hasNvsStatus", f.isHasNvsStatus()).put("nvsMissing", f.isNvsMissing());
     }
 
+    /** A HELLO of firmware 19: the fixed fields, the length of the name and the name. */
     private static byte[] helloBytes() {
-        return concat(versionBytes(17, 'f', 4096, 0, 134.0f, 174.0f, 0x0B),
+        return helloBytes("kv4p-vhf-1A2B3C");
+    }
+
+    private static byte[] helloBytes(String name) {
+        byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+        return concat(helloFields(0), bytes(utf8.length), utf8);
+    }
+
+    private static byte[] helloFields(int module) {
+        return concat(versionBytes(19, 'f', 4096, module, 134.0f, 174.0f, 0x2F),
                 deviceStateBytes(0, 0, 0x0000, 'f', 2, 0, 0));
     }
 

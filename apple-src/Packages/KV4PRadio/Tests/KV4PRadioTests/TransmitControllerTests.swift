@@ -128,6 +128,14 @@ struct TransmitControllerTests {
             _ = try #require(await snapshots.next { $0.status == .ready })
             try await controller.tune(rx: 146.52, tx: 146.52)
         }
+
+        /// The radio reports that it is on air, without which PTT ends.
+        mutating func radioTransmits() async throws {
+            var state = simulator.deviceState
+            state.radio.flags.insert(.txActive)
+            transport.streams.deliver(DeviceFrameEncoder.deviceState(state))
+            _ = try #require(await snapshots.next { $0.deviceState?.radio.flags.contains(.txActive) == true })
+        }
     }
 
     @Test("connecting prepares the microphone without starting it, so that PTT starts it quickly")
@@ -138,6 +146,27 @@ struct TransmitControllerTests {
         #expect(microphone.prepares == 1)
         #expect(microphone.starts == 0)
         await controller.disconnect()
+    }
+
+    @Test("TX audio that waits for room in the window goes out when room comes in time")
+    func waitsForRoom() async throws {
+        var scenario = Scenario.ble
+        scenario.windowSize = 1050
+        let microphone = FakeMicrophone()
+        var setup = Scripted(microphone: microphone)
+        setup.simulator = RadioSimulator(scenario: scenario)
+        try await setup.ready()
+        try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
+        await setup.clock.waitForSleepers(1)  // the runaway timer
+        // More than fits: the stall timer and the timer of the waiting frame start.
+        microphone.speak((0..<(10 * KV4P.audioBlockSamples)).map { Int16($0 % 200) })
+        await setup.clock.waitForSleepers(3)
+        let transport = setup.transport
+        let sent = transport.sent.count
+        transport.streams.deliver(DeviceFrameEncoder.windowUpdate(WindowUpdate(size: 100_000)))
+        #expect(await eventually { transport.sent.count > sent })
+        await setup.controller.stopTransmitting()
     }
 
     @Test("PTT keys the radio and streams the microphone with its gain")
@@ -254,6 +283,7 @@ struct TransmitControllerTests {
         var setup = Scripted(microphone: microphone)
         try await setup.ready()
         try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: .seconds(179))
         await Task.yield()
@@ -269,6 +299,7 @@ struct TransmitControllerTests {
         var setup = Scripted(microphone: microphone)
         try await setup.ready()
         try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: .seconds(90))
         await setup.controller.stopTransmitting()

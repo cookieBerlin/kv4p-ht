@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg"
+    android:fitsSystemWindows="true">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:id="@+id/importTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:textColor="@color/primary"
+                android:textSize="24sp"
+                android:accessibilityHeading="true" />
+
+        <TextView
+            android:id="@+id/importInstructions"
+            style="@style/Widget.KV4PHT.Note" />
+
+        <Button
+            android:id="@+id/importLink"
+            style="@style/Widget.KV4PHT.TextAction" />
+
+        <Button
+            android:id="@+id/importChooseFile"
+            style="@style/Widget.KV4PHT.TextAction"
+            android:text="@string/choose_file" />
+
+        <TextView
+            android:id="@+id/importFileName"
+            style="@style/Widget.KV4PHT.Note" android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/importError"
+            style="@style/Widget.KV4PHT.Note" android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/importResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <Switch
+                android:trackTintMode="add"
+                android:id="@+id/importInGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:checked="true"
+                android:text="@string/add_to_group"
+                android:textColor="@color/primary"
+                android:textSize="18sp" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/importGroupLayout"
+                style="@style/Widget.KV4PHT.Field.Dropdown"
+                android:hint="@string/memory_group_display">
+
+                <AutoCompleteTextView
+                    android:id="@+id/importGroup"
+                    style="@style/Widget.KV4PHT.FieldText"
+                    android:inputType="none" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/importNewGroupLayout"
+                style="@style/Widget.KV4PHT.Field"
+                android:hint="@string/group_name">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/importNewGroup"
+                    style="@style/Widget.KV4PHT.FieldText"
+                    android:inputType="textCapSentences" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <LinearLayout
+                android:id="@+id/importToneChoice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+            <Switch
+                android:trackTintMode="add"
+                android:id="@+id/importSetTone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:checked="true"
+                android:text="@string/set_access_tone"
+                android:textColor="@color/primary"
+                android:textSize="18sp" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/importToneLayout"
+                style="@style/Widget.KV4PHT.Field.Dropdown"
+                android:hint="@string/access_tone_field">
+
+                <AutoCompleteTextView
+                    android:id="@+id/importTone"
+                    style="@style/Widget.KV4PHT.FieldText"
+                    android:inputType="none" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/importToneLengthLayout"
+                style="@style/Widget.KV4PHT.Field.Dropdown"
+                android:hint="@string/access_tone_length_field">
+
+                <AutoCompleteTextView
+                    android:id="@+id/importToneLength"
+                    style="@style/Widget.KV4PHT.FieldText"
+                    android:inputType="none" />
+            </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+
+        <TextView
+            android:id="@+id/importSummary"
+            style="@style/Widget.KV4PHT.Note" android:accessibilityLiveRegion="polite" />
+        </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="end"
+        android:padding="8dp">
+
+        <Button
+            android:id="@+id/importCancel"
+            style="@style/Widget.KV4PHT.TextAction"
+            android:text="@string/cancel_display" />
+
+        <Button
+            android:id="@+id/importButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:textColor="@color/black"
+            android:textSize="18sp"
+            android:textAllCaps="false"
+            android:enabled="false"
+            android:text="@string/import_button" />
+    </LinearLayout>
+</LinearLayout>

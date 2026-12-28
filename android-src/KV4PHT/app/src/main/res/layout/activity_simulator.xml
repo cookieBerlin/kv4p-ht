@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/simulatorTopLevelView"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="32dp"
+        android:paddingLeft="24dp"
+        android:paddingRight="24dp"
+        android:paddingBottom="24dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginBottom="8dp"
+                android:accessibilityHeading="true"
+                android:text="@string/simulator"
+                android:textColor="@color/primary"
+                android:textSize="32sp" />
+
+            <TextView style="@style/Widget.KV4PHT.Note" android:text="@string/simulator_detail" />
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_band" />
+            <RadioGroup android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton
+                    android:id="@+id/simulatorBandVhf"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_vhf"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+                <RadioButton
+                    android:id="@+id/simulatorBandUhf"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_uhf"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+            </RadioGroup>
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_firmware" />
+            <RadioGroup android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton
+                    android:id="@+id/simulatorFirmwareCurrent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_firmware_current"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+                <RadioButton
+                    android:id="@+id/simulatorFirmwareOld"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_firmware_old"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+            </RadioGroup>
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_hardware" />
+                <Switch
+                    android:id="@+id/simulatorPowerSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_power_switch"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+                <Switch
+                    android:id="@+id/simulatorRadioModule"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_radio_module"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+                <Switch
+                    android:id="@+id/simulatorAnswers"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/simulator_radio_answers"
+                    android:textColor="@color/primary"
+                    android:textSize="18sp" />
+            <TextView style="@style/Widget.KV4PHT.Note" android:text="@string/simulator_next_connection" />
+            <Button
+                android:id="@+id/simulatorReconnect"
+                style="@style/Widget.KV4PHT.Link" />
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_actions" />
+            <TextView android:id="@+id/simulatorUnavailable" style="@style/Widget.KV4PHT.Note" android:text="@string/simulator_unavailable" />
+            <Button
+                android:id="@+id/simulatorSignal"
+                style="@style/Widget.KV4PHT.Link" />
+            <Button
+                android:id="@+id/simulatorRamp"
+                style="@style/Widget.KV4PHT.Link" />
+            <Button
+                android:id="@+id/simulatorLose"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_lose" />
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_messages" />
+            <Button
+                android:id="@+id/simulatorAnswer"
+                style="@style/Widget.KV4PHT.Link" />
+            <Button
+                android:id="@+id/simulatorReplyDelay"
+                style="@style/Widget.KV4PHT.Link" />
+            <TextView style="@style/Widget.KV4PHT.Note" android:text="@string/simulator_answer_help" />
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_aprs" />
+            <Button
+                android:id="@+id/simulatorReceiveMessage"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_receive_message" />
+            <Button
+                android:id="@+id/simulatorReceivePosition"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_receive_position" />
+            <Button
+                android:id="@+id/simulatorReceiveObject"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_receive_object" />
+            <Button
+                android:id="@+id/simulatorReceiveWeather"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_receive_weather" />
+            <Button
+                android:id="@+id/simulatorReceiveStatus"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_receive_status" />
+            <TextView style="@style/Widget.KV4PHT.Heading" android:text="@string/simulator_leave" />
+            <Button
+                android:id="@+id/simulatorRealRadio"
+                style="@style/Widget.KV4PHT.Link"
+                android:text="@string/simulator_real_radio" />
+    </LinearLayout>
+</ScrollView>

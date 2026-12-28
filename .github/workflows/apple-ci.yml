@@ -6,19 +6,21 @@
 # (docs/apple/adr/0017-ci-change-detection.md, 0078-ci-skips-builds-for-docs.md).
 # A draft pull request skips the app build, the iOS build and the UI tests; marking it
 # ready for review runs them (docs/apple/adr/0079-ci-skips-long-jobs-for-drafts.md).
+# A push to a branch with an open pull request skips every job, as the run of the pull request checks the same commit
+# (docs/apple/adr/0093-ci-one-run-per-commit.md).
 name: Apple CI
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
 
-# A new push to a pull request cancels its run before; a run on main is let finish, as each merge is worth a complete
-# result (docs/apple/adr/0079-ci-skips-long-jobs-for-drafts.md).
+# A new push to a branch or a pull request cancels its run before; a run on main is let finish, as each merge is worth
+# a complete result (docs/apple/adr/0079-ci-skips-long-jobs-for-drafts.md, 0093-ci-one-run-per-commit.md).
 concurrency:
   group: apple-ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -35,6 +37,9 @@ env:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       apple: ${{ steps.detect.outputs.apple }}
       vectors: ${{ steps.detect.outputs.vectors }}
@@ -44,7 +49,13 @@ jobs:
         with:
           fetch-depth: 0
       - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$(make covered REPOSITORY="$GITHUB_REPOSITORY" REF="$GITHUB_REF")" = true ]; then
+            echo "::notice::The run of the open pull request checks this commit."
+            exit 0
+          fi
           echo "apple=$(make changed BASE="$BASE" HEAD_REF="$HEAD_REF")" >> "$GITHUB_OUTPUT"
           echo "vectors=$(make changed BASE="$BASE" HEAD_REF="$HEAD_REF" ORACLE=--oracle CODE=--code)" >> "$GITHUB_OUTPUT"
           echo "code=$(make changed BASE="$BASE" HEAD_REF="$HEAD_REF" CODE=--code)" >> "$GITHUB_OUTPUT"
@@ -77,21 +88,27 @@ jobs:
   privacy:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
-    runs-on: xcode-27
+    # Needs no Mac, of which only a few run at once (ADR-0093).
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Commits that the original project has published are not the fork's to check (ADR-0092).
+      - run: make upstream
       - name: Check files and commit metadata
         run: make privacy BASE="$BASE" HEAD_REF="$HEAD_REF"
 
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Takes a few minutes; a test that hangs must not hold a runner for hours.
+    timeout-minutes: 30
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - run: make coverage
+      - run: make sideload-test
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4

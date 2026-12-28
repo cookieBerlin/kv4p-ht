@@ -28,28 +28,14 @@ import java.util.List;
 
 @Dao
 public interface AprsEventDao {
-    @Query("SELECT * FROM (SELECT f.feed_key, f.sort_time_ms, f.event_count, e.* "
-        + "FROM aprs_feed f INNER JOIN aprs_events e ON e.id = f.event_id "
-        + "WHERE f.sort_time_ms >= :sinceMs "
-        + "ORDER BY f.sort_time_ms DESC, e.id DESC LIMIT :limit) "
-        + "ORDER BY sort_time_ms, id")
-    List<RoomAprsFeedRow> getFeedSince(long sinceMs, int limit);
-
-    @Query("SELECT * FROM (SELECT f.feed_key, f.sort_time_ms, f.event_count, e.* "
-        + "FROM aprs_feed f INNER JOIN aprs_events e ON e.id = f.event_id "
-        + "WHERE f.sort_time_ms >= :sinceMs AND (e.type != :messageType "
-        + "OR e.from_callsign = :localCallsign OR e.to_callsign = :localCallsign "
-        + "OR e.from_callsign = :localCallsign || '-0' OR e.to_callsign = :localCallsign || '-0' "
-        + "OR e.to_callsign IN ('ALL', 'QST', 'CQ') "
-        + "OR (e.to_callsign >= 'BLN' AND e.to_callsign < 'BLO')) "
-        + "ORDER BY f.sort_time_ms DESC, e.id DESC LIMIT :limit) "
-        + "ORDER BY sort_time_ms, id")
-    List<RoomAprsFeedRow> getMineFeedSince(long sinceMs, int messageType,
-                                            String localCallsign, int limit);
-
     @Query("SELECT * FROM aprs_events WHERE delivery_state = :pendingState "
         + "AND next_retry_at_ms IS NOT NULL")
     List<AprsEventEntity> getPendingReliableEvents(int pendingState);
+
+    /** Fails reliable messages left pending by a previous app session so they never resume. */
+    @Query("UPDATE aprs_events SET delivery_state = :failedState, next_retry_at_ms = NULL "
+        + "WHERE delivery_state = :pendingState")
+    int failPendingEvents(int pendingState, int failedState);
 
     @Query("SELECT * FROM aprs_events WHERE from_callsign = :localCallsign "
         + "AND to_callsign = :remoteCallsign AND message_identifier = :messageIdentifier "

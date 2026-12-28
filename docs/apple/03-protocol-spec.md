@@ -1,6 +1,7 @@
 # 03 — Host ↔ Device Protocol Specification
 
-Status: draft · Derived from upstream commit `a7c6b4d` (firmware version 17).
+Status: draft · Derived from the firmware and Android sources with firmware version 19; the differences of 17
+are noted.
 
 This document describes the protocol as implemented. The **source of truth is
 the code**: `microcontroller-src/kv4p_ht_esp32_wroom_32/protocol.h` (firmware) and
@@ -41,8 +42,8 @@ independent session in the firmware with its own flags and flow-control window.
 | TX characteristic (host → device) | `00000002-ba2a-46c9-ae49-01b0961f68bb`, Write + Write Without Response |
 | RX characteristic (device → host) | `00000003-ba2a-46c9-ae49-01b0961f68bb`, Read + Notify |
 | CCCD | `00002902-0000-1000-8000-00805f9b34fb` |
-| Advertised name | `kv4p-XXXXXX` (24 bits of the eFuse MAC, hex) |
-| Preferred ATT MTU | 247 (payload per write/notify = MTU − 3) |
+| Advertised name | `kv4p-vhf-XXXXXX` / `kv4p-uhf-XXXXXX` (24 bits of the eFuse MAC, hex); 17: `kv4p-XXXXXX` |
+| Preferred ATT MTU | 517; 17: 247 (payload per write/notify = MTU − 3) |
 | Flow-control window | 4096 bytes |
 
 Connection sequence:
@@ -57,6 +58,9 @@ Connection sequence:
    notifications/writes, and one notification may contain several frames.
    Writes are chunked to the ATT payload size; Write Without Response is
    preferred when available.
+
+Firmware 19 switches BLE off (stops advertising and disconnects clients, until the next power cycle) once a
+complete KISS frame arrives over USB.
 
 ## 2. KISS framing
 
@@ -104,7 +108,7 @@ ignored. Payloads are capped at `PROTO_MTU = 2048` bytes.
 
 | Command | Value | Payload |
 |---|---|---|
-| `HOST_TX_AUDIO` | `0x0C` | one IMA ADPCM block (§5) |
+| `HOST_TX_AUDIO` | `0x0C` | IMA ADPCM blocks (§5); 19 rejects a length that is not a multiple of 128 |
 | `HOST_DESIRED_STATE` | `0x0D` | `HostDesiredState` (22 bytes, §4.1) |
 | `HOST_TX_DIGITAL` | `0x0E` | one 7-byte Codec2 1300 frame |
 | `HOST_TX_AX25` | `0x0F` | `float freqTx`, `uint8 bw`, `uint8 ctcssTx`, AX.25 bytes (≤ 328) — transmit once on a temporary frequency, then restore RX config |
@@ -118,11 +122,12 @@ ignored. Payloads are capped at `PROTO_MTU = 2048` bytes.
 | `DEBUG_WARN` | `0x03` | UTF-8 text |
 | `DEBUG_DEBUG` | `0x04` | UTF-8 text |
 | `DEBUG_TRACE` | `0x05` | UTF-8 text |
-| `HELLO` | `0x06` | `Hello` (43 bytes, §4.3) |
+| `HELLO` | `0x06` | `Hello` (§4.3) |
 | `WINDOW_UPDATE` | `0x09` | `uint32 size` (§6) |
 | `DEVICE_STATE` | `0x0B` | `DeviceState` (26 bytes, §4.2) |
 | `RX_AUDIO` | `0x0C` | one IMA ADPCM block (§5) |
 | `RX_DIGITAL` | `0x0E` | one 7-byte Codec2 1300 frame |
+| `DEBUG_CRASHDUMP` | `0x11` | 19: UTF-8 text under 384 bytes, after `HELLO` if the last reset was a panic or watchdog |
 
 Unknown commands are ignored by the host.
 
@@ -161,13 +166,17 @@ S-meter: `dBm = rssi · 1.2 − 160.8`; S1 = −141 dBm, S9 = −93 dBm, 6 dB pe
 then 20 dB steps up to bar 12, above −30 dBm = overload (13). Reference:
 `Protocol.calculateSMeterValue`.
 
-### 4.3 `Hello` (43 bytes) = `Version` (17) + `DeviceState` (26)
+### 4.3 `Hello` = `Version` (17) + `DeviceState` (26) + name
+
+After the 43 fixed bytes, firmware 19 sends a `uint8` length (1…24) and the device name in UTF-8 without a
+terminator. Firmware 17 sends only the 43 bytes. The app accepts both; a version of 19 or later without a
+name, and a length that does not match the payload, are rejected. Android accepts only the named form.
 
 `Version`:
 
 | Offset | Type | Field |
 |---|---|---|
-| 0 | uint16 | `ver` — firmware version (currently 17) |
+| 0 | uint16 | `ver` — firmware version (currently 19) |
 | 2 | char | `radioModuleStatus` |
 | 3 | uint32 | `windowSize` — initial flow-control window of this session |
 | 7 | uint8 | `rfModuleType` — 0 SA818 VHF, 1 SA818 UHF |
@@ -181,8 +190,11 @@ then 20 dB steps up to bar 12, above −30 dBm = overload (13). Reference:
 | `1 << 1` | `HAS_PHY_PTT` — physical PTT button |
 | `1 << 2` | `HAS_ESP32_AFSK` — AFSK modem in firmware |
 | `1 << 3` | `HAS_FREEDV_2400B` — FreeDV 2400B modem in firmware |
+| `1 << 5` | `HAS_NVS_STATUS` — 19: the firmware tells whether its board configuration is there |
+| `1 << 6` | `NVS_MISSING` — 19: the board configuration (NVS) is missing |
 
-The Android app warns if `ver` is lower than its packaged firmware version.
+The Android app requires `ver` 19. The Apple app requires 17 with `HAS_FREEDV_2400B`, and recommends 19
+([ADR-0084](adr/0084-one-bundled-firmware.md)).
 
 ### 4.4 State flags (`uint16`)
 
@@ -196,12 +208,14 @@ The Android app warns if `ver` is lower than its packaged firmware version.
 | 5 | `FILTER_PRE` | ✓ | ✓ | global |
 | 6 | `FILTER_HIGH` | ✓ | ✓ | global |
 | 7 | `FILTER_LOW` | ✓ | ✓ | global |
-| 8 | `PHYS_PTT_DOWN` | | ✓ | device only |
+| 8 | `PHYS_PTT_DOWN` — button 1; 17: either button | | ✓ | device only |
 | 9 | `TX_ACTIVE` | | ✓ | device only |
 | 10 | `SQUELCHED` | | ✓ | device only |
 | 11 | `TX_ALLOWED` | ✓ | ✓ | global |
 | 12 | `ENABLE_STATUS_REPORTS` | ✓ | ✓ | session |
 | 13 | `FREEDV_2400B` | ✓ | | global |
+| 14 | `PHYS_PTT2_DOWN` — 19: button 2 | | ✓ | device only |
+| 15 | `SQ_OPEN_OVERRIDE` — 19: keeps the squelch open while any session sets it | ✓ | ✓ | session |
 
 *Session* flags apply only to the sending session (e.g. RX audio is streamed only
 to sessions with `RX_AUDIO_OPEN`). *Global* flags change the radio for all
@@ -216,10 +230,14 @@ periodically (every 500 ms) and on changes.
 | Codec | IMA ADPCM, WAV block layout (4-byte header + 4-bit nibbles) |
 | Block | 128 bytes = 249 samples ≈ 15.56 ms |
 | Firmware internal rate | 48 kHz (resampling ×3 on the device) |
-| TX watchdog | device stops TX if no audio arrives for 50 blocks (≈ 778 ms) |
+| TX watchdog | device stops TX if no audio arrives for 100 blocks (≈ 1556 ms); 17: 50 blocks |
 
 In FreeDV 2400B mode the device sends `RX_DIGITAL` instead of `RX_AUDIO`, and the
 host sends `HOST_TX_DIGITAL` Codec2 1300 frames (7 bytes each).
+
+Over BLE, one `HOST_TX_AUDIO` frame can carry several blocks of microphone audio (firmware 19):
+`max(1, min(3, payload / 150))`, with the ATT payload of the connection. A partial batch is discarded when
+PTT ends. TX voice waits at most 100 ms for room in the window and is then dropped.
 
 Reference implementation: `ImaAdpcm.java`.
 
@@ -253,29 +271,25 @@ Reference implementation: `ImaAdpcm.java`.
 
 - Exact semantics of `memoryId` on the device side.
 - Behaviour when several sessions request conflicting global flags.
-- **Two firmware builds report version 17**: the image bundled with the Android
-  app (`res/raw/firmware_v17.bin`) has no BLE GATT service; the current source
-  has it. The only visible difference in `HELLO` is `FEATURE_HAS_FREEDV_2400B`
-  (set by the current source). An upstream version bump would make this
-  unambiguous.
+- **Two firmware builds report version 17**: the released image has no BLE GATT service; the nightly build
+  has it. The only visible difference in `HELLO` is `FEATURE_HAS_FREEDV_2400B` (set by the nightly build).
 
-## 9. Firmware behaviour (firmware 17)
+## 9. Firmware behaviour (firmware 19 and 17)
 
-This describes the current source and the nightly build, which report version 17 like the released
-firmware 17. The released one differs: Opus voice on `0x07`, no `0x0C`–`0x0F`, no BLE and no
-FreeDV ([ADR-0049](adr/0049-two-bundled-firmwares.md)).
+The nightly build of 17 reports the same version as the released firmware 17, which differs: Opus voice on
+`0x07`, no `0x0C`–`0x0F`, no BLE and no FreeDV ([ADR-0084](adr/0084-one-bundled-firmware.md)).
 
 Observed in `kv4p_ht_esp32_wroom_32.ino` and `txAudio.h`; the simulator
 reproduces it and its tests pin it.
 
 | Topic | Behaviour |
 |---|---|
-| Sequence | Session flags of a `HOST_DESIRED_STATE` always apply; the global part only if its `sequence` is greater than the device's. Hosts sync from `DeviceState.appliedSequence` before their next update. |
+| Sequence | Session flags of a `HOST_DESIRED_STATE` always apply; the global part only if its `sequence` is greater than the applied one (19; while a group configuration is pending, greater than the desired one) or the device's (17). 19 reports a sequence as applied only once the radio module applied it, so a failed configuration (`lastError` 1) can be sent again. Hosts sync from `DeviceState.appliedSequence` before their next update. |
 | Reported flags | `DeviceState.flags` = global desired flags ∪ the session's flags ∪ `PHYS_PTT_DOWN`, `TX_ACTIVE`, `SQUELCHED`. Radio fields are the applied configuration. |
 | Status reports | With `ENABLE_STATUS_REPORTS`: on every change (in the main loop after the frame's `WINDOW_UPDATE`) and every 500 ms. |
 | TX | Only with `PTT_REQUESTED` and `TX_ALLOWED`. KISS DATA is transmitted only with `TX_ALLOWED`; `HOST_TX_AX25` only needs a frequency within the module range. |
-| TX watchdog | After 778 ms without `HOST_TX_AUDIO` the device clears `PTT_REQUESTED` and increments the sequence. |
+| TX watchdog | After 1556 ms (17: 778 ms) without `HOST_TX_AUDIO` the device clears `PTT_REQUESTED` and increments the sequence. |
 | Runaway TX | TX stops after more than 200 s, even with audio. |
 | Disconnect | Clears the session flags; a requested PTT stays until the watchdog fires. A reconnect sends `HELLO` again. |
 | Boot | The stored configuration is loaded with `sequence` 0, PTT and session flags cleared; out-of-range frequencies are clamped (memory id −1). New device: 144 MHz (VHF) / 435 MHz (UHF), 25 kHz, high power, RSSI on. |
-| SA818 missing | The firmware retries SA818 commands forever: the first `HOST_DESIRED_STATE` that needs one (always the first after boot without module) stalls the device. Hosts must not send radio configuration when `radioModuleStatus` is not found. |
+| SA818 missing | 19: no stall; `lastError` reports the failure and PTT does not transmit. 17: the firmware retries SA818 commands forever: the first `HOST_DESIRED_STATE` that needs one (always the first after boot without module) stalls the device. Hosts must not send radio configuration when `radioModuleStatus` is not found. |

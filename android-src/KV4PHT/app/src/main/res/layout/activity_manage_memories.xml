@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="8dp">
+
+        <ImageButton
+            android:id="@+id/manageBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@drawable/ic_back"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back" />
+
+        <TextView
+            android:id="@+id/manageTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:text="@string/manage_memories"
+            android:textColor="@color/primary"
+            android:textSize="22sp"
+            android:accessibilityHeading="true" />
+
+        <ImageButton
+            android:id="@+id/manageMore"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@drawable/ic_more"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/more_actions" />
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/manageList"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <com.vagell.kv4pht.ui.WrapRowLayout
+        android:id="@+id/selectionBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="8dp"
+        android:visibility="gone">
+
+    <Button
+        android:id="@+id/selectionCancel"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/cancel_display" />
+
+    <Button
+        android:id="@+id/selectionMove"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/move_selected" />
+
+    <Button
+        android:id="@+id/selectionDelete"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/delete" />
+    </com.vagell.kv4pht.ui.WrapRowLayout>
+</LinearLayout>

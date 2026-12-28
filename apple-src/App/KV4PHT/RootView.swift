@@ -50,6 +50,21 @@ struct RootView: View {
                 Text(model.alertMessage ?? "")
             }
             .alert(
+                "APRS beacon frequency changed",
+                isPresented: Binding(
+                    get: { model.isBeaconNoticeDue && !model.isStationSetupPending && whatsNew == nil },
+                    set: { if !$0 { model.dismissBeaconNotice() } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(
+                    "Position beacons now go out on 144.800 MHz, not on the channel you are tuned to. Other regions "
+                        + "use other frequencies, for example 144.390 MHz in North America. UHF beacons stay off until "
+                        + "you choose a frequency. Choose in Settings → APRS."
+                )
+            }
+            .alert(
                 "The app has crashed",
                 isPresented: Binding(
                     get: { model.offersCrashReport },
@@ -324,11 +339,21 @@ enum PageSymbol {
         @Environment(\.verticalSizeClass) private var verticalSizeClass
         @Environment(\.scenePhase) private var scenePhase
 
+        /// As high as there is room, also if the content needs more. Without it, the tallest page set the height of all:
+        /// with the largest text on a folded iPhone Duo, a page out of sight pushed the header of the memories off the
+        /// top of the screen.
+        private struct FreeHeight: ViewModifier {
+            func body(content: Content) -> some View {
+                content.frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            }
+        }
+
         /// One page over the full width; all are there at once, so each is told whether it is the one shown.
         private func pageView(_ item: Page, @ViewBuilder content: () -> some View) -> some View {
             content()
                 // Scrolling within a page stays, also while the pages do not move.
                 .environment(\.isScrollEnabled, true)
+                .modifier(FreeHeight())
                 .containerRelativeFrame(.horizontal)
                 .environment(\.isPageOnScreen, page == item)
                 // The pages beside it are out of sight: VoiceOver does not reach them, and neither do the queries of
@@ -340,6 +365,7 @@ enum PageSymbol {
         /// A copy shows the page while a swipe passes it; it is there to look at only.
         private func copyView(_ slot: Slot, @ViewBuilder content: () -> some View) -> some View {
             content()
+                .modifier(FreeHeight())
                 .containerRelativeFrame(.horizontal)
                 .environment(\.isPageOnScreen, false)
                 .allowsHitTesting(false)
@@ -352,7 +378,10 @@ enum PageSymbol {
                 // The header belongs to the memories; the other pages reach to the top (ADR-0074). It stands outside the
                 // pages, so that it stays in place while they move.
                 if page == .memories {
+                    // With the status bar at the side, nothing is free above the header, and the VFO buttons,
+                    // which reach beyond their line, would stand on the edge.
                     RadioHeader(model: model)
+                        .padding(.top, barEdge != nil && sideInsets.top == 0 ? 8 : 0)
                     Divider()
                 }
                 // A scroll view rather than a paged `TabView`: that one wraps each page in a controller of its own, and

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/medium_gray"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <Spinner
+        android:id="@+id/levelFilter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/log_level_filter"
+        android:minHeight="48dp" />
+
+    <Spinner
+        android:id="@+id/categoryFilter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/log_category_filter"
+        android:minHeight="48dp" />
+
+    <EditText
+        android:id="@+id/logSearch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/log_search"
+        android:inputType="textNoSuggestions"
+        android:minHeight="48dp"
+        android:textColor="@color/primary"
+        android:textColorHint="@color/primary_deselected" />
+
+    <TextView
+        android:id="@+id/filterOn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/jost"
+        android:text="@string/log_filter_on"
+        android:textColor="@color/primary"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <ListView
+        android:id="@+id/logLines"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:stackFromBottom="true"
+        android:transcriptMode="normal" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/pauseButton"
+        style="@style/Widget.KV4PHT.Link"
+        android:text="@string/log_pause" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/copyButton"
+        style="@style/Widget.KV4PHT.Link"
+        android:text="@string/log_copy" />
+</LinearLayout>

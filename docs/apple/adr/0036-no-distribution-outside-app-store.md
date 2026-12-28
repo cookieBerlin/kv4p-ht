@@ -1,6 +1,6 @@
 # ADR-0036: No distribution outside the App Store
 
-- **Status:** Proposed
+- **Status:** Superseded in part by [ADR-0083](0083-sideloading-the-ios-app.md)
 - **Date:** 2026-11-01
 
 ## Context

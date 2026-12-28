@@ -20,6 +20,8 @@ final class ControllerVectors {
     private static final int TX_ALLOWED = 1 << 11;
     private static final int REPORTS = 1 << 12;
     private static final int FREEDV = 1 << 13;
+    private static final int PHYS_PTT2 = 1 << 14;
+    private static final int SQ_OPEN = 1 << 15;
     /** What the firmware reports after boot for a stored 145.5 MHz channel. */
     private static final int BOOT_FLAGS = CONFIG_VALID | HIGH_POWER | RSSI | SQUELCHED | TX_ALLOWED;
 
@@ -69,6 +71,24 @@ final class ControllerVectors {
                 .freeDv(false).vector());
         v.add(script("close audio and stop clear the session flags").attach().seed(state(0, BOOT_FLAGS, 145.5f))
                 .ready().openAudio().pttDown().closeAudio().openAudio().stop().vector());
+        v.add(script("the squelch override is a session flag, which stop clears").attach()
+                .seed(state(0, BOOT_FLAGS, 145.5f)).ready().openAudio().squelchOpen(true)
+                .deviceState(state(2, BOOT_FLAGS | REPORTS | RX_AUDIO | SQ_OPEN, 145.5f)).squelchOpen(true)
+                .squelchOpen(false).squelchOpen(true).stop().vector());
+        v.add(script("detaching clears the squelch override").attach().seed(state(0, BOOT_FLAGS, 145.5f)).ready()
+                .openAudio().squelchOpen(true).detach().attach().seed(state(5, BOOT_FLAGS, 145.5f)).ready()
+                .openAudio().vector());
+        v.add(script("a reported squelch override is not adopted").attach()
+                .seed(state(0, BOOT_FLAGS | SQ_OPEN, 145.5f)).ready().openAudio()
+                .deviceState(state(7, BOOT_FLAGS | REPORTS | RX_AUDIO | SQ_OPEN, 145.5f)).squelch(3).vector());
+        v.add(script("the second physical button changes nothing").attach().seed(state(0, BOOT_FLAGS, 145.5f))
+                .ready().openAudio().deviceState(state(1, BOOT_FLAGS | REPORTS | RX_AUDIO | PHYS_PTT2, 145.5f))
+                .vector());
+        v.add(script("firmware 19 confirms only once the radio module has applied the state").attach()
+                .seed(state(0, BOOT_FLAGS, 145.5f)).ready().openAudio().squelch(4)
+                .deviceState(state(1, BOOT_FLAGS | REPORTS | RX_AUDIO, 145.5f))
+                .deviceState(state(1, BOOT_FLAGS | REPORTS | RX_AUDIO, 145.5f))
+                .deviceState(withSquelch(state(2, BOOT_FLAGS | REPORTS | RX_AUDIO, 145.5f), 4)).vector());
         return v;
     }
 
@@ -81,6 +101,12 @@ final class ControllerVectors {
         return ByteBuffer.allocate(26).order(ByteOrder.LITTLE_ENDIAN).putInt(sequence).putInt(-1)
                 .putShort((short) flags).put((byte) 1).putFloat(freq).putFloat(freq).put((byte) 0).put((byte) 0)
                 .put((byte) 0).put((byte) 'f').put((byte) 2).put((byte) 0).put((byte) 0).array();
+    }
+
+    private static byte[] withSquelch(byte[] state, int squelch) {
+        byte[] copy = state.clone();
+        copy[20] = (byte) squelch;
+        return copy;
     }
 
     private static byte[] withError(byte[] state, int error) {
@@ -156,6 +182,9 @@ final class ControllerVectors {
         Script rssi(boolean on) { return step(call("rssi").put("bool", on), () -> controller.rssi(on)); }
         Script txAllowed(boolean on) { return step(call("txAllowed").put("bool", on), () -> controller.txAllowed(on)); }
         Script freeDv(boolean on) { return step(call("freeDv").put("bool", on), () -> controller.freeDv(on)); }
+        Script squelchOpen(boolean on) {
+            return step(call("squelchOpen").put("bool", on), () -> controller.squelchOpen(on));
+        }
         Script openAudio() { return step(call("openAudio"), controller::openAudio); }
         Script closeAudio() { return step(call("closeAudio"), controller::closeAudio); }
         Script stop() { return step(call("stop"), controller::stop); }

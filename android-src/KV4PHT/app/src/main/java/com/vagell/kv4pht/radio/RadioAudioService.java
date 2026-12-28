@@ -24,14 +24,21 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
+import android.location.Location;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
@@ -45,12 +52,15 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import androidx.annotation.RequiresPermission;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.location.FusedLocationProviderClient;
@@ -61,6 +71,8 @@ import com.google.android.gms.tasks.CancellationTokenSource;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
+import com.vagell.kv4pht.diagnostics.DiagnosticLog;
+import com.vagell.kv4pht.diagnostics.TrafficCounter;
 import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
 import io.github.dkaukov.aprs.AprsController;
@@ -74,10 +86,17 @@ import io.github.dkaukov.aprs.parser.Digipeater;
 import io.github.dkaukov.aprs.parser.Parser;
 import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.data.AprsFeedRepository;
+import com.vagell.kv4pht.data.AprsHistory;
+import com.vagell.kv4pht.data.AprsListFilter;
+import com.vagell.kv4pht.diagnostics.AppForeground;
 import com.vagell.kv4pht.data.AprsFeedRow;
 import com.vagell.kv4pht.data.AppDatabase;
+import com.vagell.kv4pht.data.AppSetting;
+import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.RoomAprsRepository;
 import com.vagell.kv4pht.firmware.FirmwareUtils;
+import com.vagell.kv4pht.firmware.NvsConfig;
+import com.vagell.kv4pht.firmware.UsbFlasherTransport;
 import com.vagell.kv4pht.javAX25.ax25.Packet;
 import com.vagell.kv4pht.radio.Protocol.KissParser;
 import com.vagell.kv4pht.radio.Protocol.RcvCommand;
@@ -89,14 +108,22 @@ import lombok.Getter;
 import lombok.Setter;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -110,11 +137,11 @@ public class RadioAudioService extends Service {
     private static final String MEGAHERTZ = " MHz";
     private static final String MEMORY_FREQUENCY_SUFFIX = MEGAHERTZ + ")";
     private static final String SIMPLEX_PREFIX = "Simplex ";
-    private static final String CURRENT_FREQUENCY = "Current";
     private static final String NOTIFICATION_CHANNEL_ID = "KV4P_HT_RADIO_AUDIO";
 
     // === Constants ===
     private static final String TAG = RadioAudioService.class.getSimpleName();
+    private static final String VOICE_CAPTURE_THREAD_NAME = "Radio voice capture";
     private static final String FIRMWARE_TAG = "firmware";
     private static final String APRS_TOCALL = "APKVPA";
     private static final String ACTION_USB_PERMISSION = "com.vagell.kv4pht.USB_PERMISSION";
@@ -126,8 +153,8 @@ public class RadioAudioService extends Service {
 
 
     // === USB Device Matching ===
-    private static final int[] ESP32_VENDOR_IDS = {4292, 6790};
-    private static final int[] ESP32_PRODUCT_IDS = {60000, 29987};
+    private static final int[] ESP32_VENDOR_IDS = {4292, 6790, 9114};
+    private static final int[] ESP32_PRODUCT_IDS = {60000, 29987, 33041};
 
     // === Audio Constants ===
     public static final int AUDIO_SAMPLE_RATE = 16000;
@@ -135,6 +162,7 @@ public class RadioAudioService extends Service {
     private static final int RX_AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
     public static final int AUDIO_FRAME_SAMPLES = 249; // One 128-byte mono IMA ADPCM audio block at 16kHz
     public static final int AUDIO_FRAME_BYTES = ImaAdpcm.encodedSize(AUDIO_FRAME_SAMPLES);
+    private static final int DEFAULT_BLE_TX_INITIAL_FRAMES_TO_SKIP = 25;
     private static final int RX_AUDIO_MIN_BUFFER_SIZE =
             Math.max(AudioTrack.getMinBufferSize(
                     AUDIO_SAMPLE_RATE,
@@ -147,7 +175,6 @@ public class RadioAudioService extends Service {
     public static final int APRS_POSITION_APPROX = 1;
     public static final int APRS_BEACON_MINS = 5;
     public static final String MESSAGE_NOTIFICATION_CHANNEL_ID = "aprs_message_notifications";
-    public static final int MESSAGE_NOTIFICATION_TO_YOU_ID = 0;
     public static final List<Digipeater> DEFAULT_DIGIPEATERS = List.of(new Digipeater("WIDE1-1"), new Digipeater("WIDE2-1"));
     private static final long SCAN_SQUELCHED_ADVANCE_DELAY_MS = 250L;
 
@@ -181,7 +208,8 @@ public class RadioAudioService extends Service {
     private float audioTrackVolume = 0.0f;
     private AudioFocusRequest audioFocusRequest;
     private boolean hasAudioFocus = false;
-    private final byte[] txAudioFrame = new byte[AUDIO_FRAME_BYTES];
+    private final byte[] txAudioFrame = new byte[AUDIO_FRAME_BYTES * BleKissRadioTransport.MAX_TX_AUDIO_FRAMES];
+    private int pendingTxAudioBytes;
     private final ImaAdpcm.Encoder txAudioEncoder = new ImaAdpcm.Encoder();
     private Codec2 codec2;
     private boolean freeDv2400bEnabled;
@@ -194,15 +222,27 @@ public class RadioAudioService extends Service {
     private short codec2PendingInput;
     private final AtomicReference<AudioRecord> audioRecord = new AtomicReference<>();
     private volatile boolean voiceCaptureActive;
+    private volatile boolean sendingAccessTone;
+    private volatile boolean accessToneComplete;
+    private AccessToneSession.Result accessToneResult;
+    private volatile int accessToneSequence;
+    private AudioTrack accessToneTrack;
+    private boolean bluetoothCaptureNegotiating;
     private final AtomicInteger voiceCaptureSession = new AtomicInteger();
-    private static final int TX_AUDIO_MIN_BUFFER_SIZE = Math.max(
-            AudioRecord.getMinBufferSize(AUDIO_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT), AUDIO_FRAME_SAMPLES * 2);
+    private volatile boolean bluetoothCaptureRouteActive;
+    private boolean bluetoothCaptureUsesSco;
+    private int previousAudioMode = AudioManager.MODE_NORMAL;
+    private volatile int bleTxInitialFramesToSkip = DEFAULT_BLE_TX_INITIAL_FRAMES_TO_SKIP;
+
+    public void setBleTxInitialFramesToSkip(int frames) {
+        bleTxInitialFramesToSkip = Math.max(0, frames);
+    }
 
     // === USB / Serial ===
     private UsbManager usbManager;
-    private RadioTransport activeTransport;
-    private boolean usbPermissionRequestPending = false;
+    private final AtomicReference<RadioTransport> activeTransport = new AtomicReference<>();
+    private String pendingUsbPermissionDeviceId;
+    private String usbPermissionDeniedDeviceId;
     @Getter
     private Protocol.Sender hostToEsp32;
     @Getter
@@ -211,8 +251,35 @@ public class RadioAudioService extends Service {
     private int usbConnectAttemptSeq = 0;
     private int activeUsbConnectAttemptId = 0;
 
+    // === Connection management ===
+    private static final long BLE_SUPPRESSION_GRACE_MS = 5_000L;
+    private static final long CONNECTION_STATE_PUBLISH_DELAY_MS = 150L;
+    private final MutableLiveData<RadioConnectionState> connectionState =
+            new MutableLiveData<>(RadioConnectionState.empty());
+    private final Set<String> suppressedBleAddresses = new HashSet<>();
+    private final Map<String, Long> suppressedBleLastSeen = new HashMap<>();
+    private final Map<String, FirmwareStatus> firmwareStatusByDevice = new HashMap<>();
+    private final Map<String, NvsStatus> nvsStatusByDevice = new HashMap<>();
+    private final Map<String, String> radioNameByDeviceId = new HashMap<>();
+    private volatile List<PairedRadio> pairedRadios = Collections.emptyList();
+    private PairedRadioStore pairedRadioStore;
+    private ExecutorService connectionStoreExecutor;
+    private final ExecutorService firmwareExecutor = Executors.newSingleThreadExecutor();
+    private Future<?> firmwareTask;
+    private BleRadioScanner bleScanner;
+    private String connectingDeviceId;
+    private RadioLinkType connectingLink = RadioLinkType.NONE;
+    private String lastConnectionError;
+    private boolean connectionStatePublishScheduled;
+    private String lastReconcileLogSummary;
+    @Getter
+    private final SimulatorSession simulator = new SimulatorSession(new Handler(Looper.getMainLooper()));
+    private boolean connectScreenOpen;
+
     // === APRS State ===
-    private String aprsBeaconFrequency = CURRENT_FREQUENCY;
+    // Null until the user has chosen; BeaconFrequency holds the default.
+    private String aprsVhfBeaconFrequency;
+    private String aprsUhfBeaconFrequency;
     // Confined to the ordered APRS worker while submitting one app-scheduled beacon.
     private Float aprsBeaconTxOverrideMhz;
     @Getter
@@ -221,6 +288,8 @@ public class RadioAudioService extends Service {
     private AprsIsClient aprsIsClient;
     private boolean aprsIgateEnabled;
     private boolean aprsIsDisplayEnabled;
+    private volatile boolean aprsRetryMessagesEnabled = true;
+    private boolean aprsRetryMessagesReenablePending;
 
     // === Protocol Handshake ===
     private static final int HELLO_TIMEOUT_MS = 60000;
@@ -231,11 +300,47 @@ public class RadioAudioService extends Service {
 
     // === Radio State ===
     @Getter
-    private @NonNull RadioMode mode = RadioMode.STARTUP;
-    private @NonNull String callsign = "";
+    private volatile @NonNull RadioMode mode = RadioMode.STARTUP;
+    /** Callsign and listen-only as one value: a reader never sees half of a change. */
+    private static final class Station {
+        final String callsign;
+        final boolean listenOnly;
+
+        Station(String callsign, boolean listenOnly) {
+            this.callsign = callsign;
+            this.listenOnly = listenOnly;
+        }
+    }
+
+    private volatile @NonNull Station station = new Station("", false);
+    /** Last TX frequency checked against the band limits, to allow TX again after a block. */
+    private float checkedTxFrequency;
+    private volatile boolean aprsEnabled = true;
+    /** Longer than the controller keeps an acknowledgement. */
+    private static final long ACKNOWLEDGEMENT_HORIZON_MS = 2_000;
+    /** Only touched on the APRS thread. */
+    private boolean droppingAcknowledgements;
+    private boolean radioReportedTx;
+    /** How long the radio has to report that it transmits, before PTT ends. */
+    private static final long PTT_ON_AIR_TIMEOUT_MS = 2_000;
+    private int voiceTransmission;
+    private boolean settingsRejected;
+    /** Desired sequence when an AX.25 frame for another channel was sent; -1 once the radio is free. */
+    private int offChannelPacketSequence = -1;
+    /** The desired sequences from which and before which the radio transmits for a PTT. */
+    private int pttFromSequence = Integer.MAX_VALUE;
+    private int pttUntilSequence = Integer.MAX_VALUE;
+    /** The radio reports a transmission that no PTT asked for: a packet is going out. */
+    private boolean packetOnAir;
+    private final TrafficCounter traffic = new TrafficCounter();
     @Getter
     private @NonNull String activeFrequencyStr = "";
     private int activeMemoryId = -1;
+    private String button1Action = PhysicalButtonSetting.PTT;
+    private String button2Action = PhysicalButtonSetting.PTT;
+    private boolean physicalPttOwned;
+    /** The physical PTT went down during an access tone; it counts again after its release. */
+    private boolean physicalPttIgnored;
     private int scanBaseSquelch = -1;
     private static final int DEFAULT_SCAN_SQUELCH = 7;
     private Runnable pendingScanAdvance;
@@ -245,7 +350,6 @@ public class RadioAudioService extends Service {
     // === Android Components ===
     private final IBinder binder = new RadioBinder();
     private static final RadioAudioServiceCallbacks NO_OP_CALLBACKS = new RadioAudioServiceCallbacks() {};
-    @Setter
     @Getter
     private @NonNull RadioAudioServiceCallbacks callbacks = NO_OP_CALLBACKS;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -255,12 +359,25 @@ public class RadioAudioService extends Service {
     private boolean radioMissingNotified = false;
     private Runnable txTimeoutHandler;
     private LiveData<List<ChannelMemory>> channelMemoriesLiveData = null;
+    private volatile Set<Integer> scanList = null;
     private ScheduledExecutorService aprsExecutor;
     private volatile boolean aprsBeaconPosition;
     // Main-handler-owned scheduling preserves GPS and alternate-frequency beaconing.
     private final AprsBeaconSchedule aprsBeaconSchedule = new AprsBeaconSchedule(APRS_BEACON_MINS * 60_000L);
     private AprsController aprsController;
+    /** Only touched on the APRS thread: what is received and sent now is made up, so it stays in the app. */
+    private boolean aprsSimulated;
+    /** Counts the changes between the simulator and a real radio. */
+    private volatile int radioGeneration;
+    private boolean digipeating;
+    private boolean igating;
+    private RoomAprsRepository aprsRepository;
     private AprsFeedRepository aprsFeedRepository;
+    private static final long APRS_PRUNE_INTERVAL_MS = 60 * 60_000L;
+    private AprsHistory aprsHistory;
+    private boolean dataFromNewerVersion;
+    private long nextAprsPruneMs;
+    private boolean previousSessionPendingEventsFailed;
 
     /**
      * Class used for the client Binder. This service always runs in the same process as its clients.
@@ -285,10 +402,11 @@ public class RadioAudioService extends Service {
         default void startingAprsBeacon(String frequencyStr) {}
         default void scannedToMemory(int memoryId) {}
         default void tunedToFreq(String frequencyStr) {}
-        default void outdatedFirmware(int firmwareVer) {}
+        default void incorrectFirmware(int firmwareVer) {}
         default void initialDeviceStateReceived() {}
         default void radioConfigChanged() {}
         default void missingFirmware() {}
+        default void nvsConfigMissing() {}
         default void txStarted() {}
         default void txEnded() {}
         default void moduleStateChanged(boolean txActive, boolean squelched) {}
@@ -297,10 +415,24 @@ public class RadioAudioService extends Service {
         default void sMeterUpdate(int value) {}
         default void sentAprsBeacon(double latitude, double longitude, String frequencyStr, boolean wasSwitch) {}
         default void unknownLocation() {}
+        default void beaconFrequencyMissing() {}
+        default void accessToneEnded(AccessToneSession.Result result) {}
+        default void aprsPacketActivity() {}
         default void forcedPttStart() {}
         default void forcedPttEnd() {}
+        default void beaconNowRequested() {}
         default void setRadioType(RadioModuleType ratioType) {}
-        default void showNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {}
+    }
+
+    /**
+     * Registers a client and immediately replays connection-derived state that the client may
+     * have missed. Activities can be recreated (or the process restarted) while this service keeps
+     * running, so a newly bound activity never saw the HELLO that originally selected the band.
+     * Without this replay, the band indicator would stay hidden even though the radio is connected.
+     */
+    public void setCallbacks(@NonNull RadioAudioServiceCallbacks callbacks) {
+        this.callbacks = callbacks;
+        callbacks.setRadioType(getRadioType());
     }
 
     @Override
@@ -312,7 +444,8 @@ public class RadioAudioService extends Service {
         }
 
         // Retrieve necessary parameters from the intent.
-        setCallsign(Optional.ofNullable(bundle.getString("callsign")).orElse(""));
+        setStation(Optional.ofNullable(bundle.getString("callsign")).orElse(""),
+            bundle.getBoolean("listenOnly"));
         if (bundle.containsKey("squelch")) {
             radioModule.seedDesiredSquelch(bundle.getInt("squelch"));
         }
@@ -330,18 +463,81 @@ public class RadioAudioService extends Service {
         handler.post(() -> aprsBeaconSchedule.setEnabled(enabled));
     }
 
-    public void setAprsBeaconFrequency(String frequency) {
-        this.aprsBeaconFrequency = frequency;
+    public void setAprsVhfBeaconFrequency(String frequency) {
+        this.aprsVhfBeaconFrequency = frequency;
+    }
+
+    public void setAprsUhfBeaconFrequency(String frequency) {
+        this.aprsUhfBeaconFrequency = frequency;
+    }
+
+    /** A frequency, {@link BeaconFrequency#TUNED}, or null while beacons have none. */
+    private String selectedAprsBeaconFrequency() {
+        RadioModuleType band = getRadioType();
+        return BeaconFrequency.resolve(
+            band == RadioModuleType.UHF ? aprsUhfBeaconFrequency : aprsVhfBeaconFrequency, band);
+    }
+
+    /** True for a UHF module without a chosen beacon frequency. */
+    public boolean isBeaconFrequencyMissing() {
+        return getRadioType() == RadioModuleType.UHF && selectedAprsBeaconFrequency() == null;
     }
 
     public void setDigipeatPackets(boolean enabled) {
-        executeAprs(() -> aprsController.setDigipeatingEnabled(enabled));
+        executeAprs(() -> {
+            digipeating = enabled;
+            aprsController.setDigipeatingEnabled(enabled);
+        });
     }
 
     public void setAprsIgateEnabled(boolean enabled) {
         aprsIgateEnabled = enabled;
-        executeAprs(() -> aprsController.setIgateEnabled(enabled));
+        executeAprs(() -> {
+            igating = enabled;
+            aprsController.setIgateEnabled(enabled);
+        });
         updateAprsIsConnection();
+    }
+
+    public synchronized void setAprsRetryMessagesEnabled(boolean enabled) {
+        if (!enabled) {
+            aprsRetryMessagesEnabled = false;
+            return;
+        }
+        if (aprsRetryMessagesEnabled || aprsRetryMessagesReenablePending) {
+            return;
+        }
+        aprsRetryMessagesReenablePending = true;
+        long reenabledAtMs = System.currentTimeMillis();
+        if (aprsExecutor == null) {
+            aprsRetryMessagesEnabled = true;
+            aprsRetryMessagesReenablePending = false;
+            return;
+        }
+        executeAprs(() -> {
+            try {
+                failPendingReliableMessagesBefore(reenabledAtMs);
+            } finally {
+                synchronized (RadioAudioService.this) {
+                    // Only messages sent after re-enabling may enter the retry state.
+                    aprsRetryMessagesEnabled = true;
+                    aprsRetryMessagesReenablePending = false;
+                }
+            }
+        });
+    }
+
+    private void failPendingReliableMessagesBefore(long cutoffMs) {
+        RoomAprsRepository repository = aprsRepository;
+        AprsController controller = aprsController;
+        if (repository == null || controller == null) {
+            return;
+        }
+        for (AprsEvent event : repository.loadPendingReliableEvents()) {
+            if (event.getFirstSeenMs() < cutoffMs) {
+                controller.failPendingMessage(event.getId());
+            }
+        }
     }
 
     public void setAprsIsDisplayEnabled(boolean enabled) {
@@ -354,18 +550,79 @@ public class RadioAudioService extends Service {
     }
 
     public void setCallsign(@NonNull String callsign) {
-        this.callsign = callsign;
-        if (aprsController != null) executeAprs(() -> aprsController.setCallsign(callsign));
+        setStation(callsign, station.listenOnly);
+    }
+
+    /**
+     * Who uses the app and whether it may only listen. Both at once, so that a change never passes
+     * through a state that would allow more than either.
+     */
+    public void setStation(@NonNull String callsign, boolean listenOnly) {
+        String cleanedCallsign = TransmitPermission.cleanCallsign(callsign);
+        Station previous = station;
+        if (cleanedCallsign.isEmpty() != previous.callsign.isEmpty() || listenOnly != previous.listenOnly) {
+            // Whether there is a callsign, never which.
+            DiagnosticLog.log("station", "callsign set: " + !cleanedCallsign.isEmpty()
+                + ", listen only: " + listenOnly);
+        }
+        station = new Station(cleanedCallsign, listenOnly);
+        applyTransmitPermission();
+        updateAprsIsConnection();
+        if (aprsController != null) executeAprs(() -> aprsController.setCallsign(cleanedCallsign));
         if (aprsFeedRepository != null) aprsFeedRepository.refresh();
-        AprsIsClient client = aprsIsClient;
-        if (client != null) client.setCallsign(callsign);
+    }
+
+    /** The one rule in front of every way to transmit (ADR-0047). */
+    public boolean canSendOnAir() {
+        Station current = station;
+        return TransmitPermission.canSendOnAir(current.callsign, current.listenOnly);
+    }
+
+    /** APRS-IS takes no transmitting, only a callsign. */
+    public boolean isAprsIsAvailable() {
+        return aprsEnabled && !station.callsign.isEmpty();
+    }
+
+    /** Ends a running transmission at once, then forbids the next one to the radio too. */
+    private void applyTransmitPermission() {
+        boolean allowed = canSendOnAir();
+        if (!allowed) {
+            endPtt();
+            holdTransmitter();
+        } else if (checkedTxFrequency > 0) {
+            updateTxAllowed(checkedTxFrequency);
+        }
+    }
+
+    /**
+     * Tells the radio that TX is not allowed, which also keeps it from sending AX.25 frames of its
+     * own queue. The radio's state can bring the flag back, so this follows every one.
+     */
+    private void holdTransmitter() {
+        radioModule.pttUp();
+        radioModule.setTxAllowed(false);
+    }
+
+    /** APRS switched off as a whole (ADR-0066): nothing is received or sent; settings wait. */
+    public void setAprsEnabled(boolean enabled) {
+        if (enabled != aprsEnabled) {
+            DiagnosticLog.log("aprs", enabled ? "switched on" : "switched off");
+        }
+        boolean wasEnabled = aprsEnabled;
+        aprsEnabled = enabled;
+        updateAprsIsConnection();
+        if (wasEnabled && !enabled && aprsController != null) {
+            executeAprs(this::dropPendingAcknowledgements);
+        } else if (!wasEnabled && enabled && needsAprsLocation()) {
+            refreshAprsIsFilterLocation();
+        }
     }
 
     private void updateAprsIsConnection() {
         AprsIsClient client = aprsIsClient;
         if (client == null) return;
-        client.setCallsign(callsign);
-        boolean active = aprsIgateEnabled || aprsIsDisplayEnabled;
+        client.setCallsign(station.callsign);
+        boolean active = isAprsIsAvailable() && (aprsIgateEnabled || aprsIsDisplayEnabled);
         if (!active) {
             client.setEnabled(false);
             client.setTransmitEnabled(false);
@@ -375,10 +632,28 @@ public class RadioAudioService extends Service {
         client.setEnabled(true);
     }
 
+    /**
+     * The controller keeps acknowledgements for a second and has no way to take them back, so they
+     * are asked for now and turned down. Runs on the APRS thread.
+     */
+    private void dropPendingAcknowledgements() {
+        droppingAcknowledgements = true;
+        try {
+            aprsController.tick(System.currentTimeMillis() + ACKNOWLEDGEMENT_HORIZON_MS);
+        } finally {
+            droppingAcknowledgements = false;
+        }
+    }
+
+    boolean needsAprsLocation() {
+        return aprsEnabled && aprsIsDisplayEnabled;
+    }
+
     private void refreshAprsIsFilterLocation() {
         AprsIsClient client = aprsIsClient;
         if (client == null) return;
         client.setFilterLocation(null, null);
+        if (!aprsEnabled) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                     != PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -390,7 +665,7 @@ public class RadioAudioService extends Service {
         CancellationToken token = new CancellationTokenSource().getToken();
         locationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token)
             .addOnSuccessListener(location -> {
-                if (aprsIsDisplayEnabled && location != null) {
+                if (needsAprsLocation() && location != null) {
                     updateAprsIsFilterLocation(location.getLatitude(), location.getLongitude());
                 }
             });
@@ -403,12 +678,49 @@ public class RadioAudioService extends Service {
         }
     }
 
-    public void setAprsHistoryWindow(String historyWindow) {
-        aprsFeedRepository.setHistoryWindow(historyWindow);
+    public void setAprsListFilter(AprsListFilter filter) {
+        if (aprsFeedRepository != null) aprsFeedRepository.setFilter(filter);
     }
 
-    public void setAprsDestinationFilter(String destinationFilter) {
-        aprsFeedRepository.setDestinationFilter(destinationFilter);
+    public void loadMoreAprsHistory() {
+        if (aprsFeedRepository != null) aprsFeedRepository.loadMore();
+    }
+
+    public boolean hasMoreAprsHistory() {
+        return aprsFeedRepository != null && aprsFeedRepository.hasMore();
+    }
+
+    /** Applies changed history limits to what is stored. */
+    public void pruneAprsHistory() {
+        executeAprs(() -> {
+            aprsHistory.prune();
+            aprsFeedRepository.refresh();
+        });
+    }
+
+    private void notifyMessage(AprsEvent event) {
+        AppDatabase database = AppDatabase.getInstance(getApplicationContext());
+        AppSetting notify = database.appSettingDao().getByName(AppSetting.SETTING_APRS_NOTIFY);
+        MessageNotifier.show(this, event, station.callsign,
+            notify == null || !Boolean.toString(false).equals(notify.value), AppForeground.isOnScreen());
+    }
+
+    /** Empties the list and the store. */
+    public void deleteAllAprsEvents() {
+        executeAprs(() -> {
+            for (Long id : aprsHistory.allIds()) aprsController.failPendingMessage(id);
+            aprsHistory.deleteAll();
+            aprsFeedRepository.refresh();
+        });
+    }
+
+    /** Removes events from the list and the store; a message among them is not sent again. */
+    public void deleteAprsEvents(List<Long> ids) {
+        executeAprs(() -> {
+            for (Long id : ids) aprsController.failPendingMessage(id);
+            aprsHistory.delete(ids);
+            aprsFeedRepository.refresh();
+        });
     }
 
     public boolean getAprsBeaconPosition() {
@@ -417,27 +729,59 @@ public class RadioAudioService extends Service {
 
     public void setMode(RadioMode mode) {
         if (mode == RadioMode.FLASHING) {
-            if (!canFlashFirmware()) {
+            RadioTransport transport = activeTransport.get();
+            if (transport == null || !transport.isReady()
+                    || !transport.supportsFirmwareFlashing()) {
                 Log.w(TAG, "Firmware flashing requires USB serial; current transport is not flash-capable.");
                 return;
             }
+            DiagnosticLog.log("radio", "firmware flashing");
             radioModule.stop();
-            audioTrack.stop();
-            if (!activeTransport.prepareForFirmwareFlashing()) {
+            if (audioTrack != null) {
+                audioTrack.stop();
+            }
+            if (!transport.prepareForFirmwareFlashing()) {
                 Log.w(TAG, "USB transport could not enter firmware flashing mode.");
                 return;
             }
+            waitingForHello = false;
+            cancelHelloTimeout();
         }
 
         RadioMode previousMode = this.mode;
         this.mode = mode;
         if (previousMode != mode) {
             syncFirmwareAudioStateForMode(mode);
-            if ((mode == RadioMode.RX || mode == RadioMode.SCAN) && radioModule.hasRadioConfig()) {
+            if (mode == RadioMode.TX) {
+                requestAudioFocus();
+            } else if ((mode == RadioMode.RX || mode == RadioMode.SCAN) && radioModule.hasRadioConfig()) {
                 updateAudioFocusForSquelch(radioModule.isSquelched());
             } else {
                 abandonAudioFocus();
             }
+            if (previousMode == RadioMode.TX) {
+                finishTransmission();
+            }
+        }
+    }
+
+    /**
+     * Unkeys the radio. {@link #setMode} calls it for every way out of TX: releasing PTT, tuning,
+     * scanning, a HELLO or a lost connection.
+     */
+    private void finishTransmission() {
+        boolean tone = sendingAccessTone;
+        AccessToneSession.Result result = accessToneResult != null ? accessToneResult
+            : accessToneComplete ? AccessToneSession.Result.FINISHED : AccessToneSession.Result.STOPPED;
+        endAccessTone();
+        stopVoiceCapture();
+        audioTrackVolume = 0.0f;
+        Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        radioModule.pttUp();
+        pttUntilSequence = radioModule.getDesiredSequence();
+        callbacks.txEnded();
+        if (tone) {
+            callbacks.accessToneEnded(result);
         }
     }
 
@@ -474,10 +818,16 @@ public class RadioAudioService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        dataFromNewerVersion = AppDatabase.isFromNewerVersion(this);
+        initializePairedRadios();
+        ContextCompat.registerReceiver(this, usbPermissionReceiver,
+                new IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED);
         aprsExecutor = Executors.newSingleThreadScheduledExecutor();
         aprsController = createAprsController();
         aprsIsClient = new AprsIsClient("kv4p-ht", BuildConfig.VERSION_NAME,
-            packet -> executeAprs(() -> aprsController.handleAprsIsPacket(packet)));
+            packet -> {
+                if (aprsEnabled) executeAprs(() -> aprsController.handleAprsIsPacket(packet));
+            });
         aprsIsClient.setServer("rotate.aprs2.net:14580");
 
         // Keep CPU on while service is running so we can play and process audio
@@ -499,11 +849,26 @@ public class RadioAudioService extends Service {
             nm.createNotificationChannel(chan);
         }
         // Missed ticks do not accumulate: wait after each execution on the ordered APRS worker.
-        aprsExecutor.scheduleWithFixedDelay(this::tickAprsController, 0, 500, TimeUnit.MILLISECONDS);
+        if (!dataFromNewerVersion) aprsExecutor.scheduleWithFixedDelay(this::tickAprsController, 0, 500, TimeUnit.MILLISECONDS);
     }
 
     private void tickAprsController() {
         try {
+            if (!previousSessionPendingEventsFailed) {
+                // A message still awaiting acknowledgement from a previous session must not be
+                // retransmitted after the app restarts. Fail it before the controller can load it.
+                aprsRepository.failPendingEventsFromPreviousSession();
+                aprsHistory.startSession();
+                aprsFeedRepository.refresh();
+                previousSessionPendingEventsFailed = true;
+                nextAprsPruneMs = System.currentTimeMillis() + APRS_PRUNE_INTERVAL_MS;
+            }
+            if (System.currentTimeMillis() >= nextAprsPruneMs) {
+                nextAprsPruneMs = System.currentTimeMillis() + APRS_PRUNE_INTERVAL_MS;
+                if (aprsHistory.prune()) aprsFeedRepository.refresh();
+            }
+            // Off, retries wait until APRS is on again.
+            if (!aprsEnabled) return;
             aprsController.tick(System.currentTimeMillis());
         } catch (RuntimeException e) {
             // Unhandled exceptions cancel future executions of a scheduled periodic task.
@@ -513,13 +878,22 @@ public class RadioAudioService extends Service {
 
     private AprsController createAprsController() {
         AppDatabase database = AppDatabase.getInstance(getApplicationContext());
-        aprsFeedRepository = new AprsFeedRepository(database.aprsEventDao(), aprsExecutor,
-            () -> callsign);
+        aprsHistory = new AprsHistory(database);
+        aprsFeedRepository = new AprsFeedRepository(aprsHistory::page, aprsExecutor, () -> station.callsign);
+        aprsRepository = new RoomAprsRepository(database, aprsFeedRepository);
+        aprsHistory.markSimulatedWhile(() -> aprsSimulated);
+        aprsRepository.setHistory(aprsHistory);
+        return newAprsController();
+    }
+
+    private AprsController newAprsController() {
         AprsController controller = new AprsController(
-            new RoomAprsRepository(database, aprsFeedRepository), new ServiceAprsCallbacks());
-        controller.setCallsign(callsign);
+            aprsRepository, new ServiceAprsCallbacks());
+        controller.setCallsign(station.callsign);
         controller.setTxDestination(APRS_TOCALL);
         controller.setTxPath(DEFAULT_DIGIPEATERS);
+        controller.setDigipeatingEnabled(digipeating);
+        controller.setIgateEnabled(igating);
         return controller;
     }
 
@@ -534,8 +908,41 @@ public class RadioAudioService extends Service {
         }
     }
 
+    /**
+     * The simulator begins or ends. A message still waiting is not sent again on the other side: none of the
+     * simulator goes on air, and no real one is answered by the simulator.
+     */
+    private void setAprsSimulated(boolean simulated) {
+        radioGeneration++;
+        executeAprs(() -> {
+            aprsSimulated = simulated;
+            if (aprsController == null) return;
+            failPendingReliableMessagesBefore(Long.MAX_VALUE);
+            // Also forgets the acknowledgements and repeats still queued for the other side.
+            aprsController = newAprsController();
+        });
+    }
+
+    /**
+     * What is asked for now and arrives later, such as a position, is dropped if the radio is meanwhile
+     * the simulator instead of a real one, or the other way round.
+     */
+    <T> Consumer<T> onSameRadio(Consumer<T> use) {
+        int asked = radioGeneration;
+        return value -> {
+            if (asked == radioGeneration) use.accept(value);
+        };
+    }
+
+    /** A test packet of the simulator, as if received on air; a message goes to the own callsign. */
+    public void simulateAprsPacket(SimulatorPacket packet) {
+        simulator.hear(packet.frame(station.callsign));
+    }
+
     /** Uses the existing connection tick; GPS and frequency switching stay asynchronous. */
     private void tickPositionBeacon() {
+        // Not due while blocked: the beacon that was on goes out once it is allowed again.
+        if (!aprsEnabled || !canSendOnAir()) return;
         long now = System.currentTimeMillis();
         if (!aprsBeaconSchedule.isDue(now)) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -555,14 +962,33 @@ public class RadioAudioService extends Service {
 
     private final class ServiceAprsCallbacks implements AprsController.Callbacks {
         @Override public void onIncomingMessage(AprsEvent event, boolean forLocal) {
-            if (!forLocal) return;
-            handler.post(() -> callbacks.showNotification(MESSAGE_NOTIFICATION_CHANNEL_ID,
-                MESSAGE_NOTIFICATION_TO_YOU_ID, event.getFromCallsign() + " messaged you",
-                event.getBody(), INTENT_OPEN_CHAT));
+            // Also for another SSID of this callsign, so forLocal is too narrow.
+            executeAprs(() -> notifyMessage(event));
         }
 
         @Override public AprsController.RfTransmission submitRf(APRSPacket packet, Long requestedFrequencyHz,
                 AprsController.RfTransmissionPurpose purpose) {
+            if (droppingAcknowledgements
+                    && purpose == AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT) {
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
+            if (!aprsEnabled) {
+                return null; // Null leaves a waiting message for when APRS is on again.
+            }
+            if ((purpose == AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT
+                    || purpose == AprsController.RfTransmissionPurpose.DIGIPEATED_PACKET)
+                    && !mayTransmitUnasked()) {
+                // Dropped, not queued: a late reply would surprise everyone (ADR-0088).
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
+            if (!canSendOnAir()) {
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
+            if (purpose == AprsController.RfTransmissionPurpose.RELIABLE_MESSAGE_RETRY
+                    && !aprsRetryMessagesEnabled) {
+                // The user disabled retries: keep the initial send, but never retransmit.
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
             if (!canTransmitAprs()) {
                 return null;
             }
@@ -571,6 +997,12 @@ public class RadioAudioService extends Service {
                 Log.d(TAG, "Rejecting APRS RF submission: requested " + requestedFrequencyHz
                     + " Hz, selected TX frequency " + selectedTxHz + " Hz, purpose " + purpose);
                 // The app does not automatically retune to the original message frequency.
+                return AprsController.RfTransmission.builder().retryAllowed(false).build();
+            }
+            // An acknowledgement keeps the frequency it was heard on, maybe a repeater input.
+            if (purpose == AprsController.RfTransmissionPurpose.ACKNOWLEDGEMENT
+                    && requestedFrequencyHz != null && selectedTxHz != null
+                    && Math.abs(requestedFrequencyHz - selectedTxHz) > 500) {
                 return AprsController.RfTransmission.builder().retryAllowed(false).build();
             }
             Long targetHz = requestedFrequencyHz;
@@ -592,7 +1024,7 @@ public class RadioAudioService extends Service {
 
         @Override public boolean submitAprsIs(String tnc2, Runnable onSuccess) {
             AprsIsClient client = aprsIsClient;
-            return client != null && client.send(callsign, tnc2,
+            return client != null && !aprsSimulated && isAprsIsAvailable() && client.send(station.callsign, tnc2,
                 () -> executeAprs(onSuccess));
         }
 
@@ -616,9 +1048,27 @@ public class RadioAudioService extends Service {
      */
     public void start() {
         usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
+        // A freshly bound UI needs its own missing-radio notification even if the service
+        // already notified a previous activity instance (for example, after a rotation).
+        radioMissingNotified = false;
+        if (bleScanner == null) {
+            bleScanner = new BleRadioScanner(this, handler, new BleRadioScanner.Listener() {
+                @Override
+                public void onScanResultsChanged(List<BleRadioScanner.ScanEntry> entries) {
+                    scheduleConnectionStatePublish();
+                }
+
+                @Override
+                public void onScanStateChanged(boolean enabled, boolean activelyScanning,
+                        String error) {
+                    scheduleConnectionStatePublish();
+                }
+            });
+        }
         createNotificationChannels();
         initAudioTrack();
         connectionController.start();
+        scheduleConnectionStatePublish();
     }
 
     @Override
@@ -659,6 +1109,13 @@ public class RadioAudioService extends Service {
             return START_NOT_STICKY;
         }
 
+        // Started in the foreground first, as Android demands, and then ended at once.
+        if (dataFromNewerVersion) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
         // Make the service sticky so it is restarted if the process dies
         return START_STICKY;
     }
@@ -676,7 +1133,7 @@ public class RadioAudioService extends Service {
 
         return new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle("kv4p HT")
+                .setContentTitle(notificationTitle())
                 .setContentText("Starting up...")
                 .setContentIntent(pi)
                 .setDeleteIntent(pStopSelf)
@@ -684,6 +1141,10 @@ public class RadioAudioService extends Service {
                 .setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // visible on lock screen
                 .build();
+    }
+
+    private String notificationTitle() {
+        return simulator.isConnected() ? getString(R.string.simulator_notification) : "kv4p HT";
     }
 
     private void updateForegroundNotification(String text) {
@@ -694,7 +1155,7 @@ public class RadioAudioService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle("kv4p HT")
+                .setContentTitle(notificationTitle())
                 .setContentText(text)
                 .setContentIntent(buildPendingIntent())
                 .setDeleteIntent(pStopSelf)
@@ -711,6 +1172,11 @@ public class RadioAudioService extends Service {
         Intent open = new Intent(this, MainActivity.class);
         return PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** The ids of the shown memories, which alone a scan steps through; null for all. */
+    public void setScanList(Set<Integer> memoryIds) {
+        this.scanList = memoryIds;
     }
 
     /**
@@ -769,8 +1235,22 @@ public class RadioAudioService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        try {
+            unregisterReceiver(usbPermissionReceiver);
+        } catch (IllegalArgumentException ignored) {
+            // Receiver was already unregistered or never registered.
+        }
+        if (bleScanner != null) {
+            bleScanner.stop();
+            bleScanner = null;
+        }
+        if (connectionStoreExecutor != null) {
+            connectionStoreExecutor.shutdownNow();
+            connectionStoreExecutor = null;
+        }
         tryToStopRadioModule();
         connectionController.stop();
+        firmwareExecutor.shutdownNow();
         if (aprsIsClient != null) {
             aprsIsClient.close();
             aprsIsClient = null;
@@ -842,7 +1322,8 @@ public class RadioAudioService extends Service {
     }
 
     private void updateTxAllowed(float txFrequency) {
-        radioModule.setTxAllowed(canTransmitOnFrequency(txFrequency));
+        checkedTxFrequency = txFrequency;
+        radioModule.setTxAllowed(canSendOnAir() && canTransmitOnFrequency(txFrequency));
     }
 
     public boolean isTxAllowed() {
@@ -850,14 +1331,34 @@ public class RadioAudioService extends Service {
     }
 
     public boolean canTransmitPositionBeacon() {
-        if (CURRENT_FREQUENCY.equals(aprsBeaconFrequency)) {
+        RadioModuleType radioType = getRadioType();
+        if (radioType != RadioModuleType.VHF && radioType != RadioModuleType.UHF) {
+            return false;
+        }
+
+        String beaconFrequency = selectedAprsBeaconFrequency();
+        if (beaconFrequency == null) {
+            return false;
+        }
+        if (BeaconFrequency.isTunedChannel(beaconFrequency)) {
             return canTransmitOnFrequency(radioModule.getDesiredTxFrequency());
         }
-        return canTransmitOnFrequency(Float.parseFloat(makeSafeHamFreq(aprsBeaconFrequency)));
+
+        final float frequency;
+        try {
+            frequency = Float.parseFloat(beaconFrequency.trim());
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        if (frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
+            return false;
+        }
+        return canTransmitOnFrequency(frequency);
     }
 
     public void tuneToFreq(String frequencyStr) {
         if (mode == RadioMode.STARTUP) {
+            DiagnosticLog.warn("tuning", "refused: the radio is not ready");
             return; // Not fully loaded and initialized yet, don't tune.
         }
         setMode(RadioMode.RX);
@@ -867,11 +1368,14 @@ public class RadioAudioService extends Service {
             updateForegroundNotification(SIMPLEX_PREFIX + String.format(Locale.US, "%.4f", freq) + MEGAHERTZ);
         } catch (NumberFormatException e) {
             Log.w(TAG, "Invalid frequency string: " + frequencyStr, e);
+            DiagnosticLog.warn("tuning", "refused: not a frequency");
             return;
         }
+        DiagnosticLog.log("tuning", String.format(Locale.US, "%.4f MHz", freq));
         activeFrequencyStr = frequencyStr;
         activeMemoryId = -1; // Reset active memory ID since we're tuning to a frequency, not a memory.
         callbacks.tunedToFreq(activeFrequencyStr);
+        final int sequenceBefore = radioModule.getDesiredSequence();
         radioModule.beginUpdate();
         try {
             radioModule.setMemoryId(-1);
@@ -883,6 +1387,7 @@ public class RadioAudioService extends Service {
         } finally {
             radioModule.endUpdate();
         }
+        resendIfRejected(sequenceBefore);
     }
 
     public String makeSafeHamFreq(String strFreq) {
@@ -907,6 +1412,20 @@ public class RadioAudioService extends Service {
         return makeSafeHamFreq(tempFrequency);
     }
 
+    /** Whether the radio is, or is being, set to what {@code memory} says now. */
+    public boolean isTunedTo(ChannelMemory memory) {
+        return radioModule.getDesiredMemoryId() == memory.memoryId
+            && isSameFrequency(radioModule.getDesiredRxFrequency(), validateFrequency(memory.frequency))
+            && isSameFrequency(radioModule.getDesiredTxFrequency(),
+                getTxFreq(memory.frequency, memory.offset, memory.offsetKhz))
+            && radioModule.getDesiredTxTone() == (byte) Math.max(0, ToneHelper.getToneIndex(memory.txTone))
+            && radioModule.getDesiredRxTone() == (byte) Math.max(0, ToneHelper.getToneIndex(memory.rxTone));
+    }
+
+    private static boolean isSameFrequency(float frequency, String other) {
+        return Math.abs(frequency - Float.parseFloat(other)) < 0.0002f;
+    }
+
     public void tuneToMemory(int memoryId) {
         Optional.ofNullable(channelMemoriesLiveData)
             .map(LiveData::getValue)
@@ -919,11 +1438,21 @@ public class RadioAudioService extends Service {
 
     public void tuneToMemory(ChannelMemory memory) {
         if (memory == null || mode == RadioMode.STARTUP) {
+            DiagnosticLog.warn("tuning", "memory refused: none, or the radio is not ready");
             return;
         }
         activeFrequencyStr = validateFrequency(memory.frequency);
         activeMemoryId = memory.memoryId;
         final float txFreq = Float.parseFloat(getTxFreq(memory.frequency, memory.offset, memory.offsetKhz));
+        // Its frequencies, never its name. A scan tunes all the time, so only in detail.
+        String tuned = "memory, RX " + activeFrequencyStr + " MHz, TX "
+            + String.format(Locale.US, "%.4f", txFreq) + " MHz";
+        if (mode == RadioMode.SCAN) {
+            DiagnosticLog.detail("scan", tuned);
+        } else {
+            DiagnosticLog.log("tuning", tuned);
+        }
+        final int sequenceBefore = radioModule.getDesiredSequence();
         radioModule.beginUpdate();
         try {
             radioModule.setMemoryId(memory.memoryId);
@@ -935,6 +1464,7 @@ public class RadioAudioService extends Service {
         } finally {
             radioModule.endUpdate();
         }
+        resendIfRejected(sequenceBefore);
         updateForegroundNotification(memory.name + " (" + memory.frequency + " MHz)");
         callbacks.scannedToMemory(memory.memoryId);
     }
@@ -1029,6 +1559,7 @@ public class RadioAudioService extends Service {
         txTimeoutHandler = () -> {
             if (RadioMode.TX.equals(getMode())) {
                 Log.d(TAG, "Warning: runaway TX timeout reached, PTT stopped.");
+                DiagnosticLog.warn("tx", "ended by its time limit");
                 endPtt();
             }
         };
@@ -1041,31 +1572,190 @@ public class RadioAudioService extends Service {
             radioMissing();
             return;
         }
-        if (mode == RadioMode.RX && isTxAllowed()) {
-            txAudioEncoder.reset();
+        if (mode == RadioMode.RX && canSendOnAir() && isTxAllowed()) {
+            synchronized (this) {
+                txAudioEncoder.reset();
+                pendingTxAudioBytes = 0;
+            }
             codec2TxSamples = 0;
             codec2HasPendingInput = false;
             setMode(RadioMode.TX);
             callbacks.sMeterUpdate(0);
             setTxRunAwayTimer();
-            radioModule.pttDown();
+            DiagnosticLog.log("tx", "PTT");
             audioTrackVolume = 0.0f;
             Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
-            startVoiceCapture();
-            callbacks.txStarted();
+            if (!startVoiceCapture(false)) {
+                DiagnosticLog.fail("tx", "microphone did not start");
+                endPtt();
+            }
         } else {
             Log.w(TAG, "Attempted to start PTT when not allowed", new Throwable());
+            DiagnosticLog.warn("tx", "PTT refused: mode " + mode + ", may send " + canSendOnAir()
+                + ", frequency allowed " + isTxAllowed());
         }
     }
 
     public void endPtt() {
         if (mode == RadioMode.TX) {
-            stopVoiceCapture();
             setMode(RadioMode.RX);
-            audioTrackVolume = 0.0f;
-            Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
-            radioModule.pttUp();
-            callbacks.txEnded();
+        }
+    }
+
+    /**
+     * Keys the radio and sends {@code tone} instead of the microphone; it stops by itself after the
+     * tone. {@link #stopAccessTone()} ends it early.
+     */
+    public boolean startAccessTone(AccessTone tone) {
+        if (hostToEsp32 == null || mode != RadioMode.RX || !canSendOnAir() || !isTxAllowed()
+                || freeDv2400bEnabled) {
+            return false;
+        }
+        synchronized (this) {
+            txAudioEncoder.reset();
+            pendingTxAudioBytes = 0;
+        }
+        final int sequence = ++accessToneSequence;
+        sendingAccessTone = true;
+        accessToneComplete = false;
+        accessToneResult = null;
+        setMode(RadioMode.TX);
+        callbacks.sMeterUpdate(0);
+        setTxRunAwayTimer();
+        audioTrackVolume = 0.0f;
+        Optional.ofNullable(audioTrack).ifPresent(t -> t.setVolume(0.0f));
+        DiagnosticLog.log("tx", "access tone");
+        radioModule.pttDown();
+        notePttKeyed();
+        // A TX state reported before this is left over from an earlier transmission.
+        final int keyed = radioModule.getDesiredSequence();
+        callbacks.txStarted();
+        new Thread(() -> runAccessTone(tone, sequence, keyed), "Access tone").start();
+        return true;
+    }
+
+    public boolean isSendingAccessTone() {
+        return sendingAccessTone;
+    }
+
+    public void stopAccessTone() {
+        if (sendingAccessTone) {
+            endPtt();
+        }
+    }
+
+    private void endAccessTone() {
+        if (!sendingAccessTone) return;
+        sendingAccessTone = false;
+        accessToneSequence++;
+        discardPendingTxAudio();
+        if (accessToneTrack != null) {
+            accessToneTrack.release();
+            accessToneTrack = null;
+        }
+    }
+
+    private void runAccessTone(AccessTone tone, int sequence, int keyed) {
+        AccessToneSession.Radio radio = new AccessToneSession.Radio() {
+            @Override public boolean isTransmitting() {
+                return radioModule.isDeviceTxActiveSince(keyed);
+            }
+
+            @Override public boolean isKeyed() {
+                return accessToneSequence == sequence && mode == RadioMode.TX;
+            }
+
+            @Override public void send(short[] block) {
+                sendAudioToESP32(block, false);
+            }
+
+            @Override public void toneFinished() {
+                if (accessToneSequence == sequence) accessToneComplete = true;
+            }
+
+            @Override public void toneStarted(short[] samples) {
+                handler.post(() -> {
+                    if (accessToneSequence == sequence) playAccessToneOnDevice(samples);
+                });
+            }
+        };
+        AccessToneSession.Clock clock = new AccessToneSession.Clock() {
+            @Override public long nanoTime() {
+                return System.nanoTime();
+            }
+
+            @Override public void sleepUntil(long deadline) throws InterruptedException {
+                TimeUnit.NANOSECONDS.sleep(deadline - System.nanoTime());
+            }
+        };
+        try {
+            AccessToneSession.Result result = new AccessToneSession(radio, clock).run(tone);
+            handler.post(() -> {
+                if (accessToneSequence != sequence) return;
+                accessToneResult = result;
+                endPtt();
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Lets the operator hear the tone, without the fade-in of received audio. */
+    private void playAccessToneOnDevice(short[] samples) {
+        short[] quiet = AccessTone.forDevice(samples);
+        try {
+            accessToneTrack = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build())
+                .setAudioFormat(new AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(AUDIO_SAMPLE_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build())
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(quiet.length * 2)
+                .build();
+            accessToneTrack.write(quiet, 0, quiet.length);
+            accessToneTrack.play();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not play the access tone on the device", e);
+        }
+    }
+
+    public void setPhysicalButtonAssignments(String button1Action, String button2Action) {
+        this.button1Action = button1Action;
+        this.button2Action = button2Action;
+        handlePhysicalButtons(false, false);
+    }
+
+    private void handlePhysicalButtons(boolean button1Pressed, boolean button2Pressed) {
+        boolean button1Down = radioModule.isPhysPttDown();
+        boolean button2Down = radioModule.isPhysPtt2Down();
+        radioModule.setSquelchOpenOverride(
+            (button1Down && PhysicalButtonSetting.OPEN_SQ.equals(button1Action))
+                || (button2Down && PhysicalButtonSetting.OPEN_SQ.equals(button2Action)));
+        boolean pttButtonDown = (button1Down && !PhysicalButtonSetting.OPEN_SQ.equals(button1Action)
+            && !PhysicalButtonSetting.BEACON.equals(button1Action))
+            || (button2Down && !PhysicalButtonSetting.OPEN_SQ.equals(button2Action)
+            && !PhysicalButtonSetting.BEACON.equals(button2Action));
+        if ((button1Pressed && PhysicalButtonSetting.BEACON.equals(button1Action))
+            || (button2Pressed && PhysicalButtonSetting.BEACON.equals(button2Action))) {
+            callbacks.beaconNowRequested();
+        }
+        physicalPttIgnored = pttButtonDown && (physicalPttIgnored || sendingAccessTone);
+        if (pttButtonDown && !physicalPttIgnored && !physicalPttOwned && getMode() == RadioMode.RX
+                && isTxAllowed()) {
+            startPtt();
+            if (getMode() == RadioMode.TX) {
+                physicalPttOwned = true;
+                callbacks.forcedPttStart();
+            }
+        } else if (!pttButtonDown && physicalPttOwned) {
+            physicalPttOwned = false;
+            endPtt();
+            callbacks.forcedPttEnd();
         }
     }
 
@@ -1073,35 +1763,519 @@ public class RadioAudioService extends Service {
         return voiceCaptureActive;
     }
 
-    private void startVoiceCapture() {
-        if (voiceCaptureActive || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED) {
+    private void notePttKeyed() {
+        pttFromSequence = radioModule.getDesiredSequence();
+        pttUntilSequence = Integer.MAX_VALUE;
+    }
+
+    /** A waiting packet is gone once a transmission that was not a PTT's has ended. */
+    private void notePacketTransmission(Protocol.DeviceState state) {
+        boolean transmits = radioModule.isDeviceTxActive();
+        int applied = state.getAppliedSequence();
+        if (transmits && (applied < pttFromSequence || applied >= pttUntilSequence)) {
+            packetOnAir = true;
+        } else if (!transmits && packetOnAir) {
+            packetOnAir = false;
+            offChannelPacketSequence = -1;
+        }
+    }
+
+    private void awaitOnAir() {
+        notePttKeyed();
+        final int transmission = ++voiceTransmission;
+        final int keyed = radioModule.getDesiredSequence();
+        handler.postDelayed(() -> checkOnAir(transmission, keyed, false), PTT_ON_AIR_TIMEOUT_MS);
+    }
+
+    /**
+     * Ends a PTT the radio does not follow. While it waits for a clear channel to send a packet
+     * elsewhere, it cannot follow, however long that takes: that is said instead.
+     */
+    private void checkOnAir(int transmission, int keyed, boolean told) {
+        if (transmission != voiceTransmission || mode != RadioMode.TX
+                || radioModule.isDeviceTxActiveSince(keyed)) {
             return;
+        }
+        if (offChannelPacketSequence >= 0 && !settingsRejected) {
+            if (!told) {
+                DiagnosticLog.warn("tx", "PTT waits for an AX.25 packet");
+                callbacks.chatError(getString(R.string.ptt_waits_for_packet));
+            }
+            handler.postDelayed(() -> checkOnAir(transmission, keyed, true), PTT_ON_AIR_TIMEOUT_MS);
+            return;
+        }
+        DiagnosticLog.fail("tx", "the radio did not start transmitting, PTT ended");
+        endPtt();
+        callbacks.chatError(getString(R.string.ptt_unanswered));
+    }
+
+    /** Says once that the radio could not apply what it was sent. */
+    private void noteRejection(Protocol.DeviceState state) {
+        boolean rejected = state.getLastError() != 0 && !radioModule.isAppliedStateInSync();
+        if (rejected && !settingsRejected) {
+            DiagnosticLog.fail("radio", "settings rejected, error " + state.getLastError());
+            callbacks.chatError(getString(R.string.settings_rejected));
+        }
+        settingsRejected = rejected;
+        if (state.getAppliedSequence() > offChannelPacketSequence) {
+            offChannelPacketSequence = -1;
+        }
+    }
+
+    /**
+     * After tuning: tuning to what was rejected changes nothing and so would send nothing. A flag
+     * switched over and back sends the whole state again.
+     */
+    private void resendIfRejected(int sequenceBeforeTuning) {
+        if (!settingsRejected) {
+            return;
+        }
+        settingsRejected = false;
+        if (radioModule.getDesiredSequence() == sequenceBeforeTuning) {
+            boolean rssi = radioModule.isRssiEnabled();
+            radioModule.setRssi(!rssi);
+            radioModule.setRssi(rssi);
+        }
+    }
+
+    private boolean startVoiceCapture(boolean forceInternalMic) {
+        if (voiceCaptureActive || bluetoothCaptureNegotiating
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
         }
         int captureSession = voiceCaptureSession.incrementAndGet();
         releaseAudioRecord();
+        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        long captureStartedMs = android.os.SystemClock.elapsedRealtime();
+        boolean negotiateBluetooth = !forceInternalMic && isBluetoothPlaybackRouteActive(audioManager);
+        Log.i(TAG, "PTT input route selected in "
+                + (android.os.SystemClock.elapsedRealtime() - captureStartedMs)
+                + " ms; bluetooth=" + negotiateBluetooth);
+        if (negotiateBluetooth && requestBluetoothCaptureRoute(audioManager)) {
+            bluetoothCaptureNegotiating = true;
+            new Thread(() -> prepareBluetoothRecorder(audioManager, captureSession),
+                    "Bluetooth mic routing").start();
+            return true;
+        }
+        releaseBluetoothCaptureRoute();
+        AudioRecord recorder = createPhoneRecorder(audioManager, true);
+        if (recorder == null) {
+            releaseBluetoothCaptureRoute();
+            return false;
+        }
+        audioRecord.set(recorder);
+        voiceCaptureActive = true;
+        Log.i(TAG, "PTT recorder started in "
+                + (android.os.SystemClock.elapsedRealtime() - captureStartedMs) + " ms");
+        radioModule.pttDown();
+        awaitOnAir();
+        callbacks.txStarted();
+        startCaptureThread(recorder, captureSession, AUDIO_SAMPLE_RATE, false);
+        return true;
+    }
+
+    private AudioRecord createPhoneRecorder(AudioManager audioManager, boolean preferInternalMic) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return null;
+        }
+        int minBufferSize = Math.max(AudioRecord.getMinBufferSize(AUDIO_SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT),
+                AUDIO_FRAME_SAMPLES * 2);
         AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, AUDIO_SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                TX_AUDIO_MIN_BUFFER_SIZE);
+                minBufferSize);
         if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
             Log.w(TAG, "AudioRecord initialization failed");
             recorder.release();
-            return;
+            return null;
         }
-        recorder.startRecording();
-        audioRecord.set(recorder);
-        voiceCaptureActive = true;
-        new Thread(() -> captureVoiceAudio(recorder, captureSession), "Radio voice capture").start();
+        if (preferInternalMic) {
+            preferBuiltInMic(audioManager, recorder);
+        }
+        try {
+            recorder.startRecording();
+        } catch (IllegalStateException | SecurityException e) {
+            Log.w(TAG, "Could not start voice capture", e);
+            recorder.release();
+            return null;
+        }
+        return recorder;
     }
 
-    private void captureVoiceAudio(AudioRecord recorder, int captureSession) {
+    private void prepareBluetoothRecorder(AudioManager audioManager, int captureSession) {
+        int bluetoothRate = bluetoothCaptureUsesSco ? 8000 : AUDIO_SAMPLE_RATE;
+        AudioRecord readyRecorder = waitForBluetoothRecorder(audioManager, captureSession, bluetoothRate);
+        handler.post(() -> completeBluetoothRecorder(readyRecorder, captureSession, bluetoothRate));
+    }
+
+    private AudioRecord waitForBluetoothRecorder(AudioManager audioManager, int captureSession,
+            int bluetoothRate) {
+        long deadline = android.os.SystemClock.elapsedRealtime() + 2000;
+        AudioRecord recorder = null;
+        while (voiceCaptureSession.get() == captureSession
+                && android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (recorder == null) {
+                recorder = createBluetoothRecorder(audioManager, bluetoothRate);
+            }
+            if (recorder != null && isBluetoothHeadset(recorder.getRoutedDevice())) {
+                return recorder;
+            }
+            if (!waitForBluetoothRoute()) {
+                return recorder;
+            }
+        }
+        return recorder;
+    }
+
+    private void completeBluetoothRecorder(AudioRecord readyRecorder, int captureSession,
+            int bluetoothRate) {
+        if (voiceCaptureSession.get() != captureSession
+                || !bluetoothCaptureNegotiating || mode != RadioMode.TX) {
+            releaseRecorder(readyRecorder);
+            return;
+        }
+        bluetoothCaptureNegotiating = false;
+        if (readyRecorder != null && isBluetoothHeadset(readyRecorder.getRoutedDevice())) {
+            audioRecord.set(readyRecorder);
+            voiceCaptureActive = true;
+            Log.i(TAG, "Bluetooth microphone ready; starting PTT");
+            radioModule.pttDown();
+            awaitOnAir();
+            callbacks.txStarted();
+            startCaptureThread(readyRecorder, captureSession, bluetoothRate, true);
+            new Thread(() -> playBluetoothTxReadyBeep(readyRecorder, captureSession),
+                    "Bluetooth TX ready beep").start();
+        } else {
+            releaseRecorder(readyRecorder);
+            Log.w(TAG, "Bluetooth microphone unavailable; starting PTT on built-in mic");
+            releaseBluetoothCaptureRoute();
+            if (!startVoiceCapture(true)) {
+                endPtt();
+            }
+        }
+    }
+
+    private void startCaptureThread(AudioRecord recorder, int captureSession, int captureRate,
+            boolean requireBluetooth) {
+        new Thread(() -> captureVoiceAudio(recorder, captureSession, captureRate, requireBluetooth),
+                VOICE_CAPTURE_THREAD_NAME).start();
+    }
+
+    private void preferBuiltInMic(AudioManager audioManager, AudioRecord recorder) {
+        for (AudioDeviceInfo device : audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
+                if (!recorder.setPreferredDevice(device)) {
+                    Log.w(TAG, "Could not select built-in microphone");
+                }
+                return;
+            }
+        }
+        Log.w(TAG, "No built-in microphone available");
+    }
+
+    protected AudioRecord createBluetoothRecorder(AudioManager audioManager, int bluetoothRate) {
+        AudioDeviceInfo device = findBluetoothInput(audioManager);
+        if (device == null || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            return null;
+        }
+        int bufferSize = Math.max(AudioRecord.getMinBufferSize(bluetoothRate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT),
+                AUDIO_FRAME_SAMPLES * 2);
+        AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                bluetoothRate, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, bufferSize);
+        if (recorder.getState() != AudioRecord.STATE_INITIALIZED
+                || !recorder.setPreferredDevice(device)) {
+            recorder.release();
+            return null;
+        }
+        try {
+            recorder.startRecording();
+            return recorder;
+        } catch (IllegalStateException | SecurityException e) {
+            Log.w(TAG, "Could not start Bluetooth voice capture", e);
+            recorder.release();
+            return null;
+        }
+    }
+
+    private AudioDeviceInfo findBluetoothInput(AudioManager audioManager) {
+        for (AudioDeviceInfo device : audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            if (isBluetoothHeadset(device)) {
+                return device;
+            }
+        }
+        return null;
+    }
+
+    private boolean waitForBluetoothRoute() {
+        try {
+            Thread.sleep(50);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private boolean isBluetoothHeadset(AudioDeviceInfo device) {
+        return device != null && (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET);
+    }
+
+    private boolean isBluetoothMediaOutput(AudioDeviceInfo device) {
+        return device != null && (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET);
+    }
+
+    private boolean isBluetoothPlaybackRouteActive(AudioManager audioManager) {
+        boolean headsetConnected = false;
+        for (AudioDeviceInfo device : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (isBluetoothMediaOutput(device)) {
+                headsetConnected = true;
+                break;
+            }
+        }
+        if (!headsetConnected) {
+            return false;
+        }
+        AudioDeviceInfo routedDevice = audioTrack == null ? null : audioTrack.getRoutedDevice();
+        return routedDevice == null || isBluetoothMediaOutput(routedDevice);
+    }
+
+    private boolean isHandsFreeProfileConnected() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        BluetoothManager bluetoothManager = getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = bluetoothManager == null ? null : bluetoothManager.getAdapter();
+        return adapter != null && adapter.getProfileConnectionState(BluetoothProfile.HEADSET)
+                == BluetoothAdapter.STATE_CONNECTED;
+    }
+
+    private boolean requestBluetoothCaptureRoute(AudioManager audioManager) {
+        if (!isBluetoothPlaybackRouteActive(audioManager)) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return requestModernBluetoothRoute(audioManager);
+        }
+        return requestLegacyBluetoothRoute(audioManager);
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.S)
+    private boolean requestModernBluetoothRoute(AudioManager audioManager) {
+        AudioDeviceInfo scoDevice = null;
+        for (AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices()) {
+            if (device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET
+                    && selectBluetoothCaptureRoute(audioManager, device)) {
+                return true;
+            }
+            if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                scoDevice = device;
+            }
+        }
+        return scoDevice != null && isHandsFreeProfileConnected()
+                && selectBluetoothCaptureRoute(audioManager, scoDevice);
+    }
+
+    private boolean requestLegacyBluetoothRoute(AudioManager audioManager) {
+        if (!isHandsFreeProfileConnected()) {
+            return false;
+        }
+        for (AudioDeviceInfo device : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (isBluetoothHeadset(device)) {
+                previousAudioMode = audioManager.getMode();
+                audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                audioManager.startBluetoothSco();
+                bluetoothCaptureRouteActive = true;
+                bluetoothCaptureUsesSco = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.S)
+    private boolean selectBluetoothCaptureRoute(AudioManager audioManager, AudioDeviceInfo device) {
+        if (!audioManager.setCommunicationDevice(device)) {
+            return false;
+        }
+        bluetoothCaptureRouteActive = true;
+        bluetoothCaptureUsesSco = device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO;
+        Log.i(TAG, "Selected Bluetooth microphone type " + device.getType()
+                + "; audio mode " + audioManager.getMode());
+        return true;
+    }
+
+    private void captureVoiceAudio(AudioRecord recorder, int captureSession, int captureRate,
+            boolean requireBluetooth) {
         short[] audioBuffer = new short[AUDIO_FRAME_SAMPLES];
+        short[] radioFrame = captureRate == AUDIO_SAMPLE_RATE ? audioBuffer
+                : new short[AUDIO_FRAME_SAMPLES];
+        int frameSamples = 0;
+        int configuredFramesToSkip = activeTransport.get() instanceof BleKissRadioTransport
+                ? bleTxInitialFramesToSkip : 0;
+        int framesToSkip = configuredFramesToSkip;
+        int skippedFrames = 0;
         while (isVoiceCaptureSessionActive(recorder, captureSession)) {
             int samples = recorder.read(audioBuffer, 0, AUDIO_FRAME_SAMPLES, AudioRecord.READ_BLOCKING);
+            if (requireBluetooth && !isBluetoothHeadset(recorder.getRoutedDevice())) {
+                onBluetoothCaptureLost(recorder, captureSession);
+                return;
+            }
+            if (samples > 0) {
+                if (framesToSkip > 0) {
+                    framesToSkip--;
+                    skippedFrames++;
+                    logInitialBleFramesSkipped(framesToSkip, skippedFrames);
+                } else {
+                    frameSamples = sendCapturedAudio(recorder, captureSession, captureRate,
+                            audioBuffer, samples, radioFrame, frameSamples);
+                }
+            }
+        }
+        if (framesToSkip > 0 && skippedFrames > 0) {
+            Log.i(TAG, "BLE TX ended after discarding " + skippedFrames
+                    + " of " + configuredFramesToSkip + " initial AudioRecord frames");
+        }
+    }
+
+    private void logInitialBleFramesSkipped(int framesRemaining, int skippedFrames) {
+        if (framesRemaining == 0) {
+            Log.i(TAG, "BLE TX discarded " + skippedFrames
+                    + " initial AudioRecord frames before sending audio");
+        }
+    }
+
+    private void playBluetoothTxReadyBeep(AudioRecord recorder, int captureSession) {
+        if (!isVoiceCaptureSessionActive(recorder, captureSession)) return;
+        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        AudioDeviceInfo routedInput = recorder.getRoutedDevice();
+        if (!isBluetoothHeadset(routedInput)) return;
+        AudioDeviceInfo headset = findBluetoothTxBeepOutput(audioManager, routedInput);
+        if (headset == null) {
+            Log.w(TAG, "Bluetooth TX ready beep skipped: no output for input type " + routedInput.getType());
+            return;
+        }
+        playBluetoothTxReadyBeepOnOutput(headset);
+    }
+
+    private short[] createBluetoothTxReadyBeepSamples() {
+        int leadInSamples = AUDIO_SAMPLE_RATE * 300 / 1000;
+        int toneSamples = AUDIO_SAMPLE_RATE * 70 / 1000;
+        short[] samples = new short[leadInSamples + toneSamples];
+        int fadeSamples = AUDIO_SAMPLE_RATE / 200;
+        for (int i = 0; i < toneSamples; i++) {
+            int fade = Math.min(Math.min(i, toneSamples - 1 - i), fadeSamples);
+            double level = 0.10 * fade / fadeSamples;
+            samples[leadInSamples + i] = (short) (Short.MAX_VALUE * level
+                    * Math.sin(2 * Math.PI * 880 * i / AUDIO_SAMPLE_RATE));
+        }
+        return samples;
+    }
+
+    private void playBluetoothTxReadyBeepOnOutput(AudioDeviceInfo headset) {
+        short[] samples = createBluetoothTxReadyBeepSamples();
+        AudioTrack beepTrack = null;
+        try {
+            beepTrack = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(AUDIO_SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(Math.max(samples.length * 2,
+                            AudioTrack.getMinBufferSize(AUDIO_SAMPLE_RATE,
+                                    AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)))
+                    .build();
+            if (beepTrack.getState() != AudioTrack.STATE_INITIALIZED) {
+                Log.w(TAG, "Bluetooth TX ready beep track was not initialized");
+                return;
+            }
+            boolean preferred = beepTrack.setPreferredDevice(headset);
+            beepTrack.play();
+            int written = beepTrack.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
+            Log.i(TAG, "Bluetooth TX ready beep output " + headset.getType()
+                    + ", preferred=" + preferred + ", samples written=" + written);
+            if (written != samples.length) return;
+            AudioTrack track = beepTrack;
+            handler.postDelayed(() -> checkBluetoothTxReadyBeepRoute(track), 50);
+            handler.postDelayed(track::release, 900);
+            beepTrack = null;
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not play Bluetooth TX ready beep", error);
+        } finally {
+            if (beepTrack != null) beepTrack.release();
+        }
+    }
+
+    private void checkBluetoothTxReadyBeepRoute(AudioTrack track) {
+        AudioDeviceInfo routed = track.getRoutedDevice();
+        Log.i(TAG, "Bluetooth TX ready beep routed to "
+                + (routed == null ? "unknown" : routed.getType()));
+        if (routed != null && !isBluetoothHeadset(routed)) track.stop();
+    }
+
+    private AudioDeviceInfo findBluetoothTxBeepOutput(AudioManager audioManager, AudioDeviceInfo routedInput) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AudioDeviceInfo selected = audioManager.getCommunicationDevice();
+            if (selected != null && selected.getType() == routedInput.getType()) return selected;
+            for (AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices()) {
+                if (device.getType() == routedInput.getType()) {
+                    return device;
+                }
+            }
+        }
+        for (AudioDeviceInfo device : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (device.getType() == routedInput.getType()) {
+                return device;
+            }
+        }
+        return null;
+    }
+
+    private void onBluetoothCaptureLost(AudioRecord recorder, int captureSession) {
+        handler.post(() -> {
+            if (isVoiceCaptureSessionActive(recorder, captureSession) && mode == RadioMode.TX) {
+                Log.w(TAG, "Bluetooth microphone disconnected; returning TX to built-in mic");
+                stopVoiceCapture();
+                if (!startVoiceCapture(true)) {
+                    endPtt();
+                }
+            }
+        });
+    }
+
+    private int sendCapturedAudio(AudioRecord recorder, int captureSession, int captureRate,
+            short[] audioBuffer, int samples, short[] radioFrame, int frameSamples) {
+        if (captureRate == AUDIO_SAMPLE_RATE) {
             if (samples == AUDIO_FRAME_SAMPLES && isVoiceCaptureSessionActive(recorder, captureSession)) {
                 sendAudioToESP32(audioBuffer, false);
             }
+            return frameSamples;
         }
+        for (int i = 0; i < samples && isVoiceCaptureSessionActive(recorder, captureSession); i++) {
+            for (int duplicate = 0; duplicate < 2; duplicate++) {
+                radioFrame[frameSamples++] = audioBuffer[i];
+                if (frameSamples == AUDIO_FRAME_SAMPLES) {
+                    sendAudioToESP32(radioFrame, false);
+                    frameSamples = 0;
+                }
+            }
+        }
+        return frameSamples;
     }
 
     private boolean isVoiceCaptureSessionActive(AudioRecord recorder, int captureSession) {
@@ -1111,16 +2285,49 @@ public class RadioAudioService extends Service {
     }
 
     private void stopVoiceCapture() {
-        if (!voiceCaptureActive && audioRecord.get() == null) {
+        if (!voiceCaptureActive && audioRecord.get() == null && !bluetoothCaptureNegotiating) {
             return;
         }
         voiceCaptureActive = false;
+        bluetoothCaptureNegotiating = false;
         voiceCaptureSession.incrementAndGet();
+        discardPendingTxAudio();
         releaseAudioRecord();
+        releaseBluetoothCaptureRoute();
+    }
+
+    private void releaseBluetoothCaptureRoute() {
+        if (!bluetoothCaptureRouteActive) {
+            return;
+        }
+        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.clearCommunicationDevice();
+        } else {
+            audioManager.stopBluetoothSco();
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                && audioManager.getMode() == AudioManager.MODE_IN_COMMUNICATION) {
+            audioManager.setMode(previousAudioMode);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AudioDeviceInfo currentDevice = audioManager.getCommunicationDevice();
+            Log.i(TAG, "Cleared Bluetooth microphone request; audio mode " + audioManager.getMode()
+                    + ", communication device type "
+                    + (currentDevice == null ? "none" : currentDevice.getType()));
+        } else {
+            Log.i(TAG, "Stopped Bluetooth SCO; audio mode " + audioManager.getMode());
+        }
+        bluetoothCaptureRouteActive = false;
+        bluetoothCaptureUsesSco = false;
     }
 
     private void releaseAudioRecord() {
         AudioRecord recorder = audioRecord.getAndSet(null);
+        releaseRecorder(recorder);
+    }
+
+    private void releaseRecorder(AudioRecord recorder) {
         if (recorder == null) {
             return;
         }
@@ -1134,158 +2341,877 @@ public class RadioAudioService extends Service {
 
     public void reconnectViaUSB() {
         Log.i(TAG, connectLog("reconnectViaUSB(): clearing pending state for next attempt"));
-        usbPermissionRequestPending = false;
         // Re-plug is an explicit user/device action; allow connection attempts again.
         radioMissingNotified = false;
+        usbPermissionDeniedDeviceId = null;
+        handler.post(() -> {
+            lastConnectionError = null;
+            reconcileConnections();
+        });
     }
 
-    public void renegotiateAfterFlashing() {
-        Log.i(TAG, connectLog("renegotiateAfterFlashing(): closing port and resetting state before renegotiation"));
-        closePortAndReset();
-        reconnectViaUSB();
+    public void renegotiateAfterFlashing(boolean success) {
+        RadioTransport transport = activeTransport.get();
+        if (mode != RadioMode.FLASHING || !(transport instanceof UsbSerialRadioTransport)) {
+            return;
+        }
+        UsbFlasherTransport flash = ((UsbSerialRadioTransport) transport).getFlasherTransport();
+        if (!success && firmwareTask != null) {
+            firmwareTask.cancel(true);
+        }
+        // Cancellation requests an interrupt but does not wait for the USB worker to exit.
+        firmwareExecutor.execute(() -> {
+            try {
+                if (!success && activeTransport.get() == transport) {
+                    flash.resetAfterCancellation();
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Could not reset ESP32 after cancelling firmware flash", error);
+            } finally {
+                handler.post(() -> {
+                    if (activeTransport.get() != transport) {
+                        return;
+                    }
+                    firmwareTask = null;
+                    closePortAndReset();
+                    setMode(RadioMode.STARTUP);
+                    reconnectViaUSB();
+                });
+            }
+        });
     }
 
     public void onUsbPermissionDenied() {
-        Log.w(TAG, connectLog("USB permission denied by system dialog"));
-        usbPermissionRequestPending = false;
-        radioMissing();
+        handler.post(() -> handleUsbPermissionResult(pendingUsbPermissionDeviceId, false));
+    }
+
+    public LiveData<RadioConnectionState> getConnectionState() {
+        return connectionState;
+    }
+
+    /**
+     * Consumes the last connection error. The Connect radio screen shows it once as a transient
+     * snackbar, so a stale error must not become the screen's permanent status text.
+     */
+    public void clearConnectionError() {
+        handler.post(() -> {
+            if (lastConnectionError != null) {
+                lastConnectionError = null;
+                scheduleConnectionStatePublish();
+            }
+        });
+    }
+
+    /** The user chooses the simulator, which then is the radio until another one is chosen. */
+    public void connectSimulator() {
+        handler.post(() -> {
+            simulator.choose(true);
+            connectSimulatorInternal();
+        });
+    }
+
+    /** Back to the real radios. */
+    public void disconnectSimulator() {
+        handler.post(() -> {
+            simulator.choose(false);
+            if (simulator.isConnected()) {
+                radioMissing();
+            } else {
+                scheduleConnectionStatePublish();
+            }
+        });
+    }
+
+    private void connectSimulatorInternal() {
+        if (activeTransport.get() != null) {
+            closePortAndReset();
+        }
+        setMode(RadioMode.STARTUP);
+        clearRadioTypeAndLimits();
+        lastConnectionError = null;
+        firmwareStatusByDevice.put(SimulatorRadioTransport.ID, FirmwareStatus.UNKNOWN);
+        nvsStatusByDevice.put(SimulatorRadioTransport.ID, NvsStatus.UNKNOWN);
+        setAprsSimulated(true);
+        RadioTransport transport = simulator.open(getString(R.string.simulator));
+        activeTransport.set(transport);
+        transport.start(createTransportListener(transport));
+        updateForegroundNotification(getString(R.string.simulator_detail));
+        scheduleConnectionStatePublish();
+    }
+
+    public void setBleScanForeground(boolean foreground) {
+        handler.post(() -> {
+            connectScreenOpen = foreground;
+            if (bleScanner != null) {
+                bleScanner.setForeground(foreground);
+            }
+        });
+    }
+
+    public void connectUsb(String deviceId) {
+        if (deviceId == null) {
+            return;
+        }
+        handler.post(() -> {
+            suppressedBleAddresses.clear();
+            suppressedBleLastSeen.clear();
+            usbPermissionDeniedDeviceId = null;
+            connectUsbInternal(deviceId);
+        });
+    }
+
+    public void connectBle(String address) {
+        if (address == null) {
+            return;
+        }
+        handler.post(() -> {
+            suppressedBleAddresses.remove(address);
+            suppressedBleLastSeen.remove(address);
+            simulator.choose(false);
+            connectBleInternal(address);
+        });
+    }
+
+    public void pairBle(String address) {
+        if (address == null) {
+            return;
+        }
+        handler.post(() -> {
+            String name = bleScanner != null ? bleScanner.getDisplayName(address) : address;
+            pairedRadios = Collections.unmodifiableList(
+                    withPairedRadio(pairedRadios, address, name));
+            suppressedBleAddresses.remove(address);
+            suppressedBleLastSeen.remove(address);
+            persistPairedRadios();
+            simulator.choose(false);
+            connectBleInternal(address);
+        });
+    }
+
+    public void forgetBle(String address) {
+        if (address == null) {
+            return;
+        }
+        handler.post(() -> {
+            pairedRadios = Collections.unmodifiableList(withoutPairedRadio(pairedRadios, address));
+            firmwareStatusByDevice.remove(address);
+            nvsStatusByDevice.remove(address);
+            persistPairedRadios();
+            if (isActiveBle(address)) {
+                radioMissing();
+            } else {
+                scheduleConnectionStatePublish();
+            }
+        });
+    }
+
+    public void disconnectBle() {
+        handler.post(() -> {
+            RadioTransport transport = activeTransport.get();
+            if (transport != null && transport.getLinkType() == RadioLinkType.BLE) {
+                suppressedBleAddresses.add(transport.getDeviceId());
+                suppressedBleLastSeen.put(transport.getDeviceId(),
+                        android.os.SystemClock.elapsedRealtime());
+                radioMissing();
+            }
+        });
+    }
+
+    public String getActiveRadioLabel() {
+        RadioTransport transport = activeTransport.get();
+        if (transport == null) {
+            return null;
+        }
+        if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+            return displayNameForTransport(transport);
+        }
+        return displayNameForTransport(transport)
+                + (transport.getLinkType() == RadioLinkType.USB ? " (USB)" : " (BT)");
+    }
+
+    private String displayNameForTransport(RadioTransport transport) {
+        if (transport == null) {
+            return "";
+        }
+        if (transport.getLinkType() == RadioLinkType.USB) {
+            return usbDisplayNameForId(transport.getDeviceId());
+        }
+        if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+            return getString(R.string.simulator);
+        }
+        String name = radioNameByDeviceId.get(transport.getDeviceId());
+        if (name != null && !name.isEmpty()) {
+            return name;
+        }
+        return transport.getDisplayName();
+    }
+
+    private String usbDisplayNameForId(String deviceId) {
+        return usbDisplayNameForName(getString(R.string.kv4p_ht),
+                radioNameByDeviceId.get(deviceId), pairedRadios);
+    }
+
+    static String usbDisplayNameForName(String fallback, String name,
+            List<PairedRadio> pairedRadios) {
+        if (name == null || name.isEmpty()) {
+            return fallback;
+        }
+        // USB and BLE radios share the same HELLO device name. Reusing a paired BLE
+        // radio's stored name keeps the two transports labelled identically.
+        PairedRadio paired = pairedRadioForName(pairedRadios, name);
+        if (paired != null && !paired.getName().isEmpty()) {
+            return paired.getName();
+        }
+        return name;
+    }
+
+    private static PairedRadio pairedRadioForName(List<PairedRadio> radios, String name) {
+        if (radios == null || name == null || name.isEmpty()) {
+            return null;
+        }
+        for (PairedRadio radio : radios) {
+            if (name.equals(radio.getName())) {
+                return radio;
+            }
+        }
+        return null;
+    }
+
+    public boolean hasActiveConnection() {
+        return activeTransport.get() != null;
     }
 
     private boolean isConnectionReady() {
+        RadioTransport transport = activeTransport.get();
         return hostToEsp32 != null
-            && activeTransport != null
-            && activeTransport.isReady();
+            && transport != null
+            && transport.isReady();
     }
 
     private void closePortAndReset() {
+        if (mode == RadioMode.TX) {
+            setMode(RadioMode.STARTUP); // Unkeys while the sender is still there.
+        }
         waitingForHello = false;
         cancelHelloTimeout();
         abandonAudioFocus();
+        if (physicalPttOwned) {
+            physicalPttOwned = false;
+            callbacks.forcedPttEnd();
+        }
         radioModule.detachSender();
         hostToEsp32 = null;
-        RadioTransport transport = activeTransport;
-        activeTransport = null;
+        // What the radio was busy with is gone with the link.
+        settingsRejected = false;
+        offChannelPacketSequence = -1;
+        packetOnAir = false;
+        pttFromSequence = Integer.MAX_VALUE;
+        connectingDeviceId = null;
+        connectingLink = RadioLinkType.NONE;
+        RadioTransport transport = activeTransport.getAndSet(null);
         if (transport != null) {
+            radioNameByDeviceId.remove(transport.getDeviceId());
             try {
                 transport.close();
             } catch (Exception ignored) {
                 // Best-effort cleanup during teardown.
             }
+            if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+                simulator.closed();
+                setAprsSimulated(false);
+            }
         }
+        scheduleConnectionStatePublish();
     }
 
     private void reconcileConnections() {
         handler.post(this::tickPositionBeacon);
+        if (simulator.isLoading()) {
+            return; // The choice of radio is not known yet.
+        }
         activeUsbConnectAttemptId = ++usbConnectAttemptSeq;
-        Log.d(TAG, connectLog("reconcileConnections(): state=" + connectionStateSummary()));
-        Optional<UsbDevice> device = usbManager.getDeviceList().values().stream()
-            .filter(this::isESP32Device)
-            .findFirst();
-        if (isConnectionReady()) {
+        pruneBleSuppressions();
+        ConnectionPolicy.Input input = buildPolicyInput();
+        ConnectionPolicy.Decision decision = ConnectionPolicy.decide(input);
+        String summary = connectionStateSummary();
+        // This runs every 500 ms; only log when something actually changes so logcat stays usable.
+        if (decision.hasAction() || !summary.equals(lastReconcileLogSummary)) {
+            Log.d(TAG, connectLog("reconcileConnections(): state=" + summary
+                    + ",decision=" + decision.hasAction()));
+            lastReconcileLogSummary = summary;
+        }
+        applyConnectionDecision(decision);
+        // With no USB radio and no active connection, tell the UI the radio is missing so it can
+        // prompt the user to plug it in. This also covers the initial app launch case.
+        if (input.activeDevice == null && !input.connecting && !input.simulatorChosen
+                && (input.usbDevices == null || input.usbDevices.isEmpty())) {
+            notifyRadioMissing();
+        }
+        scheduleConnectionStatePublish();
+    }
+
+    private ConnectionPolicy.Input buildPolicyInput() {
+        ConnectionPolicy.Input input = new ConnectionPolicy.Input();
+        input.bluetoothReady = bleScanner != null && bleScanner.isBluetoothReady();
+        input.scanning = bleScanner != null && bleScanner.isEnabled();
+        input.connecting = connectingDeviceId != null;
+        input.connectingLink = connectingLink;
+        RadioDeviceInfo activeDevice = buildActiveDeviceInfo();
+        input.activeDevice = activeDevice;
+        input.activeDeviceUnusable = activeDevice != null
+                && activeDevice.isFirmwareUpdateRequired();
+        input.usbDevices = buildUsbDeviceInfos();
+        input.visibleBleDevices = buildVisibleBleDeviceInfos();
+        input.pairedAddresses = pairedAddresses();
+        input.suppressedAddresses = new HashSet<>(suppressedBleAddresses);
+        input.simulatorChosen = simulator.isChosen();
+        input.simulatorHeld = simulator.isHeld();
+        input.scanForeground = connectScreenOpen;
+        return input;
+    }
+
+    private void applyConnectionDecision(ConnectionPolicy.Decision decision) {
+        if (!decision.hasAction()) {
             return;
         }
-        if (device.isPresent()) {
-            if (activeTransport instanceof BleKissRadioTransport) {
+        if (decision.cancelBleAttempt) {
+            RadioTransport transport = activeTransport.get();
+            if (transport != null && transport.getLinkType() == RadioLinkType.BLE) {
                 closePortAndReset();
             }
-            setMode(RadioMode.STARTUP);
-            clearRadioTypeAndLimits();
-            Log.d(TAG, connectLog("reconcileConnections(): found ESP32 USB device"));
-            callbacks.hideSnackBar();
-            setupSerialConnection();
+        }
+        if (decision.stopScan && bleScanner != null) {
+            bleScanner.stop();
+        }
+        if (decision.connectSimulator) {
+            connectSimulatorInternal();
             return;
         }
-        if (activeTransport == null) {
-            setMode(RadioMode.STARTUP);
-            clearRadioTypeAndLimits();
-            notifyRadioMissing();
-            Log.d(TAG, connectLog("reconcileConnections(): no USB device; starting BLE discovery"));
-            attemptBleConnect();
+        if (decision.connectUsbId != null) {
+            connectUsbInternal(decision.connectUsbId);
+            return;
+        }
+        if (decision.connectBleAddress != null) {
+            connectBleInternal(decision.connectBleAddress);
+            return;
+        }
+        if (decision.startScan && bleScanner != null) {
+            bleScanner.start();
         }
     }
 
-    private boolean isESP32Device(UsbDevice device) {
-        int vendorId = device.getVendorId();
-        int productId = device.getProductId();
-        Log.d(TAG, String.format("Checking USB device: vendorId=%d, productId=%d, product=\"%s\"",
-            vendorId, productId, device.getProductName()));
-        for (int i = 0; i < ESP32_VENDOR_IDS.length; i++) {
-            if (vendorId == ESP32_VENDOR_IDS[i] && productId == ESP32_PRODUCT_IDS[i]) {
+    private void connectUsbInternal(String deviceId) {
+        if (deviceId != null && deviceId.equals(usbPermissionDeniedDeviceId)) {
+            // Don't keep re-prompting after the user denied access; wait for a manual retry or
+            // a re-plug, both of which clear this marker.
+            return;
+        }
+        UsbSerialDriver driver = findUsbDriver(deviceId);
+        if (driver == null) {
+            failConnection("USB radio not found");
+            return;
+        }
+        if (usbManager == null || !usbManager.hasPermission(driver.getDevice())) {
+            requestUsbPermission(driver);
+            return;
+        }
+        openUsbDriver(driver);
+    }
+
+    private void requestUsbPermission(UsbSerialDriver driver) {
+        UsbDevice device = driver.getDevice();
+        String deviceId = device.getDeviceName();
+        pendingUsbPermissionDeviceId = deviceId;
+        connectingDeviceId = deviceId;
+        connectingLink = RadioLinkType.USB;
+        lastConnectionError = null;
+        if (bleScanner != null) {
+            bleScanner.stop();
+        }
+        Log.i(TAG, connectLog("requestUsbPermission(): requesting permission for " + deviceId));
+        Intent permissionIntent = new Intent(ACTION_USB_PERMISSION)
+                .setPackage(getPackageName());
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
+            this,
+            deviceId.hashCode(),
+            permissionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        if (usbManager != null) {
+            usbManager.requestPermission(device, pendingIntent);
+        }
+        scheduleConnectionStatePublish();
+    }
+
+    private void openUsbDriver(UsbSerialDriver driver) {
+        UsbDevice device = driver.getDevice();
+        String deviceId = device.getDeviceName();
+        // Only now: until here, as while Android asks for permission, the simulator stays.
+        simulator.choose(false);
+        RadioTransport current = activeTransport.get();
+        if (current != null) {
+            closePortAndReset();
+        }
+        setMode(RadioMode.STARTUP);
+        clearRadioTypeAndLimits();
+        lastConnectionError = null;
+        connectingDeviceId = deviceId;
+        connectingLink = RadioLinkType.USB;
+        if (bleScanner != null) {
+            bleScanner.stop();
+        }
+        firmwareStatusByDevice.put(deviceId, FirmwareStatus.UNKNOWN);
+        nvsStatusByDevice.put(deviceId, NvsStatus.UNKNOWN);
+        UsbDeviceConnection connection = usbManager != null ? usbManager.openDevice(device) : null;
+        if (connection == null) {
+            failConnection("Could not open USB radio");
+            return;
+        }
+        UsbSerialPort serialPort = driver.getPorts().get(0);
+        Log.d(TAG, connectLog("openUsbDriver(): serialPort=" + serialPort));
+        try {
+            serialPort.open(connection);
+            serialPort.setParameters(115200, 8, UsbSerialPort.STOPBITS_1,
+                    UsbSerialPort.PARITY_NONE);
+        } catch (Exception error) {
+            Log.w(TAG, connectLog("openUsbDriver(): couldn't open USB serial port"), error);
+            try {
+                serialPort.close();
+            } catch (Exception ignored) {
+                // Best-effort cleanup after a partial open.
+            }
+            failConnection("Could not open USB radio");
+            return;
+        }
+        try { // These settings needed for better data transfer on Adafruit QT Py ESP32-S2
+            serialPort.setRTS(true);
+            serialPort.setDTR(true);
+        } catch (Exception ignored) {
+            // Ignore, may not be supported on all devices.
+        }
+        RadioTransport transport = new UsbSerialRadioTransport(serialPort, handler, deviceId,
+                usbDisplayName(device));
+        activeTransport.set(transport);
+        transport.start(createTransportListener(transport));
+        scheduleConnectionStatePublish();
+    }
+
+    private void connectBleInternal(String address) {
+        BleRadioScanner.ScanEntry entry = bleScanner != null ? bleScanner.find(address) : null;
+        if (entry == null) {
+            failConnection("Bluetooth radio not found");
+            return;
+        }
+        RadioTransport current = activeTransport.get();
+        if (current != null) {
+            closePortAndReset();
+        }
+        setMode(RadioMode.STARTUP);
+        clearRadioTypeAndLimits();
+        lastConnectionError = null;
+        connectingDeviceId = address;
+        connectingLink = RadioLinkType.BLE;
+        bleScanner.stop();
+        firmwareStatusByDevice.put(address, FirmwareStatus.UNKNOWN);
+        nvsStatusByDevice.put(address, NvsStatus.UNKNOWN);
+        RadioTransport transport = new BleKissRadioTransport(this, handler,
+                entry.getDevice(), address, entry.getName());
+        activeTransport.set(transport);
+        transport.start(createTransportListener(transport));
+        scheduleConnectionStatePublish();
+    }
+
+    private void handleUsbPermissionResult(String deviceId, boolean granted) {
+        if (deviceId == null || !deviceId.equals(pendingUsbPermissionDeviceId)) {
+            return;
+        }
+        pendingUsbPermissionDeviceId = null;
+        if (!granted) {
+            usbPermissionDeniedDeviceId = deviceId;
+            failConnection("USB permission denied");
+            return;
+        }
+        usbPermissionDeniedDeviceId = null;
+        connectUsbInternal(deviceId);
+    }
+
+    private void failConnection(String message) {
+        DiagnosticLog.fail("connection", message);
+        connectingDeviceId = null;
+        connectingLink = RadioLinkType.NONE;
+        lastConnectionError = message;
+        if (simulator.isConnected()) {
+            scheduleConnectionStatePublish(); // Another radio failed; the simulator goes on.
+            return;
+        }
+        radioMissing();
+    }
+
+    private final BroadcastReceiver usbPermissionReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!ACTION_USB_PERMISSION.equals(intent.getAction())) {
+                return;
+            }
+            boolean granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
+            UsbDevice device = usbDeviceExtra(intent);
+            String deviceId = device != null ? device.getDeviceName()
+                    : pendingUsbPermissionDeviceId;
+            handleUsbPermissionResult(deviceId, granted);
+        }
+    };
+
+    @SuppressWarnings("deprecation")
+    private UsbDevice usbDeviceExtra(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice.class);
+        }
+        return intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+    }
+
+    private void initializePairedRadios() {
+        connectionStoreExecutor = Executors.newSingleThreadExecutor();
+        if (dataFromNewerVersion) return;
+        try {
+            AppDatabase database = AppDatabase.getInstance(getApplicationContext());
+            pairedRadioStore = new RoomPairedRadioStore(database);
+            simulator.load(connectionStoreExecutor, database, this::scheduleConnectionStatePublish);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Unable to open paired radio storage", error);
+            return;
+        }
+        connectionStoreExecutor.execute(() -> {
+            List<PairedRadio> loaded;
+            try {
+                loaded = pairedRadioStore.getAll();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Unable to load paired radios", error);
+                return;
+            }
+            handler.post(() -> {
+                pairedRadios = Collections.unmodifiableList(new ArrayList<>(loaded));
+                scheduleConnectionStatePublish();
+            });
+        });
+    }
+
+    private void persistPairedRadios() {
+        List<PairedRadio> snapshot = new ArrayList<>(pairedRadios);
+        PairedRadioStore store = pairedRadioStore;
+        ExecutorService executor = connectionStoreExecutor;
+        if (store == null || executor == null) {
+            return;
+        }
+        try {
+            executor.execute(() -> {
+                try {
+                    store.saveAll(snapshot);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Unable to save paired radios", error);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            Log.d(TAG, "Ignoring paired radio save after service shutdown", error);
+        }
+    }
+
+    private List<PairedRadio> withPairedRadio(List<PairedRadio> current, String address,
+            String name) {
+        List<PairedRadio> result = new ArrayList<>(current);
+        for (int i = 0; i < result.size(); i++) {
+            PairedRadio existing = result.get(i);
+            if (existing.getAddress().equals(address)) {
+                String nextName = name == null || name.isEmpty() ? existing.getName() : name;
+                result.set(i, new PairedRadio(address, nextName));
+                return result;
+            }
+        }
+        result.add(new PairedRadio(address, name));
+        return result;
+    }
+
+    private List<PairedRadio> withoutPairedRadio(List<PairedRadio> current, String address) {
+        List<PairedRadio> result = new ArrayList<>();
+        for (PairedRadio radio : current) {
+            if (!radio.getAddress().equals(address)) {
+                result.add(radio);
+            }
+        }
+        return result;
+    }
+
+    private Set<String> pairedAddresses() {
+        Set<String> result = new HashSet<>();
+        for (PairedRadio radio : pairedRadios) {
+            result.add(radio.getAddress());
+        }
+        return result;
+    }
+
+    private boolean isPaired(String address) {
+        for (PairedRadio radio : pairedRadios) {
+            if (radio.getAddress().equals(address)) {
                 return true;
             }
         }
         return false;
     }
 
-    /**
-     * Sets up the USB serial connection to the ESP32, and starts listening for data.
-     * If no ESP32 is found, it will call radioMissing() on the callbacks.
-     */
-    public void setupSerialConnection() {
-        Log.d(TAG, connectLog("setupSerialConnection(): begin"));
-        // Find all available drivers from attached devices.
-        UsbManager manager = (UsbManager) getSystemService(Context.USB_SERVICE);
-        List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
-        if (availableDrivers.isEmpty()) {
-            Log.d(TAG, connectLog("setupSerialConnection(): no available USB drivers"));
-            radioMissing();
-            return;
-        }
-        // Open a connection to the first available driver.
-        UsbSerialDriver driver = availableDrivers.get(0);
-        if (!manager.hasPermission(driver.getDevice())) {
-            if (usbPermissionRequestPending) {
-                Log.d(TAG, connectLog("setupSerialConnection(): USB permission request already pending"));
-                return;
-            }
-            Log.i(TAG, connectLog("setupSerialConnection(): requesting USB permission"));
-            usbPermissionRequestPending = true;
-            PendingIntent permissionIntent = PendingIntent.getBroadcast(
-                this,
-                0,
-                new Intent(ACTION_USB_PERMISSION),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-            );
-            manager.requestPermission(driver.getDevice(), permissionIntent);
-            return;
-        }
-        usbPermissionRequestPending = false;
-        UsbDeviceConnection connection = manager.openDevice(driver.getDevice());
-        if (connection == null) {
-            Log.w(TAG, connectLog("setupSerialConnection(): couldn't open USB device"));
-            radioMissing();
-            return;
-        }
-        UsbSerialPort serialPort = driver.getPorts().get(0); // Most devices have just one port (port 0)
-        Log.d(TAG, connectLog("setupSerialConnection(): serialPort=" + serialPort));
-        try {
-            serialPort.open(connection);
-            serialPort.setParameters(115200, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-        } catch (Exception e) {
-            Log.w(TAG, connectLog("setupSerialConnection(): couldn't open USB serial port"), e);
-            try {
-                serialPort.close();
-            } catch (Exception ignored) {
-                // Best-effort cleanup after a partial open.
-            }
-            radioMissing();
-            return;
-        }
-        try { // These settings needed for better data transfer on Adafruit QT Py ESP32-S2
-            serialPort.setRTS(true);
-            serialPort.setDTR(true);
-        } catch (Exception e) {
-            // Ignore, may not be supported on all devices.
-        }
-        RadioTransport transport = new UsbSerialRadioTransport(serialPort, handler);
-        activeTransport = transport;
-        transport.start(createTransportListener(transport));
+    private boolean isActiveBle(String address) {
+        RadioTransport transport = activeTransport.get();
+        return transport != null
+                && transport.getLinkType() == RadioLinkType.BLE
+                && transport.getDeviceId().equals(address);
     }
 
-    private void attemptBleConnect() {
-        RadioTransport transport = new BleKissRadioTransport(this, handler);
-        activeTransport = transport;
-        transport.start(createTransportListener(transport));
+    private boolean isActiveUsb(String deviceId) {
+        RadioTransport transport = activeTransport.get();
+        return transport != null
+                && transport.getLinkType() == RadioLinkType.USB
+                && transport.getDeviceId().equals(deviceId);
+    }
+
+    private void pruneBleSuppressions() {
+        if (suppressedBleAddresses.isEmpty()) {
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        List<String> expired = new ArrayList<>();
+        for (String address : suppressedBleAddresses) {
+            if (bleScanner != null && bleScanner.find(address) != null) {
+                suppressedBleLastSeen.put(address, now);
+                continue;
+            }
+            Long lastSeen = suppressedBleLastSeen.get(address);
+            if (lastSeen == null || now - lastSeen > BLE_SUPPRESSION_GRACE_MS) {
+                expired.add(address);
+            }
+        }
+        for (String address : expired) {
+            suppressedBleAddresses.remove(address);
+            suppressedBleLastSeen.remove(address);
+        }
+    }
+
+    private List<UsbSerialDriver> findSupportedUsbDrivers() {
+        UsbManager manager = usbManager;
+        if (manager == null) {
+            return Collections.emptyList();
+        }
+        List<UsbSerialDriver> result = new ArrayList<>();
+        for (UsbSerialDriver driver : UsbSerialProber.getDefaultProber().findAllDrivers(manager)) {
+            if (isESP32Device(driver.getDevice())) {
+                result.add(driver);
+            }
+        }
+        return result;
+    }
+
+    private UsbSerialDriver findUsbDriver(String deviceId) {
+        for (UsbSerialDriver driver : findSupportedUsbDrivers()) {
+            if (driver.getDevice().getDeviceName().equals(deviceId)) {
+                return driver;
+            }
+        }
+        return null;
+    }
+
+    private List<RadioDeviceInfo> buildUsbDeviceInfos() {
+        List<RadioDeviceInfo> result = new ArrayList<>();
+        for (UsbSerialDriver driver : findSupportedUsbDrivers()) {
+            UsbDevice device = driver.getDevice();
+            String deviceId = device.getDeviceName();
+            boolean connected = isActiveUsb(deviceId);
+            boolean connecting = deviceId.equals(connectingDeviceId)
+                    && connectingLink == RadioLinkType.USB;
+            result.add(new RadioDeviceInfo(RadioDeviceInfo.Kind.USB, deviceId,
+                    usbDisplayNameForId(deviceId), usbDetail(device), false, connected, connecting,
+                    true, firmwareStatus(deviceId), 0));
+        }
+        result.sort(java.util.Comparator
+                .comparing((RadioDeviceInfo device) -> !device.isConnected())
+                .thenComparing(RadioDeviceInfo::getName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(RadioDeviceInfo::getId));
+        return result;
+    }
+
+    private List<RadioDeviceInfo> buildVisibleBleDeviceInfos() {
+        if (bleScanner == null) {
+            return Collections.emptyList();
+        }
+        List<RadioDeviceInfo> result = new ArrayList<>();
+        for (BleRadioScanner.ScanEntry entry : bleScanner.getEntries()) {
+            String address = entry.getAddress();
+            result.add(new RadioDeviceInfo(RadioDeviceInfo.Kind.BLE, address, entry.getName(),
+                    "", isPaired(address), isActiveBle(address),
+                    address.equals(connectingDeviceId) && connectingLink == RadioLinkType.BLE,
+                    true, firmwareStatus(address), entry.getRssi()));
+        }
+        return result;
+    }
+
+    private List<RadioDeviceInfo> buildPairedBleDeviceInfos() {
+        List<RadioDeviceInfo> result = new ArrayList<>();
+        for (PairedRadio radio : pairedRadios) {
+            String address = radio.getAddress();
+            BleRadioScanner.ScanEntry entry = bleScanner != null ? bleScanner.find(address) : null;
+            result.add(new RadioDeviceInfo(RadioDeviceInfo.Kind.BLE, address,
+                    entry != null ? entry.getName() : radio.getName(), "", true,
+                    isActiveBle(address),
+                    address.equals(connectingDeviceId) && connectingLink == RadioLinkType.BLE,
+                    entry != null, firmwareStatus(address), entry != null ? entry.getRssi() : 0));
+        }
+        result.sort(java.util.Comparator
+                .comparing((RadioDeviceInfo device) -> !device.isConnected())
+                .thenComparing(RadioDeviceInfo::getName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(RadioDeviceInfo::getId));
+        return result;
+    }
+
+    private List<RadioDeviceInfo> buildDiscoveredBleDeviceInfos() {
+        Set<String> paired = pairedAddresses();
+        Set<String> included = new HashSet<>();
+        List<RadioDeviceInfo> result = new ArrayList<>();
+        if (bleScanner != null) {
+            for (BleRadioScanner.ScanEntry entry : bleScanner.getEntries()) {
+                String address = entry.getAddress();
+                if (paired.contains(address)) {
+                    continue;
+                }
+                included.add(address);
+                result.add(new RadioDeviceInfo(RadioDeviceInfo.Kind.BLE, address,
+                        entry.getName(), "", false, isActiveBle(address),
+                        address.equals(connectingDeviceId) && connectingLink == RadioLinkType.BLE,
+                        true, firmwareStatus(address), entry.getRssi()));
+            }
+        }
+        // A connected radio may no longer be advertising, but it must stay in the list so the
+        // user can disconnect it.
+        RadioTransport transport = activeTransport.get();
+        if (transport != null && transport.getLinkType() == RadioLinkType.BLE) {
+            String address = transport.getDeviceId();
+            if (!paired.contains(address) && !included.contains(address)) {
+                result.add(new RadioDeviceInfo(RadioDeviceInfo.Kind.BLE, address,
+                        displayNameForTransport(transport), "", false, true, false, true,
+                        firmwareStatus(address), 0));
+            }
+        }
+        result.sort(java.util.Comparator
+                .comparing((RadioDeviceInfo device) -> !device.isConnected())
+                .thenComparing(RadioDeviceInfo::getName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(RadioDeviceInfo::getId));
+        return result;
+    }
+
+    private RadioDeviceInfo buildActiveDeviceInfo() {
+        RadioTransport transport = activeTransport.get();
+        if (transport == null) {
+            return null;
+        }
+        if (transport.getLinkType() == RadioLinkType.SIMULATOR) {
+            return buildSimulatorDeviceInfo();
+        }
+        RadioDeviceInfo.Kind kind = transport.getLinkType() == RadioLinkType.BLE
+                ? RadioDeviceInfo.Kind.BLE : RadioDeviceInfo.Kind.USB;
+        String deviceId = transport.getDeviceId();
+        String detail = kind == RadioDeviceInfo.Kind.USB ? usbDetailForId(deviceId) : "";
+        BleRadioScanner.ScanEntry entry = bleScanner != null ? bleScanner.find(deviceId) : null;
+        return new RadioDeviceInfo(kind, deviceId, displayNameForTransport(transport), detail,
+                kind == RadioDeviceInfo.Kind.BLE && isPaired(deviceId), true, false, true,
+                firmwareStatus(deviceId), entry != null ? entry.getRssi() : 0);
+    }
+
+    private RadioDeviceInfo buildSimulatorDeviceInfo() {
+        return new RadioDeviceInfo(RadioDeviceInfo.Kind.SIMULATOR, SimulatorRadioTransport.ID,
+                getString(R.string.simulator), getString(R.string.simulator_detail), false,
+                simulator.isConnected(), false, true, firmwareStatus(SimulatorRadioTransport.ID), 0);
+    }
+
+    private FirmwareStatus firmwareStatus(String deviceId) {
+        return firmwareStatusByDevice.getOrDefault(deviceId, FirmwareStatus.UNKNOWN);
+    }
+
+    private String usbDetailForId(String deviceId) {
+        for (UsbSerialDriver driver : findSupportedUsbDrivers()) {
+            if (driver.getDevice().getDeviceName().equals(deviceId)) {
+                return usbDetail(driver.getDevice());
+            }
+        }
+        return "";
+    }
+
+    private String usbDisplayName(UsbDevice device) {
+        String serial = safeUsbSerial(device);
+        if (serial != null && !serial.isEmpty()) {
+            return serial;
+        }
+        String product = device.getProductName();
+        if (product != null && !product.isEmpty()) {
+            return product;
+        }
+        return String.format(Locale.US, "USB %04X:%04X",
+                device.getVendorId(), device.getProductId());
+    }
+
+    private String usbDetail(UsbDevice device) {
+        String serial = safeUsbSerial(device);
+        String vidPid = String.format(Locale.US, "%04X:%04X",
+                device.getVendorId(), device.getProductId());
+        if (serial != null && !serial.isEmpty() && !serial.equals(usbDisplayName(device))) {
+            return serial + " · " + vidPid;
+        }
+        return vidPid;
+    }
+
+    private String safeUsbSerial(UsbDevice device) {
+        try {
+            return device.getSerialNumber();
+        } catch (SecurityException error) {
+            return null;
+        }
+    }
+
+    private void scheduleConnectionStatePublish() {
+        if (connectionStatePublishScheduled) {
+            return;
+        }
+        connectionStatePublishScheduled = true;
+        handler.postDelayed(() -> {
+            connectionStatePublishScheduled = false;
+            publishConnectionState();
+        }, CONNECTION_STATE_PUBLISH_DELAY_MS);
+    }
+
+    private void publishConnectionState() {
+        RadioConnectionState next = buildConnectionState();
+        if (!next.equals(connectionState.getValue())) {
+            connectionState.setValue(next);
+        }
+    }
+
+    private RadioConnectionState buildConnectionState() {
+        return new RadioConnectionState(
+                buildActiveDeviceInfo(),
+                buildUsbDeviceInfos(),
+                buildPairedBleDeviceInfos(),
+                buildDiscoveredBleDeviceInfos(),
+                bleScanner != null && bleScanner.isEnabled(),
+                bleScanner != null && bleScanner.isBluetoothReady(),
+                bleScanner != null ? bleScanner.getLastError() : null,
+                lastConnectionError,
+                buildSimulatorDeviceInfo(),
+                simulator.isChosen());
+    }
+
+    private boolean isESP32Device(UsbDevice device) {
+        int vendorId = device.getVendorId();
+        int productId = device.getProductId();
+        for (int i = 0; i < ESP32_VENDOR_IDS.length; i++) {
+            if (vendorId == ESP32_VENDOR_IDS[i] && productId == ESP32_PRODUCT_IDS[i]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private RadioTransport.Listener createTransportListener(RadioTransport transport) {
@@ -1297,30 +3223,44 @@ public class RadioAudioService extends Service {
 
             @Override
             public void onReady() {
-                if (activeTransport != transport) {
+                if (activeTransport.get() != transport) {
                     return;
                 }
+                connectingDeviceId = null;
+                connectingLink = RadioLinkType.NONE;
+                lastConnectionError = null;
+                firmwareStatusByDevice.put(transport.getDeviceId(), FirmwareStatus.UNKNOWN);
+                nvsStatusByDevice.put(transport.getDeviceId(), NvsStatus.UNKNOWN);
+                radioNameByDeviceId.remove(transport.getDeviceId());
                 callbacks.hideSnackBar();
                 hostToEsp32 = new Protocol.Sender(transport::writeAsync);
                 radioModule.attachSender(hostToEsp32);
                 Log.i(TAG, connectLog(transport.getName() + " connected; starting handshake"));
                 startProtocolHandshake();
+                scheduleConnectionStatePublish();
             }
 
             @Override
             public void onDisconnected() {
-                if (activeTransport == transport) {
+                if (activeTransport.get() == transport) {
                     Log.i(TAG, connectLog(transport.getName() + " disconnected"));
+                    lastConnectionError = null;
                     radioMissing();
                 }
             }
 
             @Override
             public void onError(Exception error) {
-                if (activeTransport == transport) {
+                if (activeTransport.get() == transport) {
                     Log.w(TAG, connectLog(transport.getName() + " transport error"), error);
                     if (audioTrack != null) {
                         audioTrack.stop();
+                    }
+                    lastConnectionError = "Connection failed";
+                    if (transport.getLinkType() == RadioLinkType.BLE) {
+                        suppressedBleAddresses.add(transport.getDeviceId());
+                        suppressedBleLastSeen.put(transport.getDeviceId(),
+                                android.os.SystemClock.elapsedRealtime());
                     }
                     radioMissing();
                 }
@@ -1359,6 +3299,7 @@ public class RadioAudioService extends Service {
             }
             waitingForHello = false;
             Log.w(TAG, handshakeLog(handshakeId, "waitForHello(): timed out after " + HELLO_TIMEOUT_MS + "ms"));
+            markActiveFirmwareStatus(FirmwareStatus.MISSING);
             setMode(RadioMode.BAD_FIRMWARE);
             callbacks.missingFirmware();
         };
@@ -1390,7 +3331,9 @@ public class RadioAudioService extends Service {
     private void validateHello(int handshakeId, Optional<Protocol.Hello> hello) {
         if (!hello.isPresent()) {
             Log.e(TAG, handshakeLog(handshakeId, "HELLO missing valid Hello payload; firmware upgrade required"));
-            callbacks.outdatedFirmware(0);
+            DiagnosticLog.fail("connection", "HELLO without a readable payload");
+            markActiveFirmwareStatus(FirmwareStatus.OUTDATED);
+            callbacks.incorrectFirmware(0);
             setMode(RadioMode.BAD_FIRMWARE);
             return;
         }
@@ -1398,8 +3341,16 @@ public class RadioAudioService extends Service {
         Protocol.Hello helloPayload = hello.get();
         Protocol.FirmwareVersion version = helloPayload.getVersion();
         Log.d(TAG, handshakeLog(handshakeId, "hello=" + helloPayload));
-        if (version.getVer() < FirmwareUtils.PACKAGED_FIRMWARE_VER) {
-            callbacks.outdatedFirmware(version.getVer());
+        String firmware = version.getVer() + ", " + version.getModuleType();
+        DiagnosticLog.log("connection", "HELLO, firmware " + firmware
+            + ", module " + version.getRadioModuleStatus());
+        DiagnosticLog.rememberFirmware(firmware);
+
+        // Our firmware is not backwards or forwards compatible, so ensure radio has
+        // the exact required firmware version for this app version.
+        if (version.getVer() != FirmwareUtils.PACKAGED_FIRMWARE_VER) {
+            markActiveFirmwareStatus(FirmwareStatus.OUTDATED);
+            callbacks.incorrectFirmware(version.getVer());
             setMode(RadioMode.BAD_FIRMWARE);
             return;
         }
@@ -1421,6 +3372,7 @@ public class RadioAudioService extends Service {
         // Turn off scanning if it was on (e.g. if radio was unplugged briefly and reconnected)
         setScanning(false);
         radioConnected();
+        updateNvsStatus(version);
     }
 
     private String handshakeLog(int handshakeId, String message) {
@@ -1439,11 +3391,13 @@ public class RadioAudioService extends Service {
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release(); // Don't keep screen on
         }
+        scheduleConnectionStatePublish();
     }
 
     private void notifyRadioMissing() {
         if (!radioMissingNotified) {
             radioMissingNotified = true;
+            DiagnosticLog.log("connection", "no radio");
             callbacks.radioMissing(); // Notify UI only on transition into missing state
         }
     }
@@ -1457,11 +3411,13 @@ public class RadioAudioService extends Service {
     }
 
     private String connectionStateSummary() {
+        RadioTransport transport = activeTransport.get();
         return "mode=" + mode
             + ",hostToEsp32=" + (hostToEsp32 != null)
-            + ",activeTransport=" + (activeTransport != null ? activeTransport.getName() : "null")
-            + ",activeTransportReady=" + (activeTransport != null && activeTransport.isReady())
-            + ",usbPermissionPending=" + usbPermissionRequestPending
+            + ",activeTransport=" + (transport != null ? transport.getName() : "null")
+            + ",activeTransportReady=" + (transport != null && transport.isReady())
+            + ",usbPermissionPending=" + (pendingUsbPermissionDeviceId != null)
+            + ",connecting=" + connectingDeviceId
             + ",radioMissingNotified=" + radioMissingNotified;
     }
 
@@ -1488,8 +3444,61 @@ public class RadioAudioService extends Service {
 
     public void handleHello(Protocol.Hello hello) {
         radioModule.seedFirmwareVersion(hello.getVersion());
+        markActiveFirmwareStatus(FirmwareStatus.OK);
         callbacks.setRadioType(getRadioType());
         updateTxLimitsForBand();
+
+        String name = hello.getName();
+        if (name == null || name.isEmpty()) {
+            return;
+        }
+        RadioTransport transport = activeTransport.get();
+        if (transport == null) {
+            return;
+        }
+        String deviceId = transport.getDeviceId();
+        radioNameByDeviceId.put(deviceId, name);
+        if (transport.getLinkType() == RadioLinkType.BLE && isPaired(deviceId)) {
+            List<PairedRadio> updated = withPairedRadio(pairedRadios, deviceId, name);
+            if (!updated.equals(pairedRadios)) {
+                pairedRadios = Collections.unmodifiableList(updated);
+                persistPairedRadios();
+            }
+        }
+        scheduleConnectionStatePublish();
+    }
+
+    private void markActiveFirmwareStatus(FirmwareStatus status) {
+        RadioTransport transport = activeTransport.get();
+        if (transport == null) {
+            return;
+        }
+        firmwareStatusByDevice.put(transport.getDeviceId(), status);
+        scheduleConnectionStatePublish();
+    }
+
+    private void updateNvsStatus(Protocol.FirmwareVersion version) {
+        NvsStatus status = nvsStatusFromVersion(version);
+        markActiveNvsStatus(status);
+        if (status == NvsStatus.MISSING) {
+            callbacks.nvsConfigMissing();
+        }
+    }
+
+    static NvsStatus nvsStatusFromVersion(Protocol.FirmwareVersion version) {
+        if (version == null || !version.isHasNvsStatus()) {
+            return NvsStatus.UNKNOWN;
+        }
+        return version.isNvsMissing() ? NvsStatus.MISSING : NvsStatus.OK;
+    }
+
+    private void markActiveNvsStatus(NvsStatus status) {
+        RadioTransport transport = activeTransport.get();
+        if (transport == null) {
+            return;
+        }
+        nvsStatusByDevice.put(transport.getDeviceId(), status);
+        scheduleConnectionStatePublish();
     }
 
     public void updateTxLimitsForBand() {
@@ -1585,11 +3594,13 @@ public class RadioAudioService extends Service {
                     radioModule.endUpdate();
                 }
             }
+            DiagnosticLog.log("scan", "stopped");
             scanBaseSquelch = -1;
             if (goToRxMode) {
                 setMode(RadioMode.RX);
             }
         } else { // Start scanning
+            DiagnosticLog.log("scan", "started");
             scanBaseSquelch = radioModule.getDesiredSquelch();
             setMode(RadioMode.SCAN);
             nextScan();
@@ -1609,6 +3620,7 @@ public class RadioAudioService extends Service {
         // Make sure channelMemoriesLiveData is set and has items.
         if (channelMemoriesLiveData == null) {
             Log.d(TAG, "Error: attempted nextScan() but channelMemories was never set.");
+            DiagnosticLog.warn("scan", "refused: no memories loaded");
             return;
         }
         List<ChannelMemory> channelMemories = channelMemoriesLiveData.getValue();
@@ -1632,6 +3644,7 @@ public class RadioAudioService extends Service {
         } while (nextIndex != firstTriedIndex);
         // If we reach here, all memories are marked skipDuringScan.
         Log.d(TAG, "Warning: All memories are skipDuringScan, no next memory found to scan to.");
+        DiagnosticLog.warn("scan", "no memory to scan");
     }
 
     private int indexOfActiveMemory(List<ChannelMemory> channelMemories) {
@@ -1651,7 +3664,9 @@ public class RadioAudioService extends Service {
             Log.d(TAG, "Memory with id " + candidate.memoryId + " had invalid frequency.");
             return false;
         }
-        if (candidate.skipDuringScan || frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
+        Set<Integer> shown = scanList;
+        if (shown != null && !shown.contains(candidate.memoryId)
+                || candidate.skipDuringScan || frequency < getMinRadioFreq() || frequency > getMaxRadioFreq()) {
             return false;
         }
         int desiredSquelch = scanBaseSquelch >= 0 ? scanBaseSquelch : radioModule.getDesiredSquelch();
@@ -1684,19 +3699,51 @@ public class RadioAudioService extends Service {
     }
 
     public void sendAudioToESP32(short[] samples, boolean dataMode) {
-        Protocol.Sender sender = hostToEsp32;
-        if (sender == null) {
-            return; // If connection is lost, just drop the audio frame.
+        Protocol.Sender sender;
+        byte[] pendingFrame = null;
+        byte[] currentFrame = null;
+        synchronized (this) {
+            sender = hostToEsp32;
+            if (sender == null) {
+                pendingTxAudioBytes = 0;
+                return; // If connection is lost, just drop the audio frame.
+            }
+            if (freeDv2400bEnabled && !dataMode) {
+                pendingTxAudioBytes = 0;
+                sendFreeDvAudio(sender, samples);
+                return;
+            }
+            if (!dataMode && !sendingAccessTone) {
+                applyMicGain(samples, AUDIO_FRAME_SAMPLES);
+            }
+            RadioTransport transport = activeTransport.get();
+            int batchFrames = !dataMode && transport instanceof BleKissRadioTransport
+                    ? ((BleKissRadioTransport) transport).txAudioBatchSize() : 1;
+            int batchBytes = batchFrames * AUDIO_FRAME_BYTES;
+            // A smaller negotiated MTU can leave a complete batch waiting.
+            if (pendingTxAudioBytes >= batchBytes) {
+                pendingFrame = Arrays.copyOf(txAudioFrame, pendingTxAudioBytes);
+                pendingTxAudioBytes = 0;
+            }
+            int encodedLength = txAudioEncoder.encodeBlock(samples, 0, AUDIO_FRAME_SAMPLES,
+                    txAudioFrame, pendingTxAudioBytes);
+            pendingTxAudioBytes += encodedLength;
+            if (pendingTxAudioBytes >= batchBytes) {
+                currentFrame = Arrays.copyOf(txAudioFrame, pendingTxAudioBytes);
+                pendingTxAudioBytes = 0;
+            }
         }
-        if (freeDv2400bEnabled && !dataMode) {
-            sendFreeDvAudio(sender, samples);
-            return;
+        // Incoming window updates also use the service lock. Never hold it while TX waits for credit.
+        if (pendingFrame != null) {
+            sender.txAudio(pendingFrame, pendingFrame.length);
         }
-        if (!dataMode) {
-            applyMicGain(samples, AUDIO_FRAME_SAMPLES);
+        if (currentFrame != null) {
+            sender.txAudio(currentFrame, currentFrame.length);
         }
-        int encodedLength = txAudioEncoder.encodeBlock(samples, 0, AUDIO_FRAME_SAMPLES, txAudioFrame, 0);
-        sender.txAudio(txAudioFrame, encodedLength);
+    }
+
+    private synchronized void discardPendingTxAudio() {
+        pendingTxAudioBytes = 0;
     }
 
     private synchronized void sendFreeDvAudio(Protocol.Sender sender, short[] samples) {
@@ -1720,20 +3767,45 @@ public class RadioAudioService extends Service {
     }
 
     public boolean isRadioConnected() {
-        return isConnectionReady() && mode != RadioMode.STARTUP;
+        return isConnectionReady() && mode != RadioMode.STARTUP
+                && mode != RadioMode.BAD_FIRMWARE;
     }
 
     public boolean canFlashFirmware() {
-        return activeTransport != null
-            && activeTransport.isReady()
-            && activeTransport.supportsFirmwareFlashing();
+        RadioTransport transport = activeTransport.get();
+        return transport != null
+            && transport.isReady()
+            && transport.supportsFirmwareFlashing();
     }
 
-    public UsbSerialPort getSerialPort() {
-        if (activeTransport instanceof UsbSerialRadioTransport) {
-            return ((UsbSerialRadioTransport) activeTransport).getSerialPort();
+    public FirmwareStatus getFirmwareStatus() {
+        RadioTransport transport = activeTransport.get();
+        return transport == null
+                ? FirmwareStatus.UNKNOWN
+                : firmwareStatus(transport.getDeviceId());
+    }
+
+    public NvsStatus getNvsStatus() {
+        RadioTransport transport = activeTransport.get();
+        if (transport == null) {
+            return NvsStatus.UNKNOWN;
         }
-        return null;
+        return nvsStatusByDevice.getOrDefault(transport.getDeviceId(), NvsStatus.UNKNOWN);
+    }
+
+    public boolean shouldFlashNvsConfig() {
+        return getFirmwareStatus() != FirmwareStatus.OK || getNvsStatus() != NvsStatus.OK;
+    }
+
+    public Future<?> flashFirmware(NvsConfig config, FirmwareUtils.FirmwareCallback callback) {
+        RadioTransport transport = activeTransport.get();
+        if (mode != RadioMode.FLASHING || !(transport instanceof UsbSerialRadioTransport)
+                || (firmwareTask != null && !firmwareTask.isDone())) {
+            return null;
+        }
+        UsbFlasherTransport flash = ((UsbSerialRadioTransport) transport).getFlasherTransport();
+        firmwareTask = firmwareExecutor.submit(() -> FirmwareUtils.flashFirmware(this, flash, config, callback));
+        return firmwareTask;
     }
 
     /**
@@ -1747,6 +3819,7 @@ public class RadioAudioService extends Service {
      */
     @SuppressWarnings({"java:S6541"})
     private void handleParsedCommand(final RcvCommand cmd, final ByteBuffer param, final int offset, final int len) {
+        countPacket(cmd);
         switch (cmd) {
             case COMMAND_DEBUG_INFO:
                 Log.i(FIRMWARE_TAG, firmwareString(param, offset, len));
@@ -1756,12 +3829,16 @@ public class RadioAudioService extends Service {
                 Log.d(FIRMWARE_TAG, firmwareString(param, offset, len));
                 break;
 
+            case COMMAND_DEBUG_CRASHDUMP:
             case COMMAND_DEBUG_ERROR:
                 Log.e(FIRMWARE_TAG, firmwareString(param, offset, len));
+                DiagnosticLog.fail(cmd == RcvCommand.COMMAND_DEBUG_CRASHDUMP ? "radio crash" : "firmware error",
+                    firmwareString(param, offset, len));
                 break;
 
             case COMMAND_DEBUG_WARN:
                 Log.w(FIRMWARE_TAG, firmwareString(param, offset, len));
+                DiagnosticLog.warn("firmware", firmwareString(param, offset, len));
                 break;
 
             case COMMAND_DEBUG_TRACE:
@@ -1826,6 +3903,13 @@ public class RadioAudioService extends Service {
 
     private void handleDeviceState(Protocol.DeviceState state) {
         radioModule.updateDeviceState(state);
+        noteRejection(state);
+        notePacketTransmission(state);
+        if (!canSendOnAir()) holdTransmitter();
+        if (radioModule.isDeviceTxActive() != radioReportedTx) {
+            radioReportedTx = radioModule.isDeviceTxActive();
+            DiagnosticLog.log("tx", radioReportedTx ? "radio transmits" : "radio stopped transmitting");
+        }
         syncFreeDvModeFromDevice();
         syncActiveRadioConfig(state);
         final boolean deviceTxActive = radioModule.isDeviceTxActive();
@@ -1839,17 +3923,11 @@ public class RadioAudioService extends Service {
             callbacks.sMeterUpdate(radioModule.getSMeterBarValue());
         }
         checkScanDueToSquelch();
-        if (radioModule.didPhysPttChange()) {
-            boolean physPttDown = radioModule.isPhysPttDown();
-            if (physPttDown) {
-                if (getMode() == RadioMode.RX && isTxAllowed()) {
-                    startPtt();
-                    callbacks.forcedPttStart();
-                }
-            } else if (getMode() == RadioMode.TX) {
-                endPtt();
-                callbacks.forcedPttEnd();
-            }
+        boolean button1Changed = radioModule.didPhysPttChange();
+        boolean button2Changed = radioModule.didPhysPtt2Change();
+        if (button1Changed || button2Changed) {
+            handlePhysicalButtons(button1Changed && radioModule.isPhysPttDown(),
+                button2Changed && radioModule.isPhysPtt2Down());
         }
     }
 
@@ -1891,7 +3969,8 @@ public class RadioAudioService extends Service {
      * @param len   The length of the audio data in bytes.
      */
     private void handleRxAudio(final ByteBuffer param, final int offset, final int len) {
-        if (param == null || !param.hasArray() || offset < 0 || len <= 0 || param.limit() < offset + len) {
+        if (param == null || !param.hasArray() || offset < 0
+                || len != AUDIO_FRAME_BYTES || param.limit() < offset + len) {
             return;
         }
         int decoded = ImaAdpcm.decodeBlock(param.array(), offset, len, pcm16, 0, AUDIO_FRAME_SAMPLES);
@@ -1977,7 +4056,19 @@ public class RadioAudioService extends Service {
         }
     }
 
+    /** For detailed logging: each packet by its kind, audio only in the sum of a minute. */
+    private void countPacket(RcvCommand cmd) {
+        String summary = traffic.count(String.valueOf(cmd), SystemClock.elapsedRealtime());
+        if (summary != null) {
+            DiagnosticLog.detail("traffic", summary);
+        }
+        if (cmd != RcvCommand.COMMAND_RX_AUDIO) {
+            DiagnosticLog.detail("packet", String.valueOf(cmd));
+        }
+    }
+
     private void handleAx25Packet(byte[] packet, int offset, int len) {
+        if (!aprsEnabled) return;
         try {
             byte[] rawAx25 = java.util.Arrays.copyOfRange(packet, offset, offset + len);
             APRSPacket aprsPacket = Parser.parseAX25(packet, offset, len);
@@ -1985,6 +4076,7 @@ public class RadioAudioService extends Service {
             APRSPacket queuedPacket = aprsPacket.copy();
             byte[] queuedFrame = rawAx25.clone();
             Long frequencyHz = activeFrequencyHz();
+            handler.post(() -> callbacks.aprsPacketActivity());
             executeAprs(() -> aprsController.handle(queuedPacket, AprsSource.RX_RF,
                 frequencyHz, queuedFrame));
         } catch (Exception e) {
@@ -1999,21 +4091,40 @@ public class RadioAudioService extends Service {
      */
     @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
     public void sendPositionBeacon() {
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.d(TAG, "Skipping position beacon: transmitting or APRS is off.");
+            DiagnosticLog.log("aprs", "beacon skipped: transmitting or APRS is off.");
+            return;
+        }
         // Beaconing while scanning is intentionally skipped.
         // The firmware can temporarily override frequency for AX.25 TX, but scan
         // updates may change desired radio state while the override is waiting for
         // channel access. Keep scan/beacon interaction simple for now.
         if (getMode() == RadioMode.SCAN) {
             Log.d(TAG, "Skipping position beacon: scanning is active.");
+            DiagnosticLog.log("aprs", "beacon skipped: scanning is active.");
             return;
         }
         if (!isRadioConnected()) {
             Log.d(TAG, "Skipping position beacon: radio disconnected.");
+            DiagnosticLog.log("aprs", "beacon skipped: radio disconnected.");
             return;
         }
 
         if (!AprsRfFrequencyPolicy.allowsMode(getMode())) {
             Log.d(TAG, "Skipping position beacon: mode does not allow this beacon frequency.");
+            DiagnosticLog.log("aprs", "beacon skipped: mode does not allow this beacon frequency.");
+            return;
+        }
+        if (isBeaconFrequencyMissing()) {
+            Log.d(TAG, "Skipping position beacon: no beacon frequency chosen.");
+            DiagnosticLog.log("aprs", "beacon skipped: no beacon frequency chosen.");
+            callbacks.beaconFrequencyMissing();
+            return;
+        }
+        if (!canTransmitPositionBeacon()) {
+            Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
+            DiagnosticLog.log("aprs", "beacon skipped: beacon frequency is not permitted for TX.");
             return;
         }
 
@@ -2024,23 +4135,26 @@ public class RadioAudioService extends Service {
         }
         FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(this);
         CancellationToken token = new CancellationTokenSource().getToken();
-        locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token)
-            .addOnSuccessListener(location -> {
+        Consumer<Location> use = onSameRadio(location -> {
                 if (location != null) {
                     updateAprsIsFilterLocation(location.getLatitude(), location.getLongitude());
                     performPositionBeacon(location.getLatitude(), location.getLongitude());
                 } else {
                     callbacks.unknownLocation();
                 }
-            }).addOnFailureListener(e -> callbacks.unknownLocation());
+            });
+        locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, token)
+            .addOnSuccessListener(use::accept).addOnFailureListener(e -> callbacks.unknownLocation());
     }
 
     private void performPositionBeacon(final double latitude, final double longitude) {
-        if (!canTransmitPositionBeacon()) {
+        if (!aprsEnabled || !canSendOnAir() || !canTransmitPositionBeacon()) {
             Log.d(TAG, "Skipping position beacon: beacon frequency is not permitted for TX.");
+            DiagnosticLog.log("aprs", "beacon skipped: beacon frequency is not permitted for TX.");
             return;
         }
-        if (CURRENT_FREQUENCY.equals(aprsBeaconFrequency)) {
+        String beaconFrequencySetting = selectedAprsBeaconFrequency();
+        if (BeaconFrequency.isTunedChannel(beaconFrequencySetting)) {
             callbacks.startingAprsBeacon(activeFrequencyStr);
             sendPositionBeaconOnActiveChannel(latitude, longitude, activeFrequencyStr);
             return;
@@ -2048,13 +4162,13 @@ public class RadioAudioService extends Service {
 
         final float beaconFrequency;
         try {
-            beaconFrequency = Float.parseFloat(makeSafeHamFreq(aprsBeaconFrequency));
+            beaconFrequency = Float.parseFloat(beaconFrequencySetting.trim());
         } catch (NumberFormatException e) {
-            Log.w(TAG, "Skipping position beacon: invalid beacon frequency " + aprsBeaconFrequency, e);
+            Log.w(TAG, "Skipping position beacon: invalid beacon frequency " + beaconFrequencySetting, e);
             return;
         }
-        callbacks.startingAprsBeacon(aprsBeaconFrequency);
-        sendPositionBeaconOnSideChannel(latitude, longitude, beaconFrequency, aprsBeaconFrequency);
+        callbacks.startingAprsBeacon(beaconFrequencySetting);
+        sendPositionBeaconOnSideChannel(latitude, longitude, beaconFrequency, beaconFrequencySetting);
     }
 
     private void sendPositionBeaconOnActiveChannel(final double latitude, final double longitude,
@@ -2080,6 +4194,7 @@ public class RadioAudioService extends Service {
                                     final String beaconFrequency) {
         if (!AprsRfFrequencyPolicy.allowsMode(getMode())) {
             Log.d(TAG, "Skipping position beacon because mode does not allow this beacon frequency");
+            DiagnosticLog.log("aprs", "beacon skipped: mode does not allow this beacon frequency");
             return;
         }
         final boolean isApprox = aprsPositionAccuracy == APRS_POSITION_APPROX;
@@ -2089,7 +4204,9 @@ public class RadioAudioService extends Service {
             .latitude(beaconLatitude).longitude(beaconLongitude)
             .symbolTable('/').symbolCode(aprsPositionIcon.getCode())
             .messagingCapable(true).compressed(true).build();
+        final int asked = radioGeneration;
         executeAprs(() -> {
+            if (asked != radioGeneration) return;
             boolean accepted = false;
             try {
                 aprsBeaconTxOverrideMhz = txFrequency;
@@ -2115,31 +4232,96 @@ public class RadioAudioService extends Service {
      * @param text The message text to send.
      */
     public void sendChatMessage(String to, String text) {
+        sendChatMessage(to, text, 0, taken -> { });
+    }
+
+    /** As above; {@code done} learns on the main thread whether the message was taken. */
+    public void sendChatMessage(String to, String text, Consumer<Boolean> done) {
+        sendChatMessage(to, text, 0, done);
+    }
+
+    /** Sends a failed or rejected message of a chat once more, as a new one that takes its place. */
+    public void sendChatMessageAgain(String to, String text, long replacedId) {
+        sendChatMessage(to, text, replacedId, taken -> { });
+    }
+
+    private void sendChatMessage(String to, String text, long replacedId, Consumer<Boolean> done) {
         // Sanitize message text
         final String outText = text.replace('|', ' ').replace('~', ' ').replace('{', ' ');
         final String targetCallsign = (to == null || to.trim().isEmpty()) ? "BLN1CQ" : to;
-        if (callsign.trim().isEmpty()) {
-            Log.d(TAG, "Error: Tried to send message with no sender callsign.");
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.d(TAG, "Not sending a message: transmitting or APRS is off.");
+            handler.post(() -> {
+                callbacks.chatError(getString(R.string.aprs_message_not_accepted));
+                done.accept(false);
+            });
             return;
         }
         final Long frequencyHz = activeTxFrequencyHz();
+        final int asked = radioGeneration;
         executeAprs(() -> {
             try {
-                if (!aprsController.postMessage(targetCallsign, outText, frequencyHz)) {
+                // Not across a change of radio, and what was sent one way is not sent again the other.
+                if (asked != radioGeneration
+                        || replacedId != 0 && aprsHistory.simulatedIds().contains(replacedId) != aprsSimulated) {
+                    handler.post(() -> {
+                        callbacks.chatError(getString(R.string.aprs_message_not_accepted));
+                        done.accept(false);
+                    });
+                    return;
+                }
+                // A second tap on "Send again": the first has replaced the message already.
+                if (replacedId != 0 && aprsHistory.resentIds().contains(replacedId)) return;
+                boolean taken = aprsController.postMessage(targetCallsign, outText, frequencyHz);
+                if (!taken) {
                     Log.d(TAG, "Outgoing APRS message was not accepted");
                     handler.post(() -> callbacks.chatError(getString(R.string.aprs_message_not_accepted)));
+                } else if (replacedId != 0) {
+                    aprsHistory.markResent(replacedId);
+                    aprsFeedRepository.refresh();
                 }
+                handler.post(() -> done.accept(taken));
             } catch (RuntimeException e) {
                 // Do not resend after a persistence failure: the frame may already be submitted.
                 Log.e(TAG, "Unable to submit or record outgoing APRS message", e);
-                handler.post(() -> callbacks.chatError(e.getMessage()));
+                handler.post(() -> {
+                    callbacks.chatError(e.getMessage());
+                    done.accept(false);
+                });
             }
         });
     }
 
+    /** Stops retries for an outgoing message. */
+    public void stopChatMessageRetries(long eventId) {
+        executeAprs(() -> aprsController.failPendingMessage(eventId));
+    }
+
     // Radio transport and TX safety belong to the service, not its APRS callback adapter.
+    /** Transmit and receive differ, as tuned or as the radio still has it (ADR-0088). */
+    public boolean isRepeaterChannel() {
+        RadioModuleController radio = radioModule;
+        return radio != null
+            && (isSplit(radio.getDesiredTxFrequency(), radio.getDesiredRxFrequency())
+                || isSplit(radio.getTxFrequency(), radio.getRxFrequency()));
+    }
+
+    private static boolean isSplit(float txMhz, float rxMhz) {
+        return Math.abs(txMhz - rxMhz) > 0.0001f;
+    }
+
+    /** Whether the app may answer or relay on the tuned channel; not while it is unknown. */
+    private boolean mayTransmitUnasked() {
+        return radioModule != null && radioModule.getDesiredTxFrequency() > 0 && !isRepeaterChannel();
+    }
+
     @SuppressWarnings("java:S3398")
     private boolean txAX25PacketOnFrequency(Packet ax25Packet, float txFrequency) {
+        // The radio sends such a frame also while its TX flag is clear, so the app must not.
+        if (!aprsEnabled || !canSendOnAir()) {
+            Log.w(TAG, "Not sending an AX.25 packet: transmitting or APRS is off.");
+            return false;
+        }
         if (!canTransmitOnFrequency(txFrequency)) {
             Log.e(TAG, "Tried to send an AX.25 packet on a disallowed frequency, did not send.");
             return false;
@@ -2153,9 +4335,15 @@ public class RadioAudioService extends Service {
             Log.e(TAG, "Tried to send AX.25 packet with no ESP32 connection.");
             return false;
         }
+        // As the firmware decides it: on the channel only if it is both what is sent and heard on.
+        if (Math.abs(txFrequency - radioModule.getDesiredTxFrequency()) > 0.0001f
+                || Math.abs(txFrequency - radioModule.getDesiredRxFrequency()) > 0.0001f) {
+            offChannelPacketSequence = radioModule.getDesiredSequence();
+        }
         sender.txAx25OnFrequency(txFrequency, radioModule.getDesiredBandwidth(), radioModule.getDesiredTxTone(),
             ax25Packet.bytesWithoutCRC());
         Log.i(TAG, "Send AX25 packet on " + txFrequency + " MHz: " + ax25Packet);
+        handler.post(() -> callbacks.aprsPacketActivity());
         return true;
     }
 

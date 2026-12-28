@@ -6,6 +6,7 @@
     <color name="primary">#FFFCEA</color>
     <color name="clear">#00FFFFFF</color>
     <color name="primary_deselected">#CEFFFCEA</color>
+    <color name="primary_half">#80FFFCEA</color>
     <color name="primary_veryfaint">#0DFFFCEA</color>
     <color name="accent">#FFAD5642</color>
     <color name="accent_veryfaint">#55AD5642</color>
@@ -17,4 +18,9 @@
     <color name="gray_400">#FFBDBDBD</color>
     <color name="gray_600">#FF757575</color>
     <color name="band">#FFFCEA</color>
+    <color name="light_idle">#FF9E9E9E</color>
+    <color name="light_rx">#FF4CD964</color>
+    <color name="light_tx">#FFFF6B5E</color>
+    <!-- The accent, light enough to be read as small text on the dark background. -->
+    <color name="unread_text">#FFFF9E88</color>
 </resources>

@@ -15,8 +15,10 @@ public actor SimulatorTransport<C: Clock>: RadioTransport where C.Duration == Du
     private let clock: C
     private let powerOn: C.Instant
     private var ticker: Task<Void, Never>?
+    public nonisolated let txAudioFramesPerPacket: Int
 
-    public init(simulator: RadioSimulator = RadioSimulator(), clock: C) {
+    public init(simulator: RadioSimulator = RadioSimulator(), clock: C, txAudioFramesPerPacket: Int = 1) {
+        self.txAudioFramesPerPacket = txAudioFramesPerPacket
         self.simulator = simulator
         self.clock = clock
         powerOn = clock.now
@@ -72,6 +74,11 @@ public actor SimulatorTransport<C: Clock>: RadioTransport where C.Duration == Du
     /// A signal starts (or, with `nil`, ends) on the receive frequency.
     public func setCarrier(_ carrier: Carrier?) {
         streams.deliver(simulator.setCarrier(carrier, at: elapsed))
+    }
+
+    /// The physical buttons of the radio go down or up.
+    public func setPhysicalButtons(first: Bool, second: Bool) {
+        streams.deliver(simulator.setPhysicalButtons(first: first, second: second, at: elapsed))
     }
 
     private var elapsed: Duration { powerOn.duration(to: clock.now) }

@@ -2,6 +2,31 @@ plugins {
     id 'com.android.application'
 }
 
+// The address of the repository this build runs in, for the links of the app (ADR-0089). The rule lives in
+// tools/repository-url.sh only; without bash the app has no such links.
+def repositoryUrl() {
+    def script = rootProject.file('../../tools/repository-url.sh')
+    try {
+        def bash = 'bash'
+        if (System.getProperty('os.name').startsWith('Windows')) {
+            // The bash of Git for Windows; the one of System32 would start WSL.
+            def gitFolder = providers.exec { commandLine 'git', '--exec-path' }.standardOutput.asText.get().trim()
+            bash = new File(gitFolder, '../../../bin/bash.exe').canonicalPath
+        }
+        def run = providers.exec { commandLine bash, script.absolutePath.replace('\\', '/') }
+        def warnings = run.standardError.asText.get().trim()
+        if (warnings) {
+            logger.warn(warnings)
+        }
+        def url = run.standardOutput.asText.get().trim()
+        // It goes into Java source, so nothing but an address may come through.
+        return url ==~ '[A-Za-z0-9:/._-]+' ? url : ''
+    } catch (Exception e) {
+        logger.warn("No address of the repository, so the app has no links to it: ${e.message}")
+        return ''
+    }
+}
+
 android {
     namespace = 'com.vagell.kv4pht'
     compileSdk 36
@@ -10,8 +35,10 @@ android {
         applicationId "com.vagell.kv4pht"
         minSdk 26
         targetSdk 36
-        versionCode 54
-        versionName "2.0.0.1"
+        // CI adds its run number, so that each of its builds is newer than the one before (ADR-0083).
+        versionCode 56 + (providers.gradleProperty('versionCodeOffset').getOrElse('0') as int)
+        versionName "2.1.0.1"
+        buildConfigField 'String', 'REPOSITORY_URL', "\"${repositoryUrl()}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions {
@@ -58,12 +85,15 @@ android {
     }
     packagingOptions {
         resources.excludes.add("META-INF/*")
+        // Compressed in the APK, which holds four processor types: stored as they are, the map library
+        // alone would make the download more than 40 MB larger (ADR-0087).
+        jniLibs.useLegacyPackaging = true
     }
 }
 
 dependencies {
-    implementation 'io.github.dkaukov:java-aprs:0.2.5'
-    implementation project(':usbSerialForAndroid')
+    implementation 'io.github.dkaukov:java-aprs:0.2.6'
+    implementation 'com.github.mik3y:usb-serial-for-android:18be5076eac9609e05fc6f8eb8364c4c97a34695'
     implementation 'androidx.activity:activity:1.13.0'
     implementation fileTree(dir: 'libs', include: ['*.aar', '*.jar'], exclude: [])
     implementation 'androidx.navigation:navigation-fragment:2.10.0'
@@ -90,9 +120,14 @@ dependencies {
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
 
     implementation 'com.google.android.gms:play-services-location:21.4.0'
-    implementation 'org.projectlombok:lombok:1.18.46'
+    compileOnly 'org.projectlombok:lombok:1.18.46'
     annotationProcessor 'org.projectlombok:lombok:1.18.46'
     implementation 'io.github.dkaukov:esp32-flash-lib:1.1.17'
     implementation("io.github.dkaukov:codec2-android:0.1.1")
     implementation 'dev.bright.slf4android:slf4android:0.1.8'
+
+    // The map (ADR-0087). The OpenGL ES build, as the default one requires Vulkan of the phone.
+    implementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
+    // MapLibre's own HTTP client, named to identify the app to the tile server.
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }

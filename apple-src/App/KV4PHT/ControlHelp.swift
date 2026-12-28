@@ -4,8 +4,7 @@ import SwiftUI
 enum ControlHelp {
     static let meter =
         "S-meter: the strength of the received signal. The mark above it is the squelch level; weaker signals stay "
-        + "muted; drag on the bars to change it, on iPhone and iPad after a short hold. The speaker icon shows whether "
-        + "the squelch is open."
+        + "muted; drag on the bars to change it, on iPhone and iPad after a short hold."
     static let frequency =
         "Scroll over a digit, or press ↑ or ↓ at the cursor, to step it in the channel raster; with ⌥ by the digit "
         + "exactly. Enter a frequency and press Return to tune to it."
@@ -17,7 +16,7 @@ enum ControlHelp {
     static let connectAtStart = "Connects to the radio chosen last when the app starts."
     static let scan = "Steps through the memories shown and stops on a signal."
     static let manageMemories = "Sort the memories and groups, change several at once and import repeaters."
-    static let importRepeaterBook = "Adds repeaters from a CSV file exported from RepeaterBook."
+    static let importRepeaterBook = "Searches RepeaterBook in your browser and adds repeaters from its CSV export."
     static let importDARC = "Adds FM repeaters and beacons from a CSV file exported from the DARC repeater lists."
     static let recipient = "The callsign to send to. Leave it empty to send a bulletin to everyone."
     static let bandwidth = "Use the bandwidth of the channel: 12.5 kHz is narrow FM, 25 kHz is wide FM."
@@ -55,6 +54,8 @@ enum ControlHelp {
     static let highPass = "Removes low tones, such as CTCSS, from the sound."
     static let lowPass = "Removes high tones, such as hiss, from the sound."
     static let stickyPTT = "Press PTT once to start transmitting and again to stop, instead of holding it."
+    static let physicalButton =
+        "PTT and Open squelch last while the button is held. Beacon sends your position at each press."
     static let micGain = "Makes a quiet microphone louder."
     static let frequencyLimits =
         "The app transmits only inside these frequencies. Set them to what your licence allows."
@@ -83,7 +84,9 @@ enum ControlHelp {
     static let packetNotStored = "Not stored: this packet goes when the app ends."
     static let keepInternetPackets =
         "Also keeps packets only from the internet, which can be many. Messages to or from you always stay."
-    static let digipeat = "Sends on packets addressed to WIDE1-1 or your callsign, so they reach further."
+    static let digipeat =
+        "Sends on packets addressed to WIDE1-1 or your callsign, so they reach further. On repeater channels, "
+        + "digipeating and automatic acknowledgements pause."
     static let iGate = "Passes the packets you receive on to the APRS-IS internet network."
     static let internetFeed = "Adds packets from the APRS-IS internet network near your position to the list."
 }

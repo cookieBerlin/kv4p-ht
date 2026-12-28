@@ -3,4 +3,159 @@
     <style name="Widget.Theme.KV4PHT.MyView" parent="">
         <item name="android:background">@color/gray_400</item>
     </style>
+
+    <style name="ConnectRadioDeviceName">
+        <item name="android:fontFamily">@font/jost</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/primary_deselected</item>
+    </style>
+
+    <style name="ConnectRadioDeviceNameConnected" parent="ConnectRadioDeviceName">
+        <item name="android:textColor">@color/primary</item>
+        <!-- android:textFontWeight needs API 28; the AppCompat fontWeight attr covers older versions. -->
+        <item name="android:textFontWeight">500</item>
+        <item name="fontWeight">500</item>
+    </style>
+
+    <!-- Buttons of the home screen: 48dp targets, filled when selected. -->
+    <style name="Widget.KV4PHT.Vfo" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="android:textColor">@color/vfo_content</item>
+        <item name="android:textSize">14sp</item>
+        <item name="backgroundTint">@color/vfo_background</item>
+        <item name="iconTint">@color/vfo_content</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">4dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="strokeColor">@color/primary</item>
+    </style>
+
+    <!-- A text button on the dark pages, 48dp high. -->
+    <style name="Widget.KV4PHT.Link" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="strokeColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Step" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
+        <item name="iconTint">@color/primary</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">24dp</item>
+        <item name="strokeColor">@color/primary</item>
+    </style>
+
+    <!-- Fields and texts of the memory screens. -->
+    <style name="Widget.KV4PHT.Field" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textColorHint">@color/primary_deselected</item>
+        <item name="hintTextColor">@color/primary_deselected</item>
+        <item name="boxStrokeColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Field.Dropdown" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textColorHint">@color/primary_deselected</item>
+        <item name="hintTextColor">@color/primary_deselected</item>
+        <item name="endIconTint">@color/primary</item>
+        <item name="boxStrokeColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.FieldText" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Note" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/primary_deselected</item>
+    </style>
+
+    <style name="Widget.KV4PHT.Heading" parent="Widget.KV4PHT.Note">
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+
+    <style name="Widget.KV4PHT.TextAction" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Widget.KV4PHT.Segment" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="strokeColor">@color/primary</item>
+        <item name="backgroundTint">@color/segment_background</item>
+    </style>
+    <style name="Widget.KV4PHT.ToolIcon" parent="">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
+
+    <!-- The buttons floating over the map and its list. -->
+    <style name="Widget.KV4PHT.MapButton" parent="">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:background">@drawable/map_button</item>
+    </style>
+    <style name="Widget.KV4PHT.MapFloating" parent="Widget.Material3.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="backgroundTint">@color/medium_gray</item>
+    </style>
+    <!-- Dialogs of the map: dark, as the app's colour for actions is light. -->
+    <style name="ThemeOverlay.KV4PHT.MapDialog" parent="ThemeOverlay.Material3.Dark">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorSurface">@color/medium_gray</item>
+        <item name="colorSurfaceContainerHigh">@color/medium_gray</item>
+        <item name="colorOnSurface">@color/primary</item>
+        <item name="colorOnSurfaceVariant">@color/primary</item>
+        <item name="android:textColorPrimary">@color/primary</item>
+    </style>
+    <style name="Widget.KV4PHT.MapChoice" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:buttonTint">@color/primary</item>
+    </style>
 </resources>

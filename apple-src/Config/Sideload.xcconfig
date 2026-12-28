@@ -1,0 +1,7 @@
+// The iOS app for sideloading outside the App Store (ADR-0083), passed to xcodebuild on top of the Release build by
+// scripts/sideload.sh. A sideloader signs the app with the user's own Apple ID, under another bundle identifier and
+// team, without the iCloud and push entitlements: so it has none, and the app never touches iCloud.
+
+KV4P_ICLOUD = NO
+CODE_SIGN_ENTITLEMENTS =
+CODE_SIGN_ENTITLEMENTS[sdk=iphone*] =

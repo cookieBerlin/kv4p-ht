@@ -5,11 +5,46 @@ own, with its version, build and date.
 
 ## Unreleased
 
+### Added
+
+- iPhone and iPad: the app can also be installed by sideloading, for example with SideInstaller. That version has no
+  iCloud sync.
+- Works with firmware 19 of the kv4p HT. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*.
+- A warning when the radio's board configuration (NVS) is missing, and crash reports of the radio in
+  problem reports.
+- Find repeaters: **Import from RepeaterBook** opens RepeaterBook's search in your browser for a city, a grid
+  square or your location, ready for the CSV import.
+- VFO A and B on the home screen, kept on each device. 🖥 ⌘1 and ⌘2 select them, ⌥⌘↑ and ⌥⌘↓ go up and down.
+- RX/TX and APRS lights, and a Squelch choice beside the S-meter.
+- The buttons on the radio work: each can be PTT, Open squelch or Beacon (*Settings → Transmit*). Open squelch and
+  the second button need firmware 19.
+
 ### Changed
 
+- iPhone Duo, folded: the group, **Scan** and **+** scroll with the memories, which leaves
+  these more room with large text.
+- **−** and **+** now also show on the Mac, and on a memory go to the previous or next memory.
+- Position beacons without a chosen frequency go out on 144.800 MHz instead of the tuned channel; on UHF they stay
+  off until you choose one. Choose *Current frequency* for the former behaviour.
+- VHF and UHF radios each have their own beacon frequency.
+- The RX/TX light replaces the speaker symbol.
+- On repeater channels the app no longer acknowledges messages or digipeats by itself.
+- *Report a problem*, *Source code* in About and the link to the manual lead to the repository the app was built
+  from.
+- **Push to talk** waits while a beacon goes out first, and the status says so.
+- 🖥 **Update firmware…** writes firmware 19. There is no choice of firmware any more.
+- With the nightly build of firmware 17 the app still works, and recommends the update.
+- When the radio rejects the settings, the status says so instead of *applying settings…*, and tuning again retries.
+  **Push to talk** ends with a message if the radio does not start transmitting within 2 s.
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not
   one of the project. **About** names its developer, DB3AC Angelo Cuccato. The icon no longer shows the *kv4p*
   lettering.
+
+### Fixed
+
+- Connecting again right after the radio was lost while transmitting no longer shows it as disconnected.
+- Packets and messages of the simulator no longer go to APRS-IS or out over a real radio later.
+- Importing a repeater list with a broken offset no longer crashes the app.
 
 ## 0.3.0 (20261119.2005) – 2026-11-19
 

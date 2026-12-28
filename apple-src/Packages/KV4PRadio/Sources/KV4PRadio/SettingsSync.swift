@@ -1,4 +1,5 @@
 import Foundation
+import KV4PProtocol
 
 /// Which settings follow the user to their other devices, and what to send and take (ADR-0051). Each setting is a value
 /// of its own, so that changes of different settings on two devices do not get in each other's way.
@@ -45,7 +46,22 @@ struct SettingsSync {
                 unreadableKeys.append(field.key)
             }
         }
+        takeFormerBeaconFrequency(remote, into: &merged)
         return merged
+    }
+
+    /// Earlier versions, which may still run on another device, sync one beacon frequency. It only fills the choice of
+    /// its band where the cloud has none of this version and nothing was chosen here; it is never sent.
+    private func takeFormerBeaconFrequency(_ remote: [String: Data], into settings: inout AppSettings) {
+        guard let data = remote["beaconFrequency"],
+            let frequency = try? JSONDecoder().decode(Float.self, from: data)
+        else { return }
+        let bands: [(String, WritableKeyPath<AppSettings, BeaconChoice>, RFModuleType)] = [
+            ("beaconChoiceVHF", \.beaconChoiceVHF, .sa818VHF), ("beaconChoiceUHF", \.beaconChoiceUHF, .sa818UHF),
+        ]
+        for (key, path, module) in bands where remote[key] == nil && settings[keyPath: path] == .standard {
+            settings[keyPath: path] = AppSettings.choice(frequency, for: module) ?? .standard
+        }
     }
 
     private struct Field {
@@ -70,7 +86,7 @@ struct SettingsSync {
     }
 
     /// The same for every device of a user; what belongs to one device stays out: the radio, the simulator, the memory
-    /// group, other audio, mic gain, listen only and the switches that make the app send.
+    /// group, the VFOs, other audio, mic gain, listen only and the switches that make the app send.
     private static var fields: [Field] {
         [
             Field("callsign", \.callsign),
@@ -80,7 +96,8 @@ struct SettingsSync {
             Field("accessToneWaitMs", \.accessToneWaitMs),
             Field("beaconSymbol", \.beaconSymbol),
             Field("beaconAccuracy", \.beaconAccuracy),
-            Field("beaconFrequency", \.beaconFrequency),
+            Field("beaconChoiceVHF", \.beaconChoiceVHF),
+            Field("beaconChoiceUHF", \.beaconChoiceUHF),
             Field("beaconIntervalMinutes", \.beaconIntervalMinutes),
             Field("txLimits", \.txLimits),
             Field("units", \.units),

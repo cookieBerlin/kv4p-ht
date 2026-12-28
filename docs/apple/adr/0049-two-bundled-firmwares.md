@@ -1,6 +1,6 @@
 # ADR-0049: Two bundled firmwares, one for this app and one for Android
 
-- **Status:** Proposed
+- **Status:** Superseded by [ADR-0084](0084-one-bundled-firmware.md)
 - **Date:** 2026-11-04
 - **Supersedes:** the firmware images part of [ADR-0009](0009-firmware-updates.md) and
   [ADR-0028](0028-firmware-flashing.md)

@@ -39,18 +39,7 @@ final class FakeFirmwareFlasher: FirmwareFlashing {
 @Suite("Radio view model firmware")
 struct RadioViewModelFirmwareTests {
     static let path = RadioViewModelTests.serialDevice
-    static let forThisApp = FirmwareChoice(
-        edition: .forThisApp,
-        images: FirmwareImages(bootloader: [1], partitions: [2], bootApp0: [3], app: [9]),
-        sha256: "aa11",
-        build: .init(commit: "a7c6b4d4790a", built: "2026-10-17 07:52 UTC")
-    )
-    static let forAndroid = FirmwareChoice(
-        edition: .forAndroid,
-        images: FirmwareImages(bootloader: [1], partitions: [2], bootApp0: [3], app: [4]),
-        sha256: "bb22"
-    )
-    static let choices = [forThisApp, forAndroid]
+    static let images = FirmwareImages(bootloader: [1], partitions: [2], bootApp0: [3], app: [9])
 
     static func model(_ scenario: Scenario = .ble, flasher: FakeFirmwareFlasher?) -> RadioViewModel {
         let model = RadioViewModel(
@@ -61,7 +50,7 @@ struct RadioViewModelFirmwareTests {
             },
             serialDevices: { [path] },
             firmware: flasher,
-            firmwareChoices: flasher == nil ? [] : choices
+            firmwareImages: flasher == nil ? nil : images
         )
         model.selectedConnection = .serial(path)
         return model
@@ -84,19 +73,6 @@ struct RadioViewModelFirmwareTests {
         #expect(!model.canUpdateFirmware)
     }
 
-    @Test("the firmware for Android is written, and the app stays disconnected and says so")
-    func updateForAndroid() async {
-        let flasher = FakeFirmwareFlasher()
-        let model = Self.model(flasher: flasher)
-        await model.connect()
-        #expect(await RadioViewModelTests.eventually(model) { $0.isReady })
-        await model.updateFirmware(to: Self.forAndroid)
-        #expect(flasher.images == [Self.forAndroid.images])
-        #expect(model.firmwareUpdate == .finishedForAndroid)
-        #expect(!model.firmwareUpdate.isRunning)
-        #expect(!model.isReady)
-    }
-
     @Test("an update disconnects, flashes with progress and reconnects")
     func update() async {
         let flasher = FakeFirmwareFlasher()
@@ -110,9 +86,9 @@ struct RadioViewModelFirmwareTests {
                 await Task.yield()
             }
         }
-        await model.updateFirmware(to: Self.forThisApp)
+        await model.updateFirmware()
         #expect(flasher.paths == [Self.path])
-        #expect(flasher.images == [Self.forThisApp.images])
+        #expect(flasher.images == [Self.images])
         #expect(model.firmwareUpdate == .finished)
         #expect(await RadioViewModelTests.eventually(model) { $0.isReady })
         watcher.cancel()
@@ -126,19 +102,15 @@ struct RadioViewModelFirmwareTests {
     @Test("the status line reports the update, and the next connection ends a message about it")
     func statusLine() async {
         let model = Self.model(flasher: FakeFirmwareFlasher())
-        await model.updateFirmware(to: Self.forAndroid)
-        #expect(model.statusText == "Firmware updated and verified. The radio is now set up for the Android app.")
-        #expect(!model.isStatusFailure)
-        await model.connect()
-        #expect(model.firmwareUpdate == .idle)
-        #expect(model.statusText != "Firmware updated and verified. The radio is now set up for the Android app.")
         let failing = Self.model(flasher: FakeFirmwareFlasher(error: .noAnswer))
         #expect(!failing.isStatusFailure)
-        await failing.updateFirmware(to: Self.forThisApp)
+        await failing.updateFirmware()
         #expect(failing.statusText == RadioViewModel.message(for: FlashError.noAnswer))
         #expect(failing.isStatusFailure)
         await failing.connect()
         #expect(failing.firmwareUpdate == .idle)
+        await model.updateFirmware()
+        #expect(!model.isStatusFailure)
     }
 
     @Test("while the update runs, the status line shows its progress, also after a failed connection")
@@ -160,7 +132,7 @@ struct RadioViewModelFirmwareTests {
             }
         }
         #expect(!model.statusText.isEmpty)
-        await model.updateFirmware(to: Self.forThisApp)
+        await model.updateFirmware()
         watcher.cancel()
         #expect(texts.allSatisfy { $0 == "Starting the bootloader…" || $0.hasPrefix("Updating firmware… ") })
         #expect(failures.allSatisfy { !$0 })
@@ -194,9 +166,33 @@ struct RadioViewModelFirmwareTests {
     @Test("a failed update says why and leaves the radio disconnected")
     func failed() async {
         let model = Self.model(flasher: FakeFirmwareFlasher(events: [.connected, .progress(40)], error: .noAnswer))
-        await model.updateFirmware(to: Self.forThisApp)
+        await model.updateFirmware()
         #expect(model.firmwareUpdate == .failed(RadioViewModel.message(for: FlashError.noAnswer)))
         #expect(!model.isReady)
+    }
+
+    @Test("firmware 17 with the FreeDV modem works, with a recommendation; a missing board configuration is told")
+    func advice() async {
+        var scenario = Scenario.firmware17
+        scenario.windowSize = Scenario.ble.windowSize
+        let old = Self.model(scenario, flasher: FakeFirmwareFlasher())
+        #expect(old.firmwareRecommendation == nil)
+        await old.connect()
+        #expect(await RadioViewModelTests.eventually(old) { $0.isReady })
+        #expect(old.firmwareRecommendation == "Firmware 17 works, but an update to firmware 19 is recommended.")
+        #expect(old.boardConfigurationWarning == nil)
+        #expect(old.deviceName == nil)
+        #expect(old.canUpdateFirmware)
+        var missing = Scenario.ble
+        missing.isNVSMissing = true
+        let current = Self.model(missing, flasher: nil)
+        #expect(current.boardConfigurationWarning == nil)
+        await current.connect()
+        #expect(await RadioViewModelTests.eventually(current) { $0.isReady })
+        #expect(current.firmwareRecommendation == nil)
+        #expect(current.boardConfigurationWarning?.contains("NVS") == true)
+        #expect(current.deviceName == "kv4p-vhf-5D1234")
+        #expect(await RadioViewModelTests.eventually(current) { $0.statusText == "Connected to kv4p-vhf-5D1234" })
     }
 
     @Test("a radio with old or missing firmware is outdated")
@@ -251,10 +247,6 @@ struct RadioViewModelFirmwareTests {
         await flashing.connect()
         #expect(await RadioViewModelTests.eventually(flashing) { $0.isFirmwareOutdated })
         #expect(!flashing.needsFirmwareUpdateElsewhere)
-        #expect(
-            FirmwareHelp.manualAddress
-                == "https://github.com/cookieBerlin/kv4p-ht/blob/main/docs/apple/manual.md#firmware-updates"
-        )
     }
 
     @Test(
@@ -266,5 +258,36 @@ struct RadioViewModelFirmwareTests {
     )
     func messages(error: FlashError) {
         #expect(!RadioViewModel.message(for: error).isEmpty)
+    }
+
+    @Test("rejected settings show as the status, and an unanswered PTT as a message")
+    func rejected() async {
+        var scenario = Scenario.ble
+        scenario.faults.radioModuleStopsResponding = true
+        let clock = ManualClock()
+        let microphone = FakeMicrophone()
+        let model = RadioViewModel(
+            makeController: { _, rxAudio in
+                let transport = SimulatorTransport(simulator: RadioSimulator(scenario: scenario), clock: clock)
+                return RadioController(transport: transport, clock: clock, rxAudio: rxAudio, microphone: microphone)
+            },
+            serialDevices: { [Self.path] }
+        )
+        model.selectedConnection = .serial(Self.path)
+        model.callsign = "N0CALL"
+        await model.connect()
+        #expect(await RadioViewModelTests.eventually(model) { $0.isReady })
+        model.frequencyText = "146.520"
+        await model.applyFrequency()
+        #expect(await RadioViewModelTests.eventually(model) { $0.statusText == RadioViewModel.rejectedText })
+        await model.pressPTT()
+        #expect(
+            await KV4PTestSupport.eventually {
+                clock.advance(by: .milliseconds(100))
+                return await model.message == RadioViewModel.unansweredPTTText
+            }
+        )
+        #expect(!model.isTransmitting)
+        await model.disconnect()
     }
 }

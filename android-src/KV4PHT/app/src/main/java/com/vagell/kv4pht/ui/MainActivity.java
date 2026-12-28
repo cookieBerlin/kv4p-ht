@@ -21,18 +21,18 @@ package com.vagell.kv4pht.ui;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
+import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.hardware.usb.UsbManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -55,12 +55,15 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.appcompat.widget.AppCompatButton;
 import androidx.appcompat.widget.PopupMenu;
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.databinding.DataBindingUtil;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -70,17 +73,26 @@ import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.vagell.kv4pht.BR;
 import com.vagell.kv4pht.R;
-import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
+import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
+import com.vagell.kv4pht.memories.MemoryOrder;
+import com.vagell.kv4pht.memories.MemoryRules;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
+import com.vagell.kv4pht.radio.AccessToneSession;
+import com.vagell.kv4pht.radio.TransmitPermission;
+import com.vagell.kv4pht.radio.MessageNotifier;
 import com.vagell.kv4pht.radio.RadioAudioService;
 import com.vagell.kv4pht.radio.RadioModuleController;
 import com.vagell.kv4pht.radio.RadioMode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -95,9 +107,11 @@ import static com.vagell.kv4pht.radio.RadioAudioService.INTENT_OPEN_CHAT;
 
 public class MainActivity extends AppCompatActivity {
     private static final String DEFAULT_BOOLEAN_FALSE = "false";
+    private static final String DEFAULT_BOOLEAN_TRUE = "true";
     private static final String EXTRA_MEMORY_ID = "memoryId";
     private static final String EXTRA_REQUEST_CODE = "requestCode";
     private static final String LOG_TAG = "MainActivity";
+    private static final String DISCORD_INVITE_URL = "https://kv4p.com/discord.html";
 
     private final Handler pttButtonDebounceHandler = new Handler(Looper.getMainLooper());
 
@@ -108,6 +122,7 @@ public class MainActivity extends AppCompatActivity {
     private Snackbar usbSnackbar = null;
     private Snackbar callsignSnackbar = null;
     private Snackbar versionSnackbar = null;
+    private Snackbar nvsSnackbar = null;
     private Snackbar radioModuleNotFoundSnackbar = null;
 
     // Android permission stuff
@@ -115,11 +130,12 @@ public class MainActivity extends AppCompatActivity {
     @Nullable private Consumer<Boolean> pendingGrantCallback = null;
     @Nullable private List<String> pendingPerms;
 
-    private static final String ACTION_USB_PERMISSION = "com.vagell.kv4pht.USB_PERMISSION";
-
     // Radio params and related settings
     private String activeFrequencyStr = "0.0000";
     private String callsign = null;
+    private boolean listenOnly;
+    private boolean aprsEnabled = true;
+    private androidx.appcompat.app.AlertDialog stationQuestion;
     private boolean stickyPTT = false;
     private boolean moduleTxActive = false;
     private int currentSMeterValue = 0;
@@ -132,11 +148,20 @@ public class MainActivity extends AppCompatActivity {
     public static final int REQUEST_FIND_REPEATERS = 4;
 
     private MainViewModel viewModel;
+    private MainRadioControls radioControls;
+    private boolean pttPressIgnored;
+    private boolean showBeaconSetting;
     private MemoriesAdapter memoriesAdapter;
+    private final HiddenMemoriesFooter hiddenFooter = new HiddenMemoriesFooter();
     private RecyclerView aprsRecyclerView;
     private APRSAdapter aprsAdapter;
+    private AprsPage aprsPage;
+    private MapPage mapPage;
 
     private final ThreadPoolExecutor threadPoolExecutor = new ThreadPoolExecutor(2, 10, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+
+    // One thread, so that settings are written in the order they changed.
+    private final ExecutorService settingsWriter = Executors.newSingleThreadExecutor();
 
     private String selectedMemoryGroup = null; // null means unfiltered, no group selected
     private int activeMemoryId = -1; // -1 means we're in simplex mode
@@ -145,6 +170,7 @@ public class MainActivity extends AppCompatActivity {
 
     // The main service that handles USB with the ESP32, incoming and outgoing audio, data, etc.
     private RadioAudioService radioAudioService = null;
+    private Integer pendingFirmwareResult;
     private boolean aprsMessagesObserved;
     private boolean aprsAutoFollow = true;
     private boolean aprsUserScrolling;
@@ -169,12 +195,19 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
+    /** Set where this screen only hands over to {@link NewerDataActivity}. */
+    private boolean dataBlocked;
+
     @SuppressLint("ClickableViewAccessibility")
     // Lifecycle orchestration is clearer when its related UI setup remains together.
     @SuppressWarnings("java:S3776")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) {
+            dataBlocked = true;
+            return;
+        }
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -190,29 +223,17 @@ public class MainActivity extends AppCompatActivity {
         memoriesAdapter = new MemoriesAdapter(new MemoriesAdapter.MemoryListener() {
             @Override
             public void onMemoryClick(ChannelMemory memory) {
-                // Actually tune to it.
-                if (radioAudioService != null && radioAudioService.getMode() == RadioMode.SCAN) {
-                    radioAudioService.setScanning(false);
-                    setScanningUi(false);
-                }
-                if (radioAudioService != null) {
-                    radioAudioService.tuneToMemory(memory);
-                }
-
-                // Highlight the tapped memory, unhighlight all the others.
-                viewModel.highlightMemory(memory);
-                memoriesAdapter.notifyDataSetChanged();
+                tuneToTappedMemory(memory);
             }
 
             @Override
             public void onMemoryDelete(ChannelMemory memory) {
-                String freq = memory.frequency;
-                viewModel.deleteMemoryAsync(memory, () -> viewModel.loadDataAsync(() -> runOnUiThread(() -> {
-                    memoriesAdapter.notifyDataSetChanged();
-                    if (radioAudioService != null) {
-                        radioAudioService.tuneToFreq(freq); // Stay on the same freq as the now-deleted memory
-                    }
-                })));
+                new MaterialAlertDialogBuilder(MainActivity.this)
+                    .setTitle(getString(R.string.delete_memory_title, memory.name))
+                    .setNegativeButton(R.string.cancel_display, null)
+                    .setPositiveButton(R.string.delete, (dialog, which) -> viewModel.deleteMemoryAsync(
+                        memory, () -> reloadMemories()))
+                    .show();
             }
 
             @Override
@@ -224,11 +245,13 @@ public class MainActivity extends AppCompatActivity {
                 startActivityForResult(intent, REQUEST_EDIT_MEMORY);
             }
         });
-        memoriesRecyclerView.setAdapter(memoriesAdapter);
+        memoriesRecyclerView.setAdapter(new ConcatAdapter(memoriesAdapter, hiddenFooter));
+        memoriesAdapter.setShownListener(this::showShownMemories);
 
         // Observe the channel memories LiveData in MainViewModel (so the RecyclerView can populate with the memories)
         viewModel.getChannelMemories().observe(this, channelMemories -> {
             memoriesAdapter.setMemoriesList(channelMemories);
+            followStoredMemories(channelMemories);
             memoriesAdapter.notifyDataSetChanged();
             trySyncInitialRadioUi();
         });
@@ -239,8 +262,21 @@ public class MainActivity extends AppCompatActivity {
         // Anchor the first layout at the latest entry, even if the feed loads while chat is hidden.
         aprsLayoutManager.setStackFromEnd(true);
         aprsRecyclerView.setLayoutManager(aprsLayoutManager);
-        aprsAdapter = new APRSAdapter();
+        aprsAdapter = new APRSAdapter(eventId -> new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.aprs_stop_retrying_title)
+            .setMessage(R.string.aprs_stop_retrying_message)
+            .setNegativeButton(R.string.aprs_continue_retrying, (dialog, which) -> dialog.dismiss())
+            .setPositiveButton(R.string.aprs_stop_retrying, (dialog, which) -> {
+                if (radioAudioService != null) radioAudioService.stopChatMessageRetries(eventId);
+            })
+            .show());
         aprsRecyclerView.setAdapter(aprsAdapter);
+        aprsPage = new AprsPage(this, new AprsHost(), viewModel.getAppDb(), aprsAdapter);
+        aprsPage.restore(savedInstanceState);
+        // Not from onResume or onPostResume: the screen does not count as resumed there yet.
+        getLifecycle().addObserver((LifecycleEventObserver) (owner, event) -> {
+            if (event == Lifecycle.Event.ON_RESUME) aprsPage.refresh();
+        });
         aprsRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -268,25 +304,54 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        setUpMap();
+
         // Set up behavior on the bottom nav
         BottomNavigationView bottomNav = findViewById(R.id.bottomNavigationView);
         bottomNav.setOnNavigationItemSelectedListener(menuItem -> {
-            int itemId = menuItem.getItemId();
-            if (itemId == R.id.voice_mode) {
-                showScreen(ScreenType.SCREEN_VOICE);
-            } else if (itemId == R.id.text_chat_mode) {
-                showScreen(ScreenType.SCREEN_CHAT);
-            }
+            onNavigation(menuItem.getItemId());
             return true;
         });
         attachListeners();
+        radioControls = new MainRadioControls(this, new RadioControlsHost());
         IntentFilter filter = new IntentFilter();
-        filter.addAction(ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         ContextCompat.registerReceiver(this, serviceShutdownReceiver, new IntentFilter(RadioAudioService.ACTION_SERVICE_STOPPING), ContextCompat.RECEIVER_NOT_EXPORTED);
         viewModel.loadDataAsync(this::applySettings);
+        WhatsNew.offerAfterUpdate(this);
+        CrashQuestion.askAfterCrash(this);
+    }
+
+    private void onNavigation(int itemId) {
+        if (itemId == R.id.voice_mode) {
+            showScreen(ScreenType.SCREEN_VOICE);
+        } else if (itemId == R.id.text_chat_mode) {
+            showScreen(ScreenType.SCREEN_CHAT);
+        } else if (itemId == R.id.map_mode) {
+            showScreen(ScreenType.SCREEN_MAP);
+        }
+    }
+
+    private void setUpMap() {
+        mapPage = new MapPage(this, new MapHost(), viewModel.getAppDb(), MapLibreEngine::new);
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (mapPage != null) mapPage.onLowMemory();
+    }
+
+    private void applyMapSettings(Map<String, String> settings) {
+        mapPage.applySettings(settings);
+        BottomNavigationView navigation = findViewById(R.id.bottomNavigationView);
+        navigation.getMenu().findItem(R.id.map_mode).setVisible(mapPage.isEnabled());
+        if (!mapPage.isEnabled() && activeScreenType == ScreenType.SCREEN_MAP) {
+            showScreen(ScreenType.SCREEN_VOICE);
+            navigation.setSelectedItemId(R.id.voice_mode);
+        }
     }
 
     final MainActivity context = this;
@@ -299,6 +364,11 @@ public class MainActivity extends AppCompatActivity {
                                        IBinder service) {
             radioAudioService = ((RadioAudioService.RadioBinder) service).getService();
             radioAudioServiceBound = true;
+            SimulatorBanner.observe(MainActivity.this, radioAudioService.getConnectionState());
+            if (pendingFirmwareResult != null) {
+                radioAudioService.renegotiateAfterFlashing(pendingFirmwareResult == Activity.RESULT_OK);
+                pendingFirmwareResult = null;
+            }
 
             // Give the service other critical things it needs to work properly.
             RadioAudioService.RadioAudioServiceCallbacks callbacks = new RadioAudioService.RadioAudioServiceCallbacks() {
@@ -307,15 +377,22 @@ public class MainActivity extends AppCompatActivity {
                     showBand(BandType.BAND_UNKNOWN);
                     sMeterUpdate(0); // No rx when no radio
                     resetActiveRadioUi();
+                    if (nvsSnackbar != null) {
+                        nvsSnackbar.dismiss();
+                        nvsSnackbar = null;
+                    }
                     showUSBSnackbar();
                     findViewById(R.id.pttButton).setClickable(false);
+                    refreshRadioControls();
                 }
 
                 @Override
                 public void radioConnected() {
                     hideSnackBar();
+                    if (aprsPage != null) aprsPage.onRadioConnected();
                     applySettings();
                     findViewById(R.id.pttButton).setClickable(true);
+                    refreshRadioControls();
                 }
 
                 @Override
@@ -339,6 +416,10 @@ public class MainActivity extends AppCompatActivity {
                     if (versionSnackbar != null) {
                         versionSnackbar.dismiss();
                         versionSnackbar = null;
+                    }
+                    if (nvsSnackbar != null) {
+                        nvsSnackbar.dismiss();
+                        nvsSnackbar = null;
                     }
                     if (radioModuleNotFoundSnackbar != null) {
                         radioModuleNotFoundSnackbar.dismiss();
@@ -378,7 +459,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void outdatedFirmware(int firmwareVer) {
+                public void incorrectFirmware(int firmwareVer) {
                     showVersionSnackbar(firmwareVer);
                 }
 
@@ -390,6 +471,10 @@ public class MainActivity extends AppCompatActivity {
                         pendingInitialRadioUiSync = true;
                         trySyncInitialRadioUi();
                     });
+                    // Posted: the service only tunes once it has entered receive mode.
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (radioControls != null) radioControls.seedRadio();
+                    });
                 }
 
                 @Override
@@ -400,6 +485,11 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void missingFirmware() {
                     showVersionSnackbar(-1);
+                }
+
+                @Override
+                public void nvsConfigMissing() {
+                    showNvsSnackbar();
                 }
 
                 @Override
@@ -430,6 +520,10 @@ public class MainActivity extends AppCompatActivity {
 
                 @Override
                 public void txEnded() {
+                    // Tuning, scanning or a reconnect end a transmission without the button.
+                    runOnUiThread(MainActivity.this::endPttUi);
+                    // Posted: the service is still changing its mode.
+                    new Handler(Looper.getMainLooper()).post(MainActivity.this::retuneActiveMemory);
                     if (activeMemoryId == -1) {
                         return;
                     }
@@ -465,14 +559,7 @@ public class MainActivity extends AppCompatActivity {
                  */
                 private void showModuleState(boolean txActive, boolean squelched) {
                     moduleTxActive = txActive;
-                    TextView moduleStateLabel = findViewById(R.id.moduleStateLabel);
-                    if (txActive) {
-                        moduleStateLabel.setText(R.string.module_state_tx);
-                    } else if (squelched) {
-                        moduleStateLabel.setText(R.string.module_state_squelched);
-                    } else {
-                        moduleStateLabel.setText("");
-                    }
+                    if (radioControls != null) radioControls.onModuleState(txActive, squelched);
                     updateSMeter(currentSMeterValue);
                 }
 
@@ -506,6 +593,25 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
+                public void beaconFrequencyMissing() {
+                    runOnUiThread(() -> showSimpleSnackbar(getString(R.string.beacon_frequency_missing)));
+                }
+
+                @Override
+                public void aprsPacketActivity() {
+                    runOnUiThread(() -> {
+                        if (radioControls != null) radioControls.onAprsPacket();
+                    });
+                }
+
+                @Override
+                public void accessToneEnded(AccessToneSession.Result result) {
+                    runOnUiThread(() -> {
+                        if (radioControls != null) radioControls.onAccessToneEnded(result);
+                    });
+                }
+
+                @Override
                 public void forcedPttStart() { // When user pushes physical PTT.
                     startPttUi(false);
                 }
@@ -516,11 +622,13 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void showNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {
-                    doShowNotification(notificationChannelId, notificationTypeId, title, message, tapIntentName);
+                public void beaconNowRequested() {
+                    runOnUiThread(() -> singleBeaconButtonClicked(null));
                 }
+
             };
             radioAudioService.setCallbacks(callbacks);
+            syncWithRunningRadio();
             if (!aprsMessagesObserved) {
                 radioAudioService.getAprsFeed().observe(MainActivity.this, aprsFeed -> {
                     boolean autoScroll = aprsAutoFollow && !aprsUserScrolling;
@@ -533,6 +641,8 @@ public class MainActivity extends AppCompatActivity {
                         : layoutManager.getDecoratedTop(anchorView) - aprsRecyclerView.getPaddingTop();
                     aprsAdapter.setAprsFeed(aprsFeed);
                     aprsAdapter.notifyDataSetChanged();
+                    aprsPage.onFeed(aprsFeed);
+                    mapPage.onPackets();
                     if (autoScroll && aprsFeed != null && !aprsFeed.isEmpty()) {
                         aprsRecyclerView.scrollToPosition(aprsFeed.size() - 1);
                     } else {
@@ -599,9 +709,6 @@ public class MainActivity extends AppCompatActivity {
      *   <li>{@link Manifest.permission#ACCESS_FINE_LOCATION} — required for
      *       {@code FOREGROUND_SERVICE_TYPE_LOCATION} when including GPS data
      *       in APRS beaconing.</li>
-     *   <li>{@link Manifest.permission#POST_NOTIFICATIONS} (API 33+) — required
-     *       to show the persistent foreground notification that accompanies any
-     *       foreground service.</li>
      * </ul>
      * These must be granted <b>before</b> calling
      * {@link android.content.Context#startForegroundService(Intent)} to avoid
@@ -613,7 +720,6 @@ public class MainActivity extends AppCompatActivity {
         List<String> permissions = new ArrayList<>();
         permissions.add(Manifest.permission.RECORD_AUDIO);
         permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        permissions.add(Manifest.permission.POST_NOTIFICATIONS);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             permissions.add(Manifest.permission.BLUETOOTH_SCAN);
             permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
@@ -632,6 +738,7 @@ public class MainActivity extends AppCompatActivity {
             if (Boolean.TRUE.equals(allGranted)) {
                 final Intent svc = new Intent(this, RadioAudioService.class)
                     .putExtra(AppSetting.SETTING_CALLSIGN, callsign)
+                    .putExtra("listenOnly", listenOnly)
                     .putExtra("activeMemoryId", activeMemoryId)
                     .putExtra("activeFrequencyStr", activeFrequencyStr);
                 startForegroundService(svc);
@@ -652,10 +759,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (dataBlocked) return;
+        aprsPage.close();
+        if (stationQuestion != null) stationQuestion.dismiss();
         unregisterReceiver(usbReceiver);
         unregisterReceiver(serviceShutdownReceiver);
         try {
             threadPoolExecutor.shutdownNow();
+            settingsWriter.shutdown();
         } catch (Exception e) {
             Log.w(LOG_TAG, "Unable to shut down the background executor", e);
         }
@@ -677,18 +788,177 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (aprsPage != null) aprsPage.save(outState);
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
 
         // If we arrived here from an APRS text chat notification, open text chat.
-        if (intent != null && intent.getAction() != null && intent.getAction().equals(INTENT_OPEN_CHAT)) {
+        if (aprsEnabled && intent != null && INTENT_OPEN_CHAT.equals(intent.getAction())) {
             showScreen(ScreenType.SCREEN_CHAT);
+            openChatOf(intent);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        radioControls.onConfigurationChanged(newConfig);
+        mapPage.onConfigurationChanged(newConfig);
+    }
+
+    private void openChatOf(Intent intent) {
+        String peer = intent.getStringExtra(MessageNotifier.EXTRA_PEER);
+        if (peer == null || aprsPage == null) return;
+        aprsPage.openChat(peer);
+        // The app may have started for this notification: its settings come later and keep the chat.
+        setIntent(new Intent(intent).setAction(null));
+    }
+
+    private void refreshRadioControls() {
+        if (radioControls != null) radioControls.refresh();
+        if (aprsPage != null) aprsPage.refresh();
+        if (mapPage != null) mapPage.refresh();
+    }
+
+    /** What the VFO, step and squelch controls need from this screen. */
+    private final class RadioControlsHost implements MainRadioControls.Host {
+        @Override public RadioAudioService service() {
+            return radioAudioService;
+        }
+
+        @Override public int activeMemoryId() {
+            return activeMemoryId;
+        }
+
+        @Override public String activeFrequency() {
+            return activeFrequencyStr;
+        }
+
+        @Override public List<ChannelMemory> shownMemories() {
+            return memoriesAdapter.memoriesList;
+        }
+
+        @Override public ChannelMemory activeMemory() {
+            return findMemory(activeMemoryId);
+        }
+
+        @Override public void tuneToMemory(ChannelMemory memory) {
+            radioAudioService.tuneToMemory(memory);
+            viewModel.highlightMemory(memory);
+            memoriesAdapter.notifyDataSetChanged();
+            ((RecyclerView) findViewById(R.id.memoriesList))
+                .scrollToPosition(memoriesAdapter.memoriesList.indexOf(memory));
+        }
+
+        @Override public void stopScanning() {
+            radioAudioService.setScanning(false);
+            setScanningUi(false);
+        }
+
+        @Override public void saveSetting(String name, String value) {
+            settingsWriter.execute(() -> viewModel.getAppDb().saveAppSetting(name, value));
+        }
+
+        @Override public void showMessage(String message) {
+            showSimpleSnackbar(message);
+        }
+
+        @Override public void showBeaconNotice() {
+            new MaterialAlertDialogBuilder(MainActivity.this)
+                .setTitle(R.string.beacon_notice_title)
+                .setMessage(R.string.beacon_notice_message)
+                .setPositiveButton(R.string.beacon_notice_settings, (dialog, which) -> {
+                    saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true");
+                    showBeaconSetting = true;
+                    startSettingsActivity();
+                })
+                .setNegativeButton(android.R.string.ok, (dialog, which) ->
+                    saveSetting(AppSetting.SETTING_BEACON_NOTICE_SEEN, "true"))
+                .setCancelable(false)
+                .show();
+        }
+    }
+
+    /** Says how many memories the band hides, and lets a scan step through the shown ones. */
+    private void showShownMemories() {
+        int hidden = memoriesAdapter.hiddenCount();
+        String text = null;
+        if (hidden > 0 && radioAudioService != null) {
+            boolean uhf = radioAudioService.getRadioType() == RadioAudioService.RadioModuleType.UHF;
+            text = getResources().getQuantityString(R.plurals.hidden_memories, hidden, hidden,
+                getString(uhf ? R.string.band_2m : R.string.band_70cm),
+                getString(uhf ? R.string.band_70cm : R.string.band_2m));
+        }
+        hiddenFooter.show(text);
+        if (radioAudioService != null) {
+            Set<Integer> shown = new HashSet<>();
+            for (ChannelMemory memory : memoriesAdapter.memoriesList) {
+                shown.add(memory.memoryId);
+            }
+            radioAudioService.setScanList(shown);
+        }
+    }
+
+    @Nullable
+    private ChannelMemory findMemory(int memoryId) {
+        List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+        if (memories != null) {
+            for (ChannelMemory memory : memories) {
+                if (memory.memoryId == memoryId) {
+                    return memory;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The memories were stored anew: mark the active one, and leave what no longer exists. */
+    private void followStoredMemories(List<ChannelMemory> memories) {
+        if (selectedMemoryGroup != null && !MemoryOrder.groups(memories).contains(selectedMemoryGroup)) {
+            // Not stored: a renamed group comes back with the settings.
+            selectedMemoryGroup = null;
+            memoriesAdapter.setGroupFilter(null);
+            this.<TextView>findViewById(R.id.groupSelector).setText(getString(R.string.all_memories) + " ▼");
+        }
+        ChannelMemory active = findMemory(activeMemoryId);
+        if (active != null) {
+            active.setHighlighted(true);
+            showMemoryName(active.name);
+            retuneActiveMemory();
+        } else if (activeMemoryId >= 0 && radioAudioService != null) {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Stay where the deleted memory was.
+        }
+        refreshRadioControls();
+    }
+
+    /**
+     * Tunes to the active memory again if it was stored with other values. Without effect while the
+     * radio cannot be tuned, so it is called again when a transmission or a scan ends.
+     */
+    private void retuneActiveMemory() {
+        ChannelMemory memory = findMemory(activeMemoryId);
+        if (memory == null || radioAudioService == null || radioAudioService.getMode() != RadioMode.RX
+                || !radioAudioService.isRadioConnected() || radioAudioService.isTunedTo(memory)) {
+            return;
+        }
+        if (MemoryRules.isReceivable(memory, radioAudioService.getMinRadioFreq(),
+                radioAudioService.getMaxRadioFreq())) {
+            radioAudioService.tuneToMemory(memory);
+            tuneToMemoryUi(memory.memoryId);
+        } else {
+            radioAudioService.tuneToFreq(activeFrequencyStr); // Show what is still tuned.
         }
     }
 
     private enum ScreenType {
         SCREEN_VOICE,
-        SCREEN_CHAT
+        SCREEN_CHAT,
+        SCREEN_MAP
     }
 
     // Keeping the two screen transitions adjacent makes their shared visibility state explicit.
@@ -696,10 +966,14 @@ public class MainActivity extends AppCompatActivity {
     private void showScreen(ScreenType screenType) {
         // This Activity intentionally owns the bottom-navigation screen switching.
         // Controls for voice mode
-        findViewById(R.id.voiceModeLineHolder).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.pttButton).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.memoriesList).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
-        findViewById(R.id.voiceModeBottomControls).setVisibility(screenType == ScreenType.SCREEN_CHAT ? GONE : VISIBLE);
+        int voiceOnly = screenType == ScreenType.SCREEN_VOICE ? VISIBLE : GONE;
+        findViewById(R.id.voiceModeLineHolder).setVisibility(voiceOnly);
+        findViewById(R.id.pttFrame).setVisibility(voiceOnly);
+        findViewById(R.id.memoriesList).setVisibility(voiceOnly);
+        findViewById(R.id.voiceModeBottomControls).setVisibility(voiceOnly);
+        // The map has the whole height, without the frequency.
+        findViewById(R.id.frequencyPane).setVisibility(screenType == ScreenType.SCREEN_MAP ? GONE : VISIBLE);
+        if (mapPage != null) mapPage.setShown(screenType == ScreenType.SCREEN_MAP);
 
         // Controls for text mode
         findViewById(R.id.textModeContainer).setVisibility(screenType == ScreenType.SCREEN_CHAT ? VISIBLE : GONE);
@@ -715,7 +989,7 @@ public class MainActivity extends AppCompatActivity {
 
             // If their callsign is not set, display a snackbar asking them to set it before they
             // can transmit.
-            if (callsign == null || callsign.isEmpty()) {
+            if (TransmitPermission.needsStationSetup(callsign, listenOnly)) {
                 showCallsignSnackbar(getString(R.string.set_your_callsign_to_send_text_chat));
                 ImageButton sendButton = findViewById(R.id.sendButton);
                 sendButton.setEnabled(false);
@@ -744,6 +1018,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         activeScreenType = screenType;
+        if (aprsPage != null) aprsPage.refresh();
+        if (radioControls != null) radioControls.setVoiceScreen(screenType == ScreenType.SCREEN_VOICE);
     }
 
     private void showCallsignSnackbar(CharSequence snackbarMsg) {
@@ -774,7 +1050,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Known once the settings are read; the service refuses to transmit on its own. */
+    private boolean isTransmitBlocked() {
+        return callsign != null && !TransmitPermission.canSendOnAir(callsign, listenOnly);
+    }
+
+    private void showTransmitBlocked() {
+        showSimpleSnackbar(getString(listenOnly
+            ? R.string.no_transmit_listen_only : R.string.no_transmit_no_callsign));
+    }
+
+    /** Stands where PTT would; the settings are where this is changed. */
+    public void noTransmitClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startSettingsActivity();
+    }
+
     public void sendTextClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        if (isTransmitBlocked()) {
+            showTransmitBlocked();
+            return;
+        }
         if (null != radioAudioService && !radioAudioService.isTxAllowed()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -816,18 +1111,54 @@ public class MainActivity extends AppCompatActivity {
                 applyMicGainSetting(settings);
                 applyAccessibilitySettings(settings);
                 applyAprsSettings(settings);
+                if (radioControls != null) radioControls.applySettings(settings);
             });
         });
     }
 
     private void applyCallSignSetting(Map<String, String> settings) {
         this.callsign = settings.getOrDefault(AppSetting.SETTING_CALLSIGN, "");
+        listenOnly = Boolean.parseBoolean(settings.get(AppSetting.SETTING_LISTEN_ONLY));
+        aprsEnabled = Boolean.parseBoolean(
+            settings.getOrDefault(AppSetting.SETTING_APRS_ENABLED, DEFAULT_BOOLEAN_TRUE));
         boolean empty = callsign.isEmpty();
         findViewById(R.id.sendButton).setEnabled(!empty);
         findViewById(R.id.sendButtonOverlay).setVisibility(empty ? VISIBLE : GONE);
         if (radioAudioService != null) {
-            radioAudioService.setCallsign(callsign);
+            radioAudioService.setAprsEnabled(aprsEnabled);
+            radioAudioService.setStation(callsign, listenOnly);
         }
+        if (!aprsEnabled && activeScreenType == ScreenType.SCREEN_CHAT) {
+            showScreen(ScreenType.SCREEN_VOICE);
+            this.<BottomNavigationView>findViewById(R.id.bottomNavigationView)
+                .setSelectedItemId(R.id.voice_mode);
+        }
+        StationScreen.apply(this, callsign, listenOnly, aprsEnabled);
+        askWhoIsOnAir();
+    }
+
+    /** Asked once, at the start, not while the callsign is changed in the settings. */
+    private void askWhoIsOnAir() {
+        boolean open = TransmitPermission.needsStationSetup(callsign, listenOnly);
+        Boolean asking = viewModel.getAskStation();
+        viewModel.setAskStation(asking == null ? open : asking && open);
+        if (Boolean.TRUE.equals(viewModel.getAskStation()) && !isFinishing()
+                && (stationQuestion == null || !stationQuestion.isShowing())) {
+            stationQuestion = StationQuestion.show(this, viewModel.getTypedCallsign(),
+                viewModel::setTypedCallsign, this::saveStation);
+        }
+    }
+
+    private void saveStation(String chosenCallsign, boolean chosenListenOnly) {
+        viewModel.setAskStation(false);
+        settingsWriter.execute(() -> {
+            viewModel.getAppDb().saveAppSetting(AppSetting.SETTING_LISTEN_ONLY,
+                Boolean.toString(chosenListenOnly));
+            if (!chosenListenOnly) {
+                viewModel.getAppDb().saveAppSetting(AppSetting.SETTING_CALLSIGN, chosenCallsign);
+            }
+            runOnUiThread(this::applySettings);
+        });
     }
 
     /**
@@ -836,7 +1167,10 @@ public class MainActivity extends AppCompatActivity {
     private void applyGroupSetting(Map<String, String> settings) {
         String group = settings.get(AppSetting.SETTING_LAST_GROUP);
         if (group != null && !group.isEmpty()) {
-            selectMemoryGroup(group);
+            // Before the memories are loaded, followStoredMemories() sees to a group that is gone.
+            List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+            boolean gone = memories != null && !MemoryOrder.groups(memories).contains(group);
+            selectMemoryGroup(gone ? getString(R.string.all_memories) : group);
         }
     }
 
@@ -875,16 +1209,41 @@ public class MainActivity extends AppCompatActivity {
 
         stickyPTT = Boolean.parseBoolean(settings.getOrDefault(
             AppSetting.SETTING_STICKY_PTT, DEFAULT_BOOLEAN_FALSE));
+        if (radioAudioService != null) {
+            radioAudioService.setPhysicalButtonAssignments(
+                settings.getOrDefault(PhysicalButtonSetting.BUTTON_1, PhysicalButtonSetting.PTT),
+                settings.getOrDefault(PhysicalButtonSetting.BUTTON_2, PhysicalButtonSetting.PTT));
+        }
     }
 
     private void applyAprsSettings(Map<String, String> settings) {
+        boolean retryMessages = Boolean.parseBoolean(settings.getOrDefault(
+            AppSetting.SETTING_APRS_RETRY_MESSAGES, DEFAULT_BOOLEAN_TRUE));
+        if (aprsAdapter != null) {
+            aprsAdapter.setRetryMessagesEnabled(retryMessages);
+            aprsAdapter.notifyDataSetChanged();
+        }
+
+        aprsPage.applySettings(settings);
+        applyMapSettings(settings);
+        if (INTENT_OPEN_CHAT.equals(getIntent().getAction()) && aprsEnabled) {
+            showScreen(ScreenType.SCREEN_CHAT);
+            openChatOf(getIntent());
+        }
         RadioAudioService service = radioAudioService;
         if (service == null) {
             return;
         }
 
+        service.setAprsRetryMessagesEnabled(retryMessages);
         applyAprsPositionAccuracy(service, settings.get(AppSetting.SETTING_APRS_POSITION_ACCURACY));
-        applyAprsBeaconFrequency(service, settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY));
+        String vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY);
+        if (vhfBeaconFrequency == null) {
+            // Fall back to the pre-split setting for databases that have not migrated yet.
+            vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY);
+        }
+        applyAprsBeaconFrequencies(service, vhfBeaconFrequency,
+            settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY));
         applyAprsBeaconPosition(service, settings.get(AppSetting.SETTING_APRS_BEACON_POSITION));
         applyAprsIcon(service, settings.get(AppSetting.SETTING_APRS_ICON));
         applyDigipeatSetting(service, settings.get(AppSetting.SETTING_DIGIPEAT_PACKETS));
@@ -892,9 +1251,6 @@ public class MainActivity extends AppCompatActivity {
             settings.getOrDefault(AppSetting.SETTING_APRS_IS_DISPLAY, DEFAULT_BOOLEAN_FALSE)));
         service.setAprsIgateEnabled(Boolean.parseBoolean(
             settings.getOrDefault(AppSetting.SETTING_APRS_IGATE, DEFAULT_BOOLEAN_FALSE)));
-        service.setAprsHistoryWindow(AprsFeedPolicy.HISTORY_ALL);
-        service.setAprsDestinationFilter(settings.getOrDefault(
-            AppSetting.SETTING_APRS_DESTINATION_FILTER, AprsFeedPolicy.DESTINATION_ALL));
     }
 
     private void applyAprsPositionAccuracy(RadioAudioService service, String accuracy) {
@@ -907,9 +1263,13 @@ public class MainActivity extends AppCompatActivity {
         threadPoolExecutor.execute(() -> service.setAprsPositionAccuracy(positionAccuracy));
     }
 
-    private void applyAprsBeaconFrequency(RadioAudioService service, String beaconFrequency) {
-        if (beaconFrequency != null) {
-            threadPoolExecutor.execute(() -> service.setAprsBeaconFrequency(beaconFrequency));
+    private void applyAprsBeaconFrequencies(RadioAudioService service, String vhfBeaconFrequency,
+                                            String uhfBeaconFrequency) {
+        if (vhfBeaconFrequency != null) {
+            threadPoolExecutor.execute(() -> service.setAprsVhfBeaconFrequency(vhfBeaconFrequency));
+        }
+        if (uhfBeaconFrequency != null) {
+            threadPoolExecutor.execute(() -> service.setAprsUhfBeaconFrequency(uhfBeaconFrequency));
         }
     }
 
@@ -956,7 +1316,7 @@ public class MainActivity extends AppCompatActivity {
                 // It's so they can use the typical quick double-tap to toggle PTT on and off. So
                 // if stickyPTT isn't being used, don't handle a click on the PTT button (they need
                 // to hold since it's not sticky).
-                if (!stickyPTT) {
+                if (!stickyPTT || isAccessToneRunning() || isTransmitBlocked()) {
                     return;
                 }
 
@@ -1047,7 +1407,16 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private boolean isAccessToneRunning() {
+        return radioAudioService != null && radioAudioService.isSendingAccessTone();
+    }
+
     private void handlePttPress() {
+        pttPressIgnored = isAccessToneRunning() || isTransmitBlocked();
+        if (pttPressIgnored) {
+            if (isTransmitBlocked()) showTransmitBlocked();
+            return;
+        }
         if (radioAudioService != null && !radioAudioService.isTxAllowed()) {
             showSimpleSnackbar(getString(R.string.can_t_tx_outside_ham_band));
             return;
@@ -1084,6 +1453,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void handlePttRelease() {
+        if (pttPressIgnored) {
+            pttPressIgnored = false;
+            return;
+        }
         pttButtonDebounceHandler.removeCallbacksAndMessages(null);
         if (!stickyPTT) {
             pttButtonDebounceHandler.postDelayed(() -> {
@@ -1164,6 +1537,7 @@ public class MainActivity extends AppCompatActivity {
         // Unhighlight all memory rows, since this is a simplex frequency.
         viewModel.highlightMemory(null);
         memoriesAdapter.notifyDataSetChanged();
+        if (radioControls != null) radioControls.onTunedToFrequency(activeFrequencyStr);
     }
 
     /**
@@ -1182,6 +1556,7 @@ public class MainActivity extends AppCompatActivity {
 
                 showMemoryName(channelMemories.get(i).name);
                 showFrequency(activeFrequencyStr);
+                refreshRadioControls();
                 return;
             }
         }
@@ -1202,6 +1577,13 @@ public class MainActivity extends AppCompatActivity {
             pendingInitialRadioUiSync = false;
             initialRadioUiSynced = true;
         }
+    }
+
+    /** A recreated screen joins a running radio: show and keep what it is tuned to. */
+    private void syncWithRunningRadio() {
+        initialRadioUiSynced = false;
+        pendingInitialRadioUiSync = true;
+        trySyncInitialRadioUi();
     }
 
     /**
@@ -1360,10 +1742,12 @@ public class MainActivity extends AppCompatActivity {
         if (!dataMode) {
             findViewById(R.id.pttButton).setBackground(getDrawable(R.drawable.ptt_button_on));
         }
+        refreshRadioControls();
     }
 
     protected void endPttUi() {
         findViewById(R.id.pttButton).setBackground(getDrawable(R.drawable.ptt_button));
+        refreshRadioControls();
     }
 
     public void ensurePermissions(List<String> requestedPerms, Consumer<Boolean> callback) {
@@ -1422,6 +1806,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AprsChatPage.REQUEST_NOTIFICATIONS && aprsPage != null) {
+            aprsPage.onNotificationsAnswered(grantResults);
+        }
         if (requestCode != REQUEST_ALL_PERMISSIONS) {
             return;
         }
@@ -1504,7 +1891,8 @@ public class MainActivity extends AppCompatActivity {
                 .setBackgroundTint(Color.rgb(140, 20, 0)).setActionTextColor(Color.WHITE).setTextColor(Color.WHITE)
                 .setAnchorView(findViewById(R.id.bottomNavigationView));
         if (canFlashFirmware()) {
-            versionSnackbar.setAction("Flash now", view -> startFirmwareActivity());
+            versionSnackbar.setAction(getString(R.string.update_now_action),
+                    view -> startFirmwareActivity());
         }
 
         // Make the text of the snackbar larger.
@@ -1516,6 +1904,34 @@ public class MainActivity extends AppCompatActivity {
         versionSnackbar.show();
     }
 
+    /**
+     * Alerts the user that the radio's NVS hardware configuration is missing.
+     */
+    @SuppressWarnings("java:S3398")
+    private void showNvsSnackbar() {
+        if (nvsSnackbar != null) {
+            nvsSnackbar.dismiss();
+        }
+        boolean canFlash = canFlashFirmware();
+        CharSequence snackbarMsg = getString(canFlash
+                ? R.string.nvs_missing_snackbar : R.string.nvs_missing_usb_required);
+        nvsSnackbar = Snackbar.make(this, findViewById(R.id.mainTopLevelLayout), snackbarMsg, BaseTransientBottomBar.LENGTH_INDEFINITE)
+                .setBackgroundTint(Color.rgb(140, 20, 0)).setActionTextColor(Color.WHITE).setTextColor(Color.WHITE)
+                .setAnchorView(findViewById(R.id.bottomNavigationView));
+        if (canFlash) {
+            nvsSnackbar.setAction(getString(R.string.nvs_setup_action),
+                    view -> startFirmwareActivity());
+        }
+
+        // Make the text of the snackbar larger.
+        TextView snackbarActionTextView = (TextView) nvsSnackbar.getView().findViewById(com.google.android.material.R.id.snackbar_action);
+        snackbarActionTextView.setTextSize(20);
+        TextView snackbarTextView = (TextView) nvsSnackbar.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        snackbarTextView.setTextSize(20);
+
+        nvsSnackbar.show();
+    }
+
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) {
             Thread thread = Thread.currentThread();
@@ -1524,15 +1940,8 @@ public class MainActivity extends AppCompatActivity {
 
             String action = intent.getAction();
             synchronized (this) {
-                if (ACTION_USB_PERMISSION.equals(action) || UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
-                    if (ACTION_USB_PERMISSION.equals(action)
-                        && !intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
-                        Log.w(LOG_TAG, "USB permission denied by user.");
-                        if (radioAudioService != null) {
-                            radioAudioService.onUsbPermissionDenied();
-                        }
-                        return;
-                    }
+                // USB permission results are handled by RadioAudioService, which owns the request.
+                if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
                     if (radioAudioService != null) {
                         radioAudioService.reconnectViaUSB();
                     }
@@ -1555,11 +1964,23 @@ public class MainActivity extends AppCompatActivity {
 
     @SuppressLint("MissingPermission")
     public void singleBeaconButtonClicked(View view) {
+        if (!aprsEnabled) {
+            showSimpleSnackbar(getString(R.string.aprs_is_off));
+            return;
+        }
+        if (listenOnly) {
+            showTransmitBlocked();
+            return;
+        }
         if (null == callsign || callsign.trim().isEmpty()) {
             showCallsignSnackbar(getString(R.string.set_your_callsign_to_beacon_your_position));
             return;
         }
         if (null == radioAudioService) {
+            return;
+        }
+        if (radioAudioService.isBeaconFrequencyMissing()) {
+            showSimpleSnackbar(getString(R.string.beacon_frequency_missing));
             return;
         }
         if (!radioAudioService.canTransmitPositionBeacon()) {
@@ -1581,10 +2002,13 @@ public class MainActivity extends AppCompatActivity {
         AppCompatButton scanButton = findViewById(R.id.scanButton);
         if (!scanning) {
             runOnUiThread(() -> scanButton.setText(R.string.scan));
+            // Posted: the scan button stops the scan after this.
+            new Handler(Looper.getMainLooper()).post(this::retuneActiveMemory);
 
         } else { // Start scanning
             runOnUiThread(() -> scanButton.setText(R.string.stop_scan));
         }
+        refreshRadioControls();
     }
 
     public void addMemoryClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
@@ -1650,7 +2074,10 @@ public class MainActivity extends AppCompatActivity {
                 handleSettingsResult(resultCode, data);
                 break;
             case REQUEST_FIRMWARE:
-                handleFirmwareResult(resultCode);
+                handleFirmwareResult(resultCode, data);
+                break;
+            case AprsPage.REQUEST_EXPORT:
+                aprsPage.onExportChosen(resultCode, data);
                 break;
             case REQUEST_FIND_REPEATERS:
                 handleFindRepeatersResult(resultCode);
@@ -1674,20 +2101,11 @@ public class MainActivity extends AppCompatActivity {
         viewModel.loadDataAsync(() -> runOnUiThread(() -> tuneToEditedMemory(editedMemoryId)));
     }
 
+    /** Retunes if the edited memory is the active one and the radio still receives it. */
     private void tuneToEditedMemory(int memoryId) {
         memoriesAdapter.notifyDataSetChanged();
-        List<ChannelMemory> channelMemories = viewModel.getChannelMemories().getValue();
-        if (channelMemories == null) {
-            return;
-        }
-        for (ChannelMemory memory : channelMemories) {
-            if (memory.memoryId == memoryId) {
-                viewModel.highlightMemory(memory);
-                if (radioAudioService != null) {
-                    radioAudioService.tuneToMemory(memory);
-                }
-                return;
-            }
+        if (memoryId == activeMemoryId) {
+            retuneActiveMemory();
         }
     }
 
@@ -1698,19 +2116,148 @@ public class MainActivity extends AppCompatActivity {
         viewModel.loadDataAsync(this::applySettings);
     }
 
-    private void handleFirmwareResult(int resultCode) {
+    private void handleFirmwareResult(int resultCode, Intent data) {
+        if (radioAudioService != null) {
+            radioAudioService.renegotiateAfterFlashing(resultCode == Activity.RESULT_OK);
+        } else {
+            pendingFirmwareResult = resultCode;
+        }
         if (resultCode != Activity.RESULT_OK) {
             return;
         }
-        showSimpleSnackbar(getString(R.string.successfully_updated_firmware));
-        if (radioAudioService != null) {
-            radioAudioService.renegotiateAfterFlashing();
-        }
+        boolean nvsFlashed = data != null
+                && data.getBooleanExtra(FirmwareActivity.EXTRA_NVS_FLASHED, false);
+        showSimpleSnackbar(getString(nvsFlashed
+                ? R.string.successfully_updated_firmware_and_nvs
+                : R.string.successfully_updated_firmware));
     }
 
     private void handleFindRepeatersResult(int resultCode) {
         if (resultCode == Activity.RESULT_OK) {
             reloadMemories();
+        }
+    }
+
+    /** What the APRS page needs from this screen. */
+    private final class AprsHost implements AprsPage.Host {
+        @Override public RadioAudioService service() {
+            return radioAudioService;
+        }
+
+        @Override public String callsign() {
+            return callsign == null ? "" : callsign;
+        }
+
+        @Override public boolean canSend() {
+            return TransmitPermission.canSendOnAir(callsign, listenOnly);
+        }
+
+        @Override public boolean isAppInFront() {
+            return getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+        }
+
+        @Override public boolean isRadioConnected() {
+            return radioAudioService != null && radioAudioService.isRadioConnected();
+        }
+
+        @Override public void sendMessage(String to, String text, Consumer<Boolean> done) {
+            if (radioAudioService != null) radioAudioService.sendChatMessage(to, text, done);
+            else done.accept(false);
+        }
+
+        @Override public boolean isSimulator() {
+            return radioAudioService != null && radioAudioService.getSimulator().isConnected();
+        }
+        @Override public void sendMessageAgain(String to, String text, long replacedId) {
+            if (radioAudioService != null) radioAudioService.sendChatMessageAgain(to, text, replacedId);
+        }
+
+        @Override public boolean isOnScreen() {
+            return activeScreenType == ScreenType.SCREEN_CHAT && getLifecycle().getCurrentState()
+                .isAtLeast(Lifecycle.State.RESUMED);
+        }
+
+        @Override public void fillRecipient(String recipient) {
+            ((EditText) findViewById(R.id.textChatTo)).setText(recipient);
+            findViewById(R.id.textChatInput).requestFocus();
+        }
+
+        @Override public boolean listenOnly() {
+            return listenOnly;
+        }
+
+        @Override public void requestLocation(Runnable granted) {
+            ensurePermissions(List.of(Manifest.permission.ACCESS_FINE_LOCATION), allGranted -> {
+                if (Boolean.TRUE.equals(allGranted)) granted.run();
+            });
+        }
+    }
+
+    /** A memory chosen by hand, in the list of memories or on the map. */
+    private void tuneToTappedMemory(ChannelMemory memory) {
+        if (radioAudioService != null && radioAudioService.getMode() == RadioMode.SCAN) {
+            radioAudioService.setScanning(false);
+            setScanningUi(false);
+        }
+        if (radioAudioService != null) {
+            radioAudioService.tuneToMemory(memory);
+        }
+
+        // Highlight the tapped memory, unhighlight all the others.
+        viewModel.highlightMemory(memory);
+        memoriesAdapter.notifyDataSetChanged();
+    }
+
+    /** What the map page needs from this screen. */
+    private final class MapHost implements MapPage.Host {
+        @Override public String callsign() {
+            return callsign == null ? "" : callsign;
+        }
+
+        @Override public boolean aprsEnabled() {
+            return aprsEnabled;
+        }
+
+        @Override public MapContent.Module radioModule() {
+            if (radioAudioService == null) return null;
+            RadioAudioService.RadioModuleType type = radioAudioService.getRadioType();
+            if (type == RadioAudioService.RadioModuleType.VHF) return MapContent.Module.VHF;
+            return type == RadioAudioService.RadioModuleType.UHF ? MapContent.Module.UHF : null;
+        }
+
+        @Override public float[] receivableRange() {
+            return radioAudioService == null || !radioAudioService.isRadioConnected() ? null
+                : new float[] {radioAudioService.getMinRadioFreq(), radioAudioService.getMaxRadioFreq()};
+        }
+
+        @Override public List<ChannelMemory> memories() {
+            List<ChannelMemory> memories = viewModel.getChannelMemories().getValue();
+            return memories == null ? new ArrayList<>() : memories;
+        }
+
+        @Override public void tune(ChannelMemory memory) {
+            tuneToTappedMemory(memory);
+        }
+
+        @Override public void showPackets(String station) {
+            showAprs();
+            aprsPage.showPacketsOf(station);
+        }
+
+        @Override public void openChat(String station) {
+            showAprs();
+            aprsPage.openChat(station);
+        }
+
+        private void showAprs() {
+            MainActivity.this.<BottomNavigationView>findViewById(R.id.bottomNavigationView)
+                .setSelectedItemId(R.id.text_chat_mode);
+        }
+
+        @Override public void requestLocation(Runnable granted) {
+            ensurePermissions(List.of(Manifest.permission.ACCESS_FINE_LOCATION), allGranted -> {
+                if (Boolean.TRUE.equals(allGranted)) granted.run();
+            });
         }
     }
 
@@ -1745,6 +2292,10 @@ public class MainActivity extends AppCompatActivity {
 
         // Tell the radioAudioService to hold on while we flash.
         radioAudioService.setMode(RadioMode.FLASHING);
+        if (radioAudioService.getMode() != RadioMode.FLASHING) {
+            showSimpleSnackbar(getString(R.string.firmware_flash_requires_usb));
+            return;
+        }
 
         // Actually start the firmware activity
         Intent intent = new Intent("com.vagell.kv4pht.FIRMWARE_ACTION");
@@ -1776,6 +2327,8 @@ public class MainActivity extends AppCompatActivity {
 
         Intent intent = new Intent("com.vagell.kv4pht.SETTINGS_ACTION");
         intent.putExtra(EXTRA_REQUEST_CODE, REQUEST_SETTINGS);
+        intent.putExtra(SettingsActivity.EXTRA_SHOW_BEACON, showBeaconSetting);
+        showBeaconSetting = false;
         RadioModuleController radioModule = radioAudioService == null ? null : radioAudioService.getRadioModule();
         if (radioAudioService != null && radioAudioService.isRadioConnected() && radioModule != null) {
             intent.putExtra("hasHighLowPowerSwitch", radioAudioService.isHasHighLowPowerSwitch());
@@ -1826,9 +2379,13 @@ public class MainActivity extends AppCompatActivity {
                 if (item.getItemId() == R.id.import_from_repeaterbook) {
                     startFindRepeatersActivity();
                 } else if (item.getItemId() == R.id.flash_firmware) {
+                    boolean nvsRequired = radioAudioService != null
+                            && radioAudioService.shouldFlashNvsConfig();
                     new MaterialAlertDialogBuilder(activity)
                             .setTitle(getString(R.string.flash_firmware_title))
-                            .setMessage(getString(R.string.flash_firmware_message))
+                            .setMessage(getString(nvsRequired
+                                    ? R.string.flash_firmware_and_nvs_menu_message
+                                    : R.string.flash_firmware_message))
                             .setPositiveButton(getString(R.string.flash_firmware_button), (d, i) -> {
                                 startFirmwareActivity();
                             })
@@ -1838,6 +2395,12 @@ public class MainActivity extends AppCompatActivity {
                             .show();
                 } else if (item.getItemId() == R.id.settings) {
                     startSettingsActivity();
+                } else if (item.getItemId() == R.id.community_help) {
+                    showCommunityHelpDialog();
+                } else if (item.getItemId() == R.id.connect_radio) {
+                    startActivity(new Intent(this, ConnectRadioActivity.class));
+                } else if (item.getItemId() == R.id.simulator_options) {
+                    startActivity(new Intent(this, SimulatorActivity.class));
                 }
                 return true;
         });
@@ -1845,46 +2408,37 @@ public class MainActivity extends AppCompatActivity {
         boolean showRadioOptions = radioAudioService != null && radioAudioService.isRadioConnected();
         moreMenu.getMenu().findItem(R.id.flash_firmware).setEnabled(canFlashFirmware());
         moreMenu.getMenu().findItem(R.id.import_from_repeaterbook).setEnabled(showRadioOptions);
+        String activeRadioLabel = radioAudioService != null
+                ? radioAudioService.getActiveRadioLabel() : null;
+        if (activeRadioLabel != null && !activeRadioLabel.isEmpty()) {
+            moreMenu.getMenu().findItem(R.id.connect_radio).setTitle(activeRadioLabel);
+        }
+        moreMenu.getMenu().findItem(R.id.simulator_options).setVisible(
+                radioAudioService != null && radioAudioService.getSimulator().isChosen());
+        if (moreMenu.getMenu() instanceof MenuBuilder) {
+            ((MenuBuilder) moreMenu.getMenu()).setGroupDividerEnabled(true);
+        }
         moreMenu.show();
+    }
+
+    private void showCommunityHelpDialog() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.community_help_title))
+                .setMessage(getString(R.string.community_help_message))
+                .setPositiveButton(getString(R.string.open_display), (d, i) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_INVITE_URL)));
+                    } catch (Exception e) {
+                        Log.d(LOG_TAG, "Unable to open the Discord invite link.", e);
+                    }
+                })
+                .setNegativeButton(getString(R.string.cancel_display), (d, i) -> {
+                    // Do nothing.
+                })
+                .show();
     }
 
     private boolean canFlashFirmware() {
         return radioAudioService != null && radioAudioService.canFlashFirmware();
-    }
-
-    /**
-     * Shows a notification to the user.
-     *
-     * @param notificationChannelId The ID of the notification channel.
-     * @param notificationTypeId    The ID for the notification type.
-     * @param title                 The title of the notification.
-     * @param message               The message content of the notification.
-     * @param tapIntentName         The intent action name to handle taps on the notification.
-     */
-    public void doShowNotification(String notificationChannelId, int notificationTypeId, String title, String message, String tapIntentName) {
-        if (notificationChannelId == null || title == null || message == null) {
-            Log.d(LOG_TAG, "Unexpected null in showNotification.");
-            return;
-        }
-        // Has the user disallowed notifications?
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        // If they tap the notification when doing something else, come back to this app
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.setAction(tapIntentName);
-        intent.addCategory(Intent.CATEGORY_DEFAULT);
-        intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        // Notify the user they got a message.
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, notificationChannelId)
-            .setSmallIcon(R.drawable.ic_chat_notification)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true) // Dismiss on tap
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT);
-        NotificationManager notificationManager = getSystemService(NotificationManager.class);
-        notificationManager.notify(notificationTypeId, builder.build());
     }
 }

@@ -33,7 +33,7 @@ struct SimulatorRadioTests {
         let scenario = settings.scenario
         #expect(scenario.moduleType == .sa818UHF)
         #expect(scenario.defaultFrequency == 435)
-        #expect(scenario.firmwareVersion == Firmware.version - 1)
+        #expect(scenario.firmwareVersion == 16)
         #expect(!scenario.features.contains(.freeDV2400B))
         #expect(!scenario.features.contains(.highLowPower))
         #expect(scenario.radioModuleStatus == .notFound)
@@ -45,9 +45,15 @@ struct SimulatorRadioTests {
         var settings = SimulatorSettings()
         #expect(settings.firmware == .current)
         settings.firmware = .android
-        #expect(settings.scenario.firmwareVersion == Firmware.version)
+        #expect(settings.scenario.firmwareVersion == 17)
         #expect(!settings.scenario.features.contains(.freeDV2400B))
-        #expect(SimulatedFirmware.allCases.map(\.label) == ["For this app", "For Android", "Too old"])
+        settings.firmware = .previous
+        #expect(settings.scenario.firmwareVersion == 17)
+        #expect(settings.scenario.features.contains(.freeDV2400B))
+        #expect(
+            SimulatedFirmware.allCases.map(\.label)
+                == ["Firmware 19", "Firmware 17 with FreeDV", "Firmware 17 as released", "Too old"]
+        )
     }
 
     @Test(

@@ -39,7 +39,7 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0033](0033-store-readiness.md) | App icon, privacy manifest and export compliance | Proposed |
 | [0034](0034-macos-release.md) | Signed and notarized macOS release | Superseded by 0036 |
 | [0035](0035-testflight.md) | TestFlight distribution | Proposed |
-| [0036](0036-no-distribution-outside-app-store.md) | No distribution outside the App Store | Proposed |
+| [0036](0036-no-distribution-outside-app-store.md) | No distribution outside the App Store | Superseded in part by 0083 |
 | [0037](0037-version-and-build-id.md) | App version, build ID and commit | Proposed, version superseded by 0070 |
 | [0038](0038-ble-device-selection.md) | Choosing a radio over Bluetooth | Proposed |
 | [0039](0039-error-alerts.md) | Reporting a failed connection | Proposed |
@@ -52,7 +52,7 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0046](0046-lock-screen-ptt.md) | PTT from the lock screen | Proposed (deferred) |
 | [0047](0047-callsign-and-listen-only.md) | Callsign and listen-only | Proposed |
 | [0048](0048-settings-structure.md) | Settings structure | Proposed |
-| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Proposed |
+| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Superseded by 0084 |
 | [0050](0050-draggable-squelch-mark.md) | Draggable squelch mark | Proposed |
 | [0051](0051-settings-sync.md) | Settings sync | Proposed |
 | [0052](0052-memory-sync.md) | Memory sync | Proposed |
@@ -85,4 +85,15 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0079](0079-ci-skips-long-jobs-for-drafts.md) | CI skips the long jobs of a draft pull request | Proposed |
 | [0080](0080-page-bar-at-the-side-in-landscape.md) | The page bar of an iPhone stands at the side in landscape | Proposed |
 | [0081](0081-app-name-pocket-ham.md) | The app is called Pocket Ham | Proposed |
+| [0082](0082-feature-parity-with-android.md) | Feature parity with the Android app | Accepted |
+| [0083](0083-sideloading-the-ios-app.md) | Sideloading the iOS app | Accepted |
+| [0084](0084-one-bundled-firmware.md) | One bundled firmware, version 19 | Proposed |
 | [0085](0085-slim-simulators-for-ui-tests.md) | Slim simulators for the UI tests | Proposed |
+| [0086](0086-one-changelog-per-app.md) | One changelog per app | Proposed |
+| [0087](0087-android-map.md) | Map in the Android app | Proposed |
+| [0088](0088-no-automatic-aprs-on-repeaters.md) | No automatic APRS transmissions on repeater channels | Accepted |
+| [0089](0089-links-follow-the-building-repository.md) | Links to the project follow the repository that built it | Accepted |
+| [0090](0090-vfos-and-home-screen-controls.md) | VFOs and home screen controls | Proposed |
+| [0091](0091-repeaterbook-search-in-the-browser.md) | The Apple app searches RepeaterBook in the browser | Proposed |
+| [0092](0092-privacy-check-skips-upstream-commits.md) | The privacy check skips commits of the original project | Accepted |
+| [0093](0093-ci-one-run-per-commit.md) | CI checks a commit once, and leaves the Macs to what needs one | Proposed |

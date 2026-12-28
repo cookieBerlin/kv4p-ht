@@ -48,6 +48,8 @@ public struct DesiredStateController: Sendable {
         attached = false
         ready = false
         lastSent = nil
+        // The override belongs to the session that asked for it.
+        desired.flags.remove(.squelchOpenOverride)
         deviceState = nil
         firmware = nil
         isAppliedStateInSync = false
@@ -149,6 +151,12 @@ public struct DesiredStateController: Sendable {
         setFlag(.pttRequested, requested)
     }
 
+    /// Keeps the squelch open while this session asks for it (firmware 19).
+    public mutating func setSquelchOpenOverride(_ on: Bool) {
+        // Firmware before 19 never reports the flag back, so the state would stay unapplied.
+        setFlag(.squelchOpenOverride, on && firmware.map { $0.version < Hello.firstNamedVersion } != true)
+    }
+
     public mutating func setHighPower(_ on: Bool) {
         setFlag(.highPower, on)
     }
@@ -177,9 +185,16 @@ public struct DesiredStateController: Sendable {
         stop()
     }
 
-    /// Clears RX audio, PTT and status reports.
+    /// Clears RX audio, PTT, the squelch override and status reports.
     public mutating func stop() {
-        updateDesired { $0.flags.subtract([.rxAudioOpen, .pttRequested, .enableStatusReports]) }
+        updateDesired { $0.flags.subtract([.rxAudioOpen, .pttRequested, .enableStatusReports, .squelchOpenOverride]) }
+    }
+
+    /// Sends the desired state again, after the radio rejected it: it may take it this time.
+    public mutating func resend() {
+        guard attached, ready, let lastSent else { return }
+        retries = 0
+        outgoing.append(lastSent)
     }
 
     // MARK: Rules
@@ -240,8 +255,10 @@ public struct DesiredStateController: Sendable {
             return defaults
         }
         var desired = state.radio
-        desired.flags = state.radio.flags.intersection(comparedFlags).subtracting([.pttRequested, .rxAudioOpen])
-            .union(.enableStatusReports)
+        desired.flags = state.radio.flags.intersection(comparedFlags).subtracting([
+            .pttRequested, .rxAudioOpen, .squelchOpenOverride,
+        ])
+        .union(.enableStatusReports)
         return desired
     }
 

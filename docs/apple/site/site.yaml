@@ -2,7 +2,7 @@
 # The app and its developer (ADR-0081).
 name: Pocket Ham
 developer: DB3AC Angelo Cuccato
-repo: https://github.com/cookieBerlin/kv4p-ht
+# `repo`, the repository of this website, is set by scripts/site.sh (ADR-0089).
 testflight: https://testflight.apple.com/join/YyNEfBpK
 # The original kv4p HT project: its website, its repository and its Android app.
 kv4p: https://www.kv4p.com
