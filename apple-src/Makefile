@@ -18,7 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-.PHONY: test coverage lint format privacy upstream changed vectors vectors-check ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac sim-slim screenshots site site-tools site-check
+.PHONY: test coverage lint format privacy upstream changed covered vectors vectors-check ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac sim-slim screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test
@@ -49,6 +49,10 @@ upstream:
 # CODE=--code leaves out Markdown files and docs/apple (ADR-0078).
 changed:
 	@scripts/apple-changed.sh '$(BASE)' '$(HEAD_REF)' $(ORACLE) $(CODE)
+
+# Prints true/false: is REF a branch with an open pull request in REPOSITORY, whose own run checks the commit (ADR-0093)?
+covered:
+	@scripts/pull-request-covers.sh '$(REPOSITORY)' '$(REF)'
 
 # Regenerates the golden test vectors from the unmodified Android code (ADR-0004)
 # and the vendored Codec2 with its vectors from the pinned upstream commit (ADR-0027).
