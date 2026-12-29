@@ -3,6 +3,10 @@
 Text for the *App Review Information → Notes* field in App Store Connect. The
 contact details are entered there and stay out of this repository.
 
+Paste what `scripts/app-review-notes.sh` prints (`make testflight` writes it to
+`.build/testflight/AppReviewNotes.txt`): it fills in `{{repository}}`, the address of the
+repository the build comes from ([ADR-0089](adr/0089-links-follow-the-building-repository.md)).
+
 ## Notes
 
 Pocket Ham controls the kv4p HT, an open source handheld amateur radio, over
@@ -14,7 +18,7 @@ the main screen, choose **Simulator** under **Radio** (on an iPhone, tap the cho
 radio first) and tap **Connect**. At the first start, enter any callsign, such as N0CALL, as
 transmitting is otherwise off. Tuning, receiving, transmitting, memories and APRS can then
 be used without hardware.
-Source code: https://github.com/cookieBerlin/kv4p-ht
+Source code: {{repository}}
 
 **Mute other apps (Mac):** if the user chooses this in the settings, the app uses a
 Core Audio tap to silence other apps while the radio receives or transmits. It requests
@@ -46,12 +50,14 @@ nothing to a device. On iPhone and iPad there is no firmware update.
 
 - Bluetooth: connects to the radio.
 - Microphone: transmits the user's voice while the PTT button is pressed.
-- Location: for APRS position beacons, which are off by default, and for the distance to stations
-  while the APRS list is on screen, which stays on the device.
+- Location: for APRS position beacons, which are off by default, for the distance to stations
+  while the APRS list is on screen, which stays on the device, and for a repeater search near the
+  user (see below).
 
 **Internet:** the optional APRS-IS functions are off by default. They connect to
 the public APRS-IS network to report and show packets. The app has no accounts,
-analytics or advertising.
+analytics or advertising. *Import from RepeaterBook* can open RepeaterBook's search page in the
+browser with a place the user typed or, on request, the position rounded to about 10 km.
 
 **Encryption:** the app uses no encryption beyond what the operating system
 provides.

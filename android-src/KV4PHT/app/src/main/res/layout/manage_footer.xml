@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/manageHint"
+        style="@style/Widget.KV4PHT.Note"
+        android:text="@string/manage_memories_help" />
+
+    <Button
+        android:id="@+id/manageNewMemory"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/new_memory" />
+
+    <Button
+        android:id="@+id/manageNewGroup"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/new_group" />
+
+    <Button
+        android:id="@+id/manageImportRepeaterBook"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/import_repeaterbook" />
+
+    <Button
+        android:id="@+id/manageImportDarc"
+        style="@style/Widget.KV4PHT.TextAction"
+        android:text="@string/import_darc" />
+</LinearLayout>

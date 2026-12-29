@@ -89,6 +89,7 @@ struct RadioHeader: View {
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+    @Environment(\.dynamicTypeSize) private var textSize
     /// The level while the squelch mark is being dragged (ADR-0050).
     @State private var draggedSquelch: Int?
     /// The room for the level beside the bars, which grows with the text.
@@ -114,67 +115,39 @@ struct RadioHeader: View {
         #endif
     }
 
+    /// The height of the bars of the S-meter with the room of their squelch mark.
+    private static let meterHeight: CGFloat = 28
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // The line stays without a memory, so that the frequency does not move under a finger that steps it.
-            HStack(alignment: .firstTextBaseline) {
-                ZStack(alignment: .leading) {
-                    Text(verbatim: " ").hidden()
-                    if let name = model.activeMemoryName {
-                        Text(name).lineLimit(1)
-                    }
+            // With the accessibility text sizes, one thing below the other. Otherwise the VFOs and the squelch stand
+            // in lines that are there anyway and keep their height, so that a phone on its side keeps its room.
+            if textSize.isAccessibilitySize {
+                title
+                HStack {
+                    vfoButtons
+                    Spacer(minLength: 8)
+                    VStack(alignment: .leading) { lights }
                 }
-                .font(.headline)
-                // With room for it, the connection ends here or in the settings; without one, it is made where PTT
-                // stands (ADR-0075).
-                if model.isReady, !isCompact {
-                    Spacer()
-                    Button {
-                        Task { await model.disconnect() }
-                    } label: {
-                        Label("Disconnect", systemImage: "eject")
-                            #if os(iOS)
-                                // A finger needs 44 pt; the line keeps its height, so the frequency stays put.
-                                .frame(minHeight: 44)
-                                .contentShape(.rect)
-                            #endif
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.callout)
-                    #if os(iOS)
-                        .padding(.vertical, -12)
-                        // The system's blue is too faint for this small text on the grey of the header (ADR-0062).
-                        .tint(Color.strongAccent)
-                    #endif
-                    .help(ControlHelp.disconnect)
+                disconnect
+                frequency
+                meter
+                squelchChoice
+            } else {
+                titleRow
+                frequency
+                HStack {
+                    meter
+                    squelchChoice.frame(height: Self.meterHeight)
                 }
             }
-            frequency
-            HStack {
-                SMeterBars(
-                    value: model.sMeter,
-                    squelch: model.isReady ? model.squelch : nil,
-                    canDrag: model.canChangeSquelch,
-                    draggedSquelch: $draggedSquelch,
-                    onRelease: model.changeSquelch(to:)
-                )
-                // Here the finger does not cover the level. The width stays, so that the bars do not move under it.
-                Text(draggedSquelch.map { "Squelch \($0)" } ?? model.sMeterText)
-                    .font(.footnote.monospacedDigit())
-                    .fontWeight(draggedSquelch == nil ? .regular : .semibold)
-                    .foregroundStyle(draggedSquelch == nil ? Color.strongSecondary : .primary)
-                    .lineLimit(1)
-                    .frame(width: levelWidth, alignment: .trailing)
-            }
-            // A slider of the squelch to VoiceOver, which the Mac needs to know what kind of element it is.
-            .accessibilityRepresentation {
-                Slider(value: squelchLevel, in: squelchRange, step: 1) { Text("S-meter") }
-            }
-            .accessibilityLabel("S-meter")
-            .accessibilityValue(model.isReady ? "\(model.sMeterText), squelch \(model.squelch)" : model.sMeterText)
-            .help(ControlHelp.meter)
             if !isCompact {
-                VolumeSlider(model: model)
+                HStack {
+                    VolumeSlider(model: model)
+                    if !textSize.isAccessibilitySize {
+                        lights
+                    }
+                }
             }
         }
         .padding(.horizontal)
@@ -182,6 +155,216 @@ struct RadioHeader: View {
         // Like an instrument, with the frequency in a size of its own: larger text would push the unit and the band
         // off the line and take the room of the lists below.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// The VFOs, the name of the memory the radio is on, the lights where there is no volume line, and the way to
+    /// disconnect. The line has the height of its text; the buttons reach beyond it, so that the frequency stays put.
+    private var titleRow: some View {
+        Text(verbatim: " ").font(.headline).hidden()
+            .frame(maxWidth: .infinity)
+            .overlay {
+                HStack {
+                    vfoButtons
+                    title
+                    Spacer(minLength: 0)
+                    if isCompact {
+                        lights
+                    }
+                    disconnect
+                }
+            }
+    }
+
+    @ViewBuilder private var title: some View {
+        if let name = model.activeMemoryName {
+            Text(name).font(.headline).lineLimit(1)
+        }
+    }
+
+    /// With room for it, the connection ends here or in the settings; without one, it is made where PTT stands
+    /// (ADR-0075).
+    @ViewBuilder private var disconnect: some View {
+        if model.isReady, !isCompact {
+            Button {
+                Task { await model.disconnect() }
+            } label: {
+                Label("Disconnect", systemImage: "eject")
+                    .lineLimit(1)
+                    #if os(iOS)
+                        // A finger needs 44 pt; the line keeps its height, so the frequency stays put.
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    #endif
+            }
+            .buttonStyle(.borderless)
+            .font(.callout)
+            .fixedSize()
+            #if os(iOS)
+                .padding(.vertical, -12)
+                // The system's blue is too faint for this small text on the grey of the header (ADR-0062).
+                .tint(Color.strongAccent)
+            #endif
+            .help(ControlHelp.disconnect)
+        }
+    }
+
+    private var meter: some View {
+        HStack {
+            SMeterBars(
+                value: model.sMeter,
+                squelch: model.isReady ? model.squelch : nil,
+                canDrag: model.canChangeSquelch,
+                draggedSquelch: $draggedSquelch,
+                onRelease: model.changeSquelch(to:)
+            )
+            // Here the finger does not cover the level. The width stays, so that the bars do not move under it.
+            Text(draggedSquelch.map { "Squelch \($0)" } ?? model.sMeterText)
+                .font(.footnote.monospacedDigit())
+                .fontWeight(draggedSquelch == nil ? .regular : .semibold)
+                .foregroundStyle(draggedSquelch == nil ? Color.strongSecondary : .primary)
+                .lineLimit(1)
+                .frame(width: levelWidth, alignment: .trailing)
+        }
+        // A slider of the squelch to VoiceOver, which the Mac needs to know what kind of element it is.
+        .accessibilityRepresentation {
+            Slider(value: squelchLevel, in: squelchRange, step: 1) { Text("S-meter") }
+        }
+        .accessibilityLabel("S-meter")
+        .accessibilityValue(model.isReady ? "\(model.sMeterText), squelch \(model.squelch)" : model.sMeterText)
+        .help(ControlHelp.meter)
+    }
+
+    /// Whether the radio receives or transmits, and whether APRS sends by itself: a symbol and a word each, never the
+    /// colour alone.
+    private var lights: some View {
+        Group {
+            light(
+                model.radioIndicator.title,
+                systemImage: radioSymbol,
+                color: radioColor,
+                label: "Receive and transmit",
+                value: model.radioIndicator.spoken,
+                id: "radio-indicator"
+            )
+            if let aprs = model.aprsIndicator {
+                light(
+                    aprs.title,
+                    systemImage: symbol(for: aprs),
+                    color: color(for: aprs),
+                    label: "APRS",
+                    value: model.aprsIndicatorText ?? aprs.spoken,
+                    id: "aprs-indicator"
+                )
+            }
+        }
+    }
+
+    private func light(
+        _ title: String,
+        systemImage: String,
+        color: Color,
+        label: String,
+        value: String,
+        id: String
+    ) -> some View {
+        HStack(spacing: 4) {
+            // All symbols in the width of the widest at any text size, so that nothing moves as they change.
+            Image(systemName: "dot.radiowaves.left.and.right").hidden()
+                .overlay { Image(systemName: systemImage).foregroundStyle(color) }
+            Text(title)
+        }
+        .font(.caption.weight(.semibold))
+        .fixedSize()
+        .help(value)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        // Only to read: not a control with a hit area of its own.
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier(id)
+    }
+
+    private var radioSymbol: String {
+        switch model.radioIndicator {
+        case .noRadio, .idle: "circle"
+        case .rx, .tx: "circle.fill"
+        case .waiting: "hourglass"
+        }
+    }
+
+    private var radioColor: Color {
+        switch model.radioIndicator {
+        case .noRadio, .idle: Color.strongSecondary
+        case .rx: Color.strongGreen
+        case .tx: Color.strongRed
+        case .waiting: Color.strongOrange
+        }
+    }
+
+    private func symbol(for indicator: APRSIndicator) -> String {
+        switch indicator {
+        case .off: "circle"
+        case .on: "circle.fill"
+        case .flash: "dot.radiowaves.left.and.right"
+        }
+    }
+
+    private func color(for indicator: APRSIndicator) -> Color {
+        switch indicator {
+        case .off: Color.strongSecondary
+        case .on: Color.strongGreen
+        case .flash: Color.strongOrange
+        }
+    }
+
+    private var vfoButtons: some View {
+        HStack(spacing: 8) {
+            ForEach(VFO.allCases, id: \.self) { vfoButton($0) }
+        }
+    }
+
+    /// The system's button styles keep the contrast, filled for the VFO the radio is on.
+    @ViewBuilder private func vfoButton(_ vfo: VFO) -> some View {
+        let isSelected = model.shownVFO == vfo
+        let button = Button {
+            Task { await model.selectVFO(vfo) }
+        } label: {
+            // A check mark besides the fill, so that the choice does not show by colour alone.
+            Text(verbatim: isSelected ? "✓ \(vfo.label)" : vfo.label)
+                .font(.headline)
+                #if os(iOS)
+                    .frame(minWidth: 20, minHeight: 22)
+                #endif
+        }
+        .disabled(!model.canSelectVFO)
+        .help(model.vfoText(vfo))
+        .accessibilityLabel(vfo.name)
+        .accessibilityValue(model.vfoText(vfo))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("vfo-\(vfo.rawValue)")
+        if isSelected {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    /// The squelch with a control that is seen, like the choice of the group; the mark on the S-meter stays.
+    private var squelchChoice: some View {
+        HStack(spacing: 0) {
+            Text("Squelch")
+            Picker("Squelch", selection: Binding(get: { model.squelch }, set: { model.changeSquelch(to: $0) })) {
+                ForEach(Array(SquelchMark.levels), id: \.self) { level in
+                    Text("\(level)").tag(level)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("squelch")
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(!model.canChangeSquelch)
+        .help(ControlHelp.squelch)
     }
 
     /// A phone and the column of an iPad are about as wide and also hold − and +; the Mac has the room for more.
@@ -198,15 +381,9 @@ struct RadioHeader: View {
             FrequencyField(model: model, size: frequencySize)
             Text("MHz").foregroundStyle(Color.strongSecondary).fixedSize()
             Spacer()
-            #if os(iOS)
-                FrequencyStepButtons(model: model)
-            #endif
-            Image(systemName: model.isReceiving ? "speaker.wave.2.fill" : "speaker.slash")
-                .foregroundStyle(model.isReceiving ? Color.green : Color.strongSecondary)
-                .accessibilityLabel(model.isReceiving ? "Squelch open" : "Squelch closed")
-                .help(ControlHelp.meter)
+            FrequencyStepButtons(model: model)
         }
-        // An instrument, like the frequency in its size of its own: with a larger unit and symbol, the line no longer
+        // An instrument, like the frequency in its size of its own: with a larger unit, the line no longer
         // fits a phone or the column of an iPad and is cut off at both ends.
         .dynamicTypeSize(...DynamicTypeSize.large)
     }
@@ -449,6 +626,9 @@ struct BottomBar: View {
     #endif
 
     @ViewBuilder private var firmware: some View {
+        if model.firmwareRecommendation != nil || model.boardConfigurationWarning != nil {
+            FirmwareAdvice(model: model).padding(.horizontal).padding(.vertical, 8)
+        }
         if model.needsFirmwareUpdateElsewhere {
             FirmwareElsewhereNotice().padding(.horizontal).padding(.vertical, 8)
         } else if model.offersFirmwareSettings {

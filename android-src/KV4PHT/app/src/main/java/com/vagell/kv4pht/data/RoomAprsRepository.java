@@ -31,6 +31,7 @@ public final class RoomAprsRepository implements AprsRepository {
     private final AprsPacketDao packetDao;
     private final AprsFeedRepository feedRepository;
     private final TransactionRunner transactions;
+    private AprsHistory history;
 
     public RoomAprsRepository(AppDatabase database, AprsFeedRepository feedRepository) {
         this(database.aprsEventDao(), database.aprsPacketDao(), feedRepository,
@@ -53,6 +54,11 @@ public final class RoomAprsRepository implements AprsRepository {
         this.transactions = transactions;
     }
 
+    /** Has the history note what is to be stored. */
+    public void setHistory(AprsHistory history) {
+        this.history = history;
+    }
+
     @Override public <T> T inTransaction(Supplier<T> operation) {
         T result = transactions.run(operation);
         // No UI work or queued feed read is published for a rolled-back operation.
@@ -62,6 +68,7 @@ public final class RoomAprsRepository implements AprsRepository {
 
     @Override public void onEventPersisted(AprsEvent event) {
         dao.updateEventFeed(AprsPersistenceMapper.toEntity(event));
+        if (history != null) history.onPersisted(event);
     }
 
     @Override public List<AprsEvent> loadPendingReliableEvents() {
@@ -72,12 +79,23 @@ public final class RoomAprsRepository implements AprsRepository {
         return events;
     }
 
+    /**
+     * Messages still awaiting acknowledgement when the app last stopped cannot be resumed in a
+     * later session, so fail them instead of retransmitting an old message.
+     */
+    public int failPendingEventsFromPreviousSession() {
+        return inTransaction(() -> dao.failPendingEvents(
+            AprsEvent.DELIVERY_PENDING, AprsEvent.DELIVERY_FAILED));
+    }
+
     @Override public long insert(AprsPacket packet) {
         return packetDao.insert(AprsPersistenceMapper.toEntity(packet));
     }
 
     @Override public long insert(AprsEvent event) {
-        return dao.insert(AprsPersistenceMapper.toEntity(event));
+        long id = dao.insert(AprsPersistenceMapper.toEntity(event));
+        if (history != null) history.onInsert(event, id);
+        return id;
     }
 
     @Override public void update(AprsEvent event) {

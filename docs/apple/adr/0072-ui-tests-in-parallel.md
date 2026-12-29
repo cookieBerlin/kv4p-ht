@@ -1,7 +1,7 @@
 # ADR-0072: UI tests in parallel jobs, one simulator each
 
 - **Status:** Proposed
-- **Date:** 2026-11-13, the Mac added 2026-11-15, retries of the failed tests only, the result bundles of a failed job, the audit in two parts, the build before the boot, the warm-up and the load log 2026-11-16, the failures of a run once more in the job log, with where in the tests they came from, and the settings in two halves 2026-11-17
+- **Date:** 2026-11-13, the Mac added 2026-11-15, retries of the failed tests only, the result bundles of a failed job, the audit in two parts, the build before the boot, the warm-up and the load log 2026-11-16, the failures of a run once more in the job log, with where in the tests they came from, and the settings in two halves 2026-11-17, the audit in one job again 2026-12-28
 
 ## Context
 
@@ -43,9 +43,9 @@ findings, which were fixed before the jobs were added.
   list with the first half of their pages, and the other half with What's New; on the
   Mac also About. Each test starts the app on its own, so a retry after a check of a
   screen that ran out of time repeats only half of the settings.
-- **CI job `ui-tests`:** a matrix of the four devices and three selections,
-  `functional`, `audit-pages` and `audit-settings`: twelve jobs side by side, `fail-fast: false`, each with its own artifact: the findings, the
-  logs and the screenshots. A job that fails also keeps its result bundles for a week,
+- **CI job `ui-tests`:** a matrix of the four devices and two selections, `functional`
+  and `audit`: eight jobs side by side, `fail-fast: false`, each with its own artifact:
+  the findings, the logs and the screenshots. A job that fails also keeps its result bundles for a week,
   with the crash reports of a test runner that exited in the middle of a test; at up
   to some 170 MB each, a job that passes does not.
 - **Retries:** a failing test runs once more, and only that test: once the run of the
@@ -80,8 +80,13 @@ findings, which were fixed before the jobs were added.
   size, 10 to 22 minutes; a part takes about half. Of the restarts in the logs so far,
   most followed a failed test, which Xcode does by itself; the few runners that exited
   in the middle of a test all did so in the long audit of the default text size.
-- **Four more jobs:** the two parts of the audit run side by side, so a run ends
-  sooner, but each job builds the app once more, a few minutes of runner time each.
+- **The audit in one job per device:** its two parts were jobs of their own until
+  2026-12-28. No more than five macOS jobs were seen to run at once, so the twelve jobs
+  waited for each other, and a run took as long as all of them together on five
+  machines. Each job also builds the app, boots a simulator and starts the app once,
+  about 4 minutes with a slim simulator ([ADR-0085](0085-slim-simulators-for-ui-tests.md))
+  and 2.5 on the Mac. One job for both parts saves that once per device. The parts
+  remain as selections for a run by hand.
 
 - **Faster and steadier:** a run takes as long as its slowest job, about the audit on
   one device, rather than the sum of all.

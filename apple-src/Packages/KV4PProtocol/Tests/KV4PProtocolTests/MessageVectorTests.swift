@@ -83,6 +83,8 @@ struct MessageVectorTests {
         let hasHl: Bool
         let hasPhysPtt: Bool
         let hasFreeDv2400b: Bool
+        let hasNvsStatus: Bool
+        let nvsMissing: Bool
 
         func check(_ version: FirmwareVersion) {
             #expect(version.version == UInt16(truncatingIfNeeded: ver))
@@ -94,12 +96,15 @@ struct MessageVectorTests {
             #expect(version.features.contains(.highLowPower) == hasHl)
             #expect(version.features.contains(.physicalPTT) == hasPhysPtt)
             #expect(version.features.contains(.freeDV2400B) == hasFreeDv2400b)
+            #expect(version.features.contains(.nvsStatus) == hasNvsStatus)
+            #expect(version.features.contains(.nvsMissing) == nvsMissing)
         }
     }
 
     struct HelloJSON: Decodable, Sendable {
         let version: VersionJSON
         let deviceState: DeviceStateJSON
+        let name: String
     }
 
     struct WindowJSON: Decodable, Sendable {
@@ -168,6 +173,7 @@ struct MessageVectorTests {
             let expected = try #require(value.hello)
             expected.version.check(hello.version)
             expected.deviceState.check(hello.deviceState)
+            #expect(hello.name == expected.name)
         }
     }
 
@@ -191,6 +197,8 @@ struct MessageVectorTests {
 
     @Test("Hello re-encodes to the decoded bytes", arguments: vectors("Hello"))
     func reencodeHello(vector: Vector) throws {
+        // A byte that is not UTF-8 does not survive decoding.
+        guard !vector.name.contains("invalid UTF-8") else { return }
         try checkReencoding(vector, decode: Hello.init(decoding:)) { $0.encoded() }
     }
 
@@ -220,7 +228,8 @@ struct MessageVectorTests {
                 mode: state.mode,
                 lastError: state.lastError,
                 latestRssi: state.latestRssi
-            )
+            ),
+            name: hello.name
         )
         #expect(rebuilt == hello)
         #expect(WindowUpdate(size: version.windowSize).size == version.windowSize)

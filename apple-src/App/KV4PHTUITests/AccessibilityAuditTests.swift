@@ -91,6 +91,7 @@ final class AccessibilityAuditTests: XCTestCase {
 
     private func auditThePages(textSize: String?) throws {
         let size = launch(textSize: textSize)
+        checkHeaderIsInWindow(size: size)
         try audit("\(size) memories")
         app.showPage("Packets")
         try audit("\(size) packets")
@@ -128,6 +129,22 @@ final class AccessibilityAuditTests: XCTestCase {
         list?.tapOrClick()
         try audit("\(size) map list")
         report("\(size) pages")
+    }
+
+    /// The audit does not see what is cut off at an edge of the screen, so the top of the header is checked here.
+    private func checkHeaderIsInWindow(size: String) {
+        let window = app.windows.firstMatch.frame
+        for identifier in ["vfo-a", "vfo-b", "radio-indicator"] {
+            let element = app.descendants(matching: .any)[identifier].firstMatch
+            if !element.waitForExistence(timeout: 5) {
+                record("A11Y \(size) memories: no \(identifier)")
+            } else if !window.insetBy(dx: 0, dy: 4).contains(element.frame) {
+                // With room to spare: cut off or not, an element at the very edge passes `contains`.
+                record(
+                    "A11Y \(size) memories: \(identifier) at \(element.frame) is at the edge of the window \(window)"
+                )
+            }
+        }
     }
 
     /// The list of the settings itself with the first half, About and What's New with the last.
@@ -183,6 +200,9 @@ final class AccessibilityAuditTests: XCTestCase {
             row.click()
             Thread.sleep(forTimeInterval: 1)
             try audit("\(size) settings \(page)")
+            if page == "Memories" {
+                try auditRepeaterImport(size: size)
+            }
         }
 
         /// The About window, which the app menu opens: the first menu after Apple's.
@@ -208,10 +228,30 @@ final class AccessibilityAuditTests: XCTestCase {
             }
             link.tap()
             try audit("\(size) settings \(page)")
+            if page == "Memories" {
+                try auditRepeaterImport(size: size)
+            }
             let back = app.navigationBars.buttons["Settings"].firstMatch
             if back.waitForExistence(timeout: 2) { back.tap() }
         }
     #endif
+
+    /// The sheet that searches RepeaterBook and imports its export (ADR-0091), opened from the groups.
+    private func auditRepeaterImport(size: String) throws {
+        let button = app.buttons["import-repeaterbook"].firstMatch
+        #if os(iOS)
+            _ = button.waitForExistence(timeout: 2) && button.isHittable || reveal(button) == .onScreen
+        #endif
+        guard button.waitForExistence(timeout: 5) else {
+            record("A11Y \(size) repeater import: not reached")
+            return
+        }
+        button.press()
+        let cancel = app.buttons["import-cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "The import did not open")
+        try audit("\(size) settings repeater import")
+        cancel.press()
+    }
 
     /// What's new, opened from About: the whole changelog (ADR-0069). On iPhone and iPad, About is the last link of the
     /// settings.
@@ -578,6 +618,8 @@ final class AccessibilityAuditTests: XCTestCase {
             // map, whose list stays in the main window behind the other screens.
             if isDescription || issue.auditType == .parentChild, isUnnamedGroup,
                 screen.hasSuffix("settings Memories") || pass.mapListFrame?.contains(seen.frame) == true
+                    // The same list of groups behind the sheet of its import.
+                    || screen.hasSuffix("settings repeater import") && isBehindTheFront(seen.frame)
             {
                 return 12
             }
@@ -675,8 +717,11 @@ final class AccessibilityAuditTests: XCTestCase {
 
     /// The header's texts and buttons, the page bar's count and PTT.
     private static func isCappedOnPurpose(_ label: String) -> Bool {
-        let header = ["MHz", "VHF", "UHF", "Connect", "Disconnect", "Simulator", "Push to talk"]
-        return header.contains(label) || label.wholeMatch(of: /S\d.*|\d+/) != nil
+        let header = [
+            "MHz", "VHF", "UHF", "Connect", "Disconnect", "Simulator", "Push to talk", "Receive and transmit", "APRS",
+            "VFO A", "VFO B", "Frequency up", "Frequency down", "Next memory", "Previous memory",
+        ]
+        return header.contains(label) || label.wholeMatch(of: /S\d.*|\d+|Squelch \d/) != nil
     }
 
     private static func name(of type: XCUIAccessibilityAuditType) -> String {

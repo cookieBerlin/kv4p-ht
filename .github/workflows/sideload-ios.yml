@@ -1,0 +1,59 @@
+# The iOS app for sideloading, without iCloud, with its source JSON (docs/apple/adr/0083-sideloading-the-ios-app.md).
+# Every step only calls a target of apple-src/Makefile. On main it publishes the rolling pre-release, whose source URL
+# is https://github.com/<owner>/<repo>/releases/download/ios-sideload/apps.json; branches claude/** only build.
+name: Sideload iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - apple-src/**
+      - tools/repository-url.sh
+      - .github/workflows/sideload-ios.yml
+      - .github/scripts/publish-rolling-release.sh
+      - .github/scripts/is-head-of-main.sh
+
+# One run at a time for each branch; a run on main is let finish, as it may be publishing.
+concurrency:
+  group: sideload-ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the IPA
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: make sideload-test
+        working-directory: apple-src
+      - run: make sideload
+        working-directory: apple-src
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-sideload-${{ github.sha }}
+          path: apple-src/.build/sideload/dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish the rolling pre-release
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ios-sideload-${{ github.sha }}
+          path: apple-src/.build/sideload/dist
+      - run: make sideload-publish
+        working-directory: apple-src
+        env:
+          GH_TOKEN: ${{ github.token }}

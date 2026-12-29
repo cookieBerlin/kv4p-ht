@@ -18,8 +18,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
 #include <Arduino.h>
+#include <string.h>
 #include <type_traits>
 #include "globals.h"
+#include "resetDiagnostics.h"
 
 #define REQUIRE_TRIVIALLY_COPYABLE(T) static_assert(std::is_trivially_copyable<T>::value, #T " must be trivially copyable!")
 
@@ -63,9 +65,10 @@ enum SndCommand {
   COMMAND_WINDOW_UPDATE  = 0x09,
   COMMAND_DEVICE_STATE   = 0x0B, // [COMMAND_DEVICE_STATE(DeviceState)]
   COMMAND_RX_DIGITAL     = 0x0E, // [COMMAND_RX_DIGITAL(7-byte Codec2 1300 frame)]
+  COMMAND_DEBUG_CRASHDUMP = 0x11, // Stored crash summary (UTF-8)
 };
 
-// COMMAND_HELLO parameters: Version + initial DeviceState
+// COMMAND_HELLO parameters: Version + initial DeviceState + device name
 struct [[gnu::packed]] Version {
   uint16_t     ver;
   char         radioModuleStatus;
@@ -80,6 +83,12 @@ REQUIRE_TRIVIALLY_COPYABLE(Version);
 #define FEATURE_HAS_PHY_PTT (1 << 1)
 #define FEATURE_HAS_ESP32_AFSK (1 << 2)
 #define FEATURE_HAS_FREEDV_2400B (1 << 3)
+#define FEATURE_HAS_NVS_STATUS (1 << 5)
+#define FEATURE_NVS_MISSING    (1 << 6)
+
+inline uint8_t nvsStatusFeatureBits(bool nvsMissing) {
+  return FEATURE_HAS_NVS_STATUS | (nvsMissing ? FEATURE_NVS_MISSING : 0);
+}
 
 #define HOST_STATE_RADIO_CONFIG_VALID (1 << 0)
 #define HOST_STATE_PTT_REQUESTED      (1 << 1)
@@ -92,6 +101,7 @@ REQUIRE_TRIVIALLY_COPYABLE(Version);
 #define HOST_STATE_TX_ALLOWED         (1 << 11)
 #define HOST_STATE_ENABLE_STATUS_REPORTS (1 << 12)
 #define HOST_STATE_FREEDV_2400B       (1 << 13)
+#define HOST_STATE_SQ_OPEN_OVERRIDE   (1 << 15)
 
 #define DEVICE_STATE_RADIO_CONFIG_VALID HOST_STATE_RADIO_CONFIG_VALID
 #define DEVICE_STATE_PTT_REQUESTED      HOST_STATE_PTT_REQUESTED
@@ -106,10 +116,13 @@ REQUIRE_TRIVIALLY_COPYABLE(Version);
 #define DEVICE_STATE_PHYS_PTT_DOWN      (1 << 8)
 #define DEVICE_STATE_TX_ACTIVE          (1 << 9)
 #define DEVICE_STATE_SQUELCHED          (1 << 10)
+#define DEVICE_STATE_PHYS_PTT2_DOWN     (1 << 14)
+#define DEVICE_STATE_SQ_OPEN_OVERRIDE   HOST_STATE_SQ_OPEN_OVERRIDE
 
 static constexpr uint16_t HOST_STATE_SESSION_FLAG_MASK =
   HOST_STATE_RX_AUDIO_OPEN
-  | HOST_STATE_ENABLE_STATUS_REPORTS;
+  | HOST_STATE_ENABLE_STATUS_REPORTS
+  | HOST_STATE_SQ_OPEN_OVERRIDE;
 
 static constexpr uint16_t HOST_STATE_GLOBAL_FLAG_MASK =
   HOST_STATE_RADIO_CONFIG_VALID
@@ -127,6 +140,10 @@ struct ProtocolSession {
   bool connected;
   uint16_t flags;
   size_t windowSize;
+  // Latched when any complete KISS frame arrives from this session's host. The
+  // firmware uses this to detect that a USB host is actively connected (which
+  // is not otherwise observable on UART-bridged boards).
+  bool hostActivitySeen;
 };
 
 bool protocolSessionConnected(const ProtocolSession &session) {
@@ -334,7 +351,7 @@ void inline sendKv4pVendorFrame(uint8_t kv4pCommand, const uint8_t *payload, siz
   }
 }
 
-void inline sendHello(Stream &out, uint16_t ver, char radioModuleStatus, size_t windowSize, RfModuleType rfModuleType, float minRadioFreq, float maxRadioFreq, uint8_t features, const DeviceState &deviceState) {
+void inline sendHello(Stream &out, uint16_t ver, char radioModuleStatus, size_t windowSize, RfModuleType rfModuleType, float minRadioFreq, float maxRadioFreq, uint8_t features, const DeviceState &deviceState, const char *name) {
   Hello params = {
     .version = {
       .ver = ver,
@@ -347,11 +364,29 @@ void inline sendHello(Stream &out, uint16_t ver, char radioModuleStatus, size_t 
     },
     .deviceState = deviceState,
   };
-  sendKv4pVendorFrame(out, COMMAND_HELLO, (uint8_t*) &params, sizeof(params));
+  // The device name follows the fixed Hello fields as a length-prefixed UTF-8
+  // string. The name is not null-terminated on the wire.
+  uint8_t payload[sizeof(Hello) + 1 + KV4P_DEVICE_NAME_MAX_LEN];
+  memcpy(payload, &params, sizeof(params));
+  size_t nameLen = 0;
+  if (name != nullptr) {
+    while (name[nameLen] != '\0' && nameLen < KV4P_DEVICE_NAME_MAX_LEN) {
+      ++nameLen;
+    }
+  }
+  payload[sizeof(Hello)] = (uint8_t)nameLen;
+  if (nameLen > 0) {
+    memcpy(payload + sizeof(Hello) + 1, name, nameLen);
+  }
+  sendKv4pVendorFrame(out, COMMAND_HELLO, payload, sizeof(Hello) + 1 + nameLen);
 }
 
-void inline sendHello(ProtocolSession &session, uint16_t ver, char radioModuleStatus, RfModuleType rfModuleType, float minRadioFreq, float maxRadioFreq, uint8_t features, const DeviceState &deviceState) {
-  sendHello(*session.stream, ver, radioModuleStatus, session.windowSize, rfModuleType, minRadioFreq, maxRadioFreq, features, deviceState);
+void inline sendHello(ProtocolSession &session, uint16_t ver, char radioModuleStatus, RfModuleType rfModuleType, float minRadioFreq, float maxRadioFreq, uint8_t features, const DeviceState &deviceState, const char *name) {
+  sendHello(*session.stream, ver, radioModuleStatus, session.windowSize, rfModuleType, minRadioFreq, maxRadioFreq, features, deviceState, name);
+  if (ResetDiagnostics::dump[0]) {
+    sendKv4pVendorFrame(*session.stream, COMMAND_DEBUG_CRASHDUMP,
+                        (const uint8_t *)ResetDiagnostics::dump, strlen(ResetDiagnostics::dump));
+  }
 }
 
 void inline sendDeviceState(Stream &out, const DeviceState &state) {
@@ -496,6 +531,10 @@ private:
   }
 
   void processFrame() {
+    // Any complete frame proves that a host is actively talking on this
+    // transport. Record it before validating the frame so even a KISS client
+    // that never performs the kv4p HELLO exchange is detected.
+    _session.hostActivitySeen = true;
     uint8_t kissCommandByte = _frame[0];
     uint8_t kissPort = kissCommandByte >> 4;
     uint8_t kissCommand = kissCommandByte & 0x0F;

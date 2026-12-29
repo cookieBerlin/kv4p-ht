@@ -50,10 +50,12 @@ public enum SimulatedSignal: Int, CaseIterable, Sendable {
     }
 }
 
-/// The firmware on the simulated radio (ADR-0049).
+/// The firmware on the simulated radio (ADR-0084).
 public enum SimulatedFirmware: String, Codable, CaseIterable, Sendable {
-    /// The nightly build, for this app.
+    /// Firmware 19, which the app flashes.
     case current
+    /// The nightly build of firmware 17 with the FreeDV modem, for which the app recommends the update.
+    case previous
     /// Firmware 17 as released, for the Android app.
     case android
     /// A version older than the app requires.
@@ -61,8 +63,9 @@ public enum SimulatedFirmware: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .current: "For this app"
-        case .android: "For Android"
+        case .current: "Firmware \(KV4P.packagedFirmwareVersion)"
+        case .previous: "Firmware \(KV4P.minimumFirmwareVersion) with FreeDV"
+        case .android: "Firmware \(KV4P.minimumFirmwareVersion) as released"
         case .tooOld: "Too old"
         }
     }
@@ -83,8 +86,13 @@ public struct SimulatorSettings: Codable, Equatable, Sendable {
         var scenario = Scenario.ble
         scenario.moduleType = band == .uhf ? .sa818UHF : .sa818VHF
         scenario.startFrequency = band == .uhf ? 435 : 145.5  // the firmware's 144 MHz is at the band edge
-        scenario.firmwareVersion = firmware == .tooOld ? Firmware.version - 1 : Firmware.version
-        if firmware != .current { scenario.features.remove(.freeDV2400B) }
+        scenario.firmwareVersion =
+            switch firmware {
+            case .current: Firmware.version
+            case .previous, .android: KV4P.minimumFirmwareVersion
+            case .tooOld: KV4P.minimumFirmwareVersion - 1
+            }
+        if firmware == .android || firmware == .tooOld { scenario.features.remove(.freeDV2400B) }
         if !hasPowerSwitch { scenario.features.remove(.highLowPower) }
         scenario.radioModuleStatus = hasRadioModule ? .found : .notFound
         scenario.faults.omitsHello = !answers
@@ -110,7 +118,7 @@ public protocol SimulatorControlling: AnyObject {
 public final class SimulatorRadio<C: Clock>: SimulatorControlling where C.Duration == Duration {
     public var settings = SimulatorSettings()
     private let clock: C
-    /// iPhone and iPad reach a radio over Bluetooth only, which firmware older than the nightly build lacks.
+    /// iPhone and iPad reach a radio over Bluetooth only, which the released firmware 17 and older ones lack.
     private let isOverBluetooth: Bool
     private var transport: SimulatorTransport<C>?
 
@@ -121,8 +129,14 @@ public final class SimulatorRadio<C: Clock>: SimulatorControlling where C.Durati
 
     public func makeTransport() -> SimulatorTransport<C> {
         var scenario = settings.scenario
-        scenario.faults.hasNoBluetoothService = isOverBluetooth && settings.firmware != .current
-        let transport = SimulatorTransport(simulator: RadioSimulator(scenario: scenario), clock: clock)
+        let hasNoBLE = settings.firmware == .android || settings.firmware == .tooOld
+        scenario.faults.hasNoBluetoothService = isOverBluetooth && hasNoBLE
+        // Bluetooth packets hold several blocks of TX audio.
+        let transport = SimulatorTransport(
+            simulator: RadioSimulator(scenario: scenario),
+            clock: clock,
+            txAudioFramesPerPacket: isOverBluetooth ? 3 : 1
+        )
         self.transport = transport
         return transport
     }

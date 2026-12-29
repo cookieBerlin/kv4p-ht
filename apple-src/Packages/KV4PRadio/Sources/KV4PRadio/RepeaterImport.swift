@@ -33,6 +33,14 @@ public struct ImportAccessTone: Equatable, Sendable {
 }
 
 /// What importing a list of repeaters would do.
+extension RepeaterImport {
+    /// `megahertz` of a list in kHz, rounded as Android does; `nil` if it is no plausible offset. A file can hold
+    /// anything, and `Int` traps on what it cannot hold.
+    static func offsetKHz(_ megahertz: Double) -> Int? {
+        abs(megahertz) < 1000 ? Int((megahertz * 1000).rounded()) : nil  // `false` for "nan"
+    }
+}
+
 public struct RepeaterImportPreview: Equatable, Sendable {
     /// The new memories.
     public let memories: [ChannelMemory]

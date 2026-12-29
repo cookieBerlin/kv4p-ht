@@ -7,4 +7,6 @@ android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/radio/RadioModuleControll
 android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/ui/ToneHelper.java
 android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/ui/AprsObjectSummary.java
 android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/firmware/FirmwareUtils.java
+android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/firmware/NvsConfig.java
+android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/firmware/UsbFlasherTransport.java
 android-src/KV4PHT/app/src/main/java/com/vagell/kv4pht/javAX25

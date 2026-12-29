@@ -1040,6 +1040,353 @@
           }
         ]
       }
+    },
+    {
+      "name": "the squelch override is a session flag, which stop clears",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "squelchOpen",
+            "bool": true
+          },
+          {
+            "call": "deviceState",
+            "bytes": "02000000ffffffff1d9c01008011430080114300000066020000"
+          },
+          {
+            "call": "squelchOpen",
+            "bool": true
+          },
+          {
+            "call": "squelchOpen",
+            "bool": false
+          },
+          {
+            "call": "squelchOpen",
+            "bool": true
+          },
+          {
+            "call": "stop"
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d04000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d05000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d06000000ffffffff1908010080114300801143000000c0"],
+            "inSync": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "detaching clears the squelch override",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "squelchOpen",
+            "bool": true
+          },
+          {
+            "call": "detach"
+          },
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "05000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d98010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d06000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d07000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a reported squelch override is not adopted",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff198c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "deviceState",
+            "bytes": "07000000ffffffff1d9c01008011430080114300000066020000"
+          },
+          {
+            "call": "squelch",
+            "int": 3
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d07000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d08000000ffffffff1d18010080114300801143000300c0"],
+            "inSync": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the second physical button changes nothing",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "deviceState",
+            "bytes": "01000000ffffffff1d5c01008011430080114300000066020000"
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "firmware 19 confirms only once the radio module has applied the state",
+      "input": {
+        "steps": [
+          {
+            "call": "attach"
+          },
+          {
+            "call": "seed",
+            "bytes": "00000000ffffffff190c01008011430080114300000066020000"
+          },
+          {
+            "call": "ready"
+          },
+          {
+            "call": "openAudio"
+          },
+          {
+            "call": "squelch",
+            "int": 4
+          },
+          {
+            "call": "deviceState",
+            "bytes": "01000000ffffffff1d1c01008011430080114300000066020000"
+          },
+          {
+            "call": "deviceState",
+            "bytes": "01000000ffffffff1d1c01008011430080114300000066020000"
+          },
+          {
+            "call": "deviceState",
+            "bytes": "02000000ffffffff1d1c01008011430080114300040066020000"
+          }
+        ]
+      },
+      "expected": {
+        "steps": [
+          {
+            "sent": [],
+            "inSync": false
+          },
+          {
+            "sent": [],
+            "inSync": true
+          },
+          {
+            "sent": ["c0064b563450010d01000000ffffffff1918010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d02000000ffffffff1d18010080114300801143000000c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d18010080114300801143000400c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d18010080114300801143000400c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d18010080114300801143000400c0"],
+            "inSync": false
+          },
+          {
+            "sent": ["c0064b563450010d03000000ffffffff1d18010080114300801143000400c0"],
+            "inSync": false
+          }
+        ]
+      }
     }
   ]
 }

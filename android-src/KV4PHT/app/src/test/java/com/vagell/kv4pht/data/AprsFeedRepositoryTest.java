@@ -19,9 +19,11 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 package com.vagell.kv4pht.data;
 
 import static org.junit.Assert.assertEquals;
-import java.lang.reflect.Proxy;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Queue;
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
 import org.junit.Rule;
@@ -32,31 +34,46 @@ public class AprsFeedRepositoryTest {
 
     @Test public void burstRefreshesExecuteOneQueryUsingLatestSettings() {
         Queue<Runnable> tasks = new ArrayDeque<>();
-        int[] queries = {0};
-        AprsEventDao dao = dao((method, args) -> {
-            queries[0]++;
-            assertEquals("getMineFeedSince", method);
-            assertEquals("VK3ME", args[2]);
-        });
-        AprsFeedRepository repository = new AprsFeedRepository(dao, tasks::add, () -> "VK3ME-0");
+        List<AprsListFilter> queries = new ArrayList<>();
+        AprsFeedRepository repository = new AprsFeedRepository((filter, own, limit) -> {
+            queries.add(filter);
+            assertEquals("VK3ME-0", own);
+            return none();
+        }, tasks::add, () -> "VK3ME-0");
         for (int i = 0; i < 100; i++) repository.refresh();
-        repository.setDestinationFilter("mine");
+        AprsListFilter forMe = new AprsListFilter("", Collections.emptySet(), true);
+        repository.setFilter(forMe);
         assertEquals(1, tasks.size());
         tasks.remove().run();
-        assertEquals(1, queries[0]);
+        assertEquals(Collections.singletonList(forMe), queries);
         assertEquals(0, tasks.size());
+    }
+
+    @Test public void loadingMoreAddsAPageUntilTheFilterChanges() {
+        Queue<Runnable> tasks = new ArrayDeque<>();
+        List<Integer> limits = new ArrayList<>();
+        AprsFeedRepository repository = new AprsFeedRepository((filter, own, limit) -> {
+            limits.add(limit);
+            return none();
+        }, tasks::add, () -> "VK3ME");
+        tasks.remove().run();
+        repository.loadMore();
+        tasks.remove().run();
+        repository.setFilter(new AprsListFilter("n2", Collections.emptySet(), false));
+        tasks.remove().run();
+        assertEquals(Arrays.asList(500, 1000, 500), limits);
     }
 
     @Test public void writesDuringQueryScheduleOnlyOneFollowUpAndYieldToPackets() {
         Queue<Runnable> tasks = new ArrayDeque<>();
         int[] queries = {0};
         AprsFeedRepository[] repository = new AprsFeedRepository[1];
-        AprsEventDao dao = dao((method, args) -> {
+        repository[0] = new AprsFeedRepository((filter, own, limit) -> {
             if (++queries[0] == 1) {
                 for (int i = 0; i < 100; i++) repository[0].refresh();
             }
-        });
-        repository[0] = new AprsFeedRepository(dao, tasks::add, () -> "VK3ME");
+            return none();
+        }, tasks::add, () -> "VK3ME");
         int[] packets = {0};
         tasks.add(() -> packets[0]++);
         tasks.remove().run();
@@ -68,15 +85,7 @@ public class AprsFeedRepositoryTest {
         assertEquals(0, tasks.size());
     }
 
-    private interface QueryCheck {
-        void check(String method, Object[] args);
-    }
-
-    private static AprsEventDao dao(QueryCheck check) {
-        return (AprsEventDao) Proxy.newProxyInstance(AprsEventDao.class.getClassLoader(),
-            new Class<?>[] {AprsEventDao.class}, (proxy, method, args) -> {
-                check.check(method.getName(), args);
-                return Collections.emptyList();
-            });
+    private static AprsHistory.Page none() {
+        return new AprsHistory.Page(Collections.emptyList(), false);
     }
 }

@@ -2,8 +2,10 @@ package com.vagell.kv4pht.radio;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
@@ -25,6 +27,11 @@ public final class Protocol {
     // APRS maximum AX.25 UI frame excluding the FCS: ten 7-byte address fields,
     // control/PID, and a 256-byte information field.
     public static final int AX25_MAX_KISS_DATA_LEN = (10 * 7) + 2 + 256;
+    // COMMAND_HELLO appends a uint8 nameLen and a UTF-8 device name after the
+    // fixed Version + DeviceState payload.
+    static final int HELLO_MAX_NAME_LEN = 24;
+    static final int FEATURE_HAS_NVS_STATUS = 1 << 5;
+    static final int FEATURE_NVS_MISSING = 1 << 6;
 
     // KV4P KISS transport. Standard KISS DATA frames carry AX.25 packets.
     // kv4p-specific commands are carried in KISS SETHARDWARE vendor frames:
@@ -79,7 +86,8 @@ public final class Protocol {
         COMMAND_RX_AUDIO(0x0C),         // [COMMAND_RX_AUDIO(int8_t[])]
         COMMAND_WINDOW_UPDATE(0x09),    // [COMMAND_WINDOW_UPDATE()]
         COMMAND_DEVICE_STATE(0x0B),
-        COMMAND_RX_DIGITAL(0x0E);
+        COMMAND_RX_DIGITAL(0x0E),
+        COMMAND_DEBUG_CRASHDUMP(0x11);  // Stored crash summary (UTF-8)
         private static final RcvCommand[] VALUES = values();
         private final int value;
         RcvCommand(int value) {
@@ -125,6 +133,8 @@ public final class Protocol {
     static final int DEVICE_STATE_PHYS_PTT_DOWN = 1 << 8;
     static final int DEVICE_STATE_TX_ACTIVE = 1 << 9;
     static final int DEVICE_STATE_SQUELCHED = 1 << 10;
+    static final int DEVICE_STATE_PHYS_PTT2_DOWN = 1 << 14;
+    static final int HOST_STATE_SQ_OPEN_OVERRIDE = 1 << 15;
     static final int HOST_STATE_TX_ALLOWED = 1 << 11;
     static final int HOST_STATE_ENABLE_STATUS_REPORTS = 1 << 12;
     static final int HOST_STATE_FREEDV_2400B = 1 << 13;
@@ -281,6 +291,8 @@ public final class Protocol {
         private final boolean hasHl;
         private final boolean hasPhysPtt;
         private final boolean hasFreeDv2400b;
+        private final boolean hasNvsStatus;
+        private final boolean nvsMissing;
         public static Optional<FirmwareVersion> from(final ByteBuffer buffer, int offset, Integer len) {
             return Optional.ofNullable(buffer)
                 .filter(b -> len != null && len == BYTE_LEN && offset >= 0 && b.limit() >= offset + len)
@@ -297,6 +309,8 @@ public final class Protocol {
                         .hasHl((features & 0x01) != 0)
                         .hasPhysPtt((features & 0x02) != 0)
                         .hasFreeDv2400b((features & 0x08) != 0)
+                        .hasNvsStatus((features & FEATURE_HAS_NVS_STATUS) != 0)
+                        .nvsMissing((features & FEATURE_NVS_MISSING) != 0)
                         .build();
                 });
         }
@@ -305,18 +319,36 @@ public final class Protocol {
     @Data
     @Builder
     public static class Hello {
-        private static final int BYTE_LEN = FirmwareVersion.BYTE_LEN + DeviceState.BYTE_LEN;
+        private static final int FIXED_BYTE_LEN =
+                FirmwareVersion.BYTE_LEN + DeviceState.BYTE_LEN;
         private final FirmwareVersion version;
         private final DeviceState deviceState;
+        private final String name;
         public static Optional<Hello> from(final ByteBuffer buffer, int offset, Integer len) {
-            return Optional.ofNullable(buffer)
-                .filter(b -> len != null && len == BYTE_LEN && offset >= 0 && b.limit() >= offset + len)
-                .flatMap(b -> FirmwareVersion.from(b, offset, FirmwareVersion.BYTE_LEN)
-                    .flatMap(version -> DeviceState.from(b, offset + FirmwareVersion.BYTE_LEN, DeviceState.BYTE_LEN)
-                        .map(deviceState -> Hello.builder()
-                            .version(version)
-                            .deviceState(deviceState)
-                            .build())));
+            if (buffer == null || len == null || offset < 0
+                    || len < FIXED_BYTE_LEN + 1
+                    || len > FIXED_BYTE_LEN + 1 + HELLO_MAX_NAME_LEN
+                    || buffer.limit() < offset + len) {
+                return Optional.empty();
+            }
+            ByteBuffer b = littleEndianView(buffer);
+            int nameLen = b.get(offset + FIXED_BYTE_LEN) & 0xFF;
+            if (nameLen < 1 || nameLen > HELLO_MAX_NAME_LEN
+                    || len != FIXED_BYTE_LEN + 1 + nameLen) {
+                return Optional.empty();
+            }
+            byte[] nameBytes = new byte[nameLen];
+            for (int i = 0; i < nameLen; i++) {
+                nameBytes[i] = b.get(offset + FIXED_BYTE_LEN + 1 + i);
+            }
+            return FirmwareVersion.from(b, offset, FirmwareVersion.BYTE_LEN)
+                .flatMap(version -> DeviceState.from(b, offset + FirmwareVersion.BYTE_LEN,
+                        DeviceState.BYTE_LEN)
+                    .map(deviceState -> Hello.builder()
+                        .version(version)
+                        .deviceState(deviceState)
+                        .name(new String(nameBytes, StandardCharsets.UTF_8))
+                        .build()));
         }
     }
 
@@ -334,11 +366,14 @@ public final class Protocol {
 
     public static class Sender {
 
+        private static final long FLOW_CONTROL_WAIT_MS = 100;
+
         private final AtomicInteger flowControlWindow = new AtomicInteger(1024);
         private final AsyncFrameWriter writer;
         private final boolean flowControlEnabled;
         private final Lock lock = new ReentrantLock();
         private final Condition canSendCondition = lock.newCondition();
+        private byte[] pendingDesiredStateFrame;
         private final byte[] kissEncodeBuffer = new byte[KISS_MAX_ENCODED_FRAME_SIZE];
         private final ByteBuffer desiredStateBuffer =
             ByteBuffer.allocate(HostDesiredState.BYTE_LEN).order(ByteOrder.LITTLE_ENDIAN);
@@ -354,12 +389,12 @@ public final class Protocol {
 
         private synchronized void sendKissFrame(int kissCommand, byte[] payload, int len) {
             int frameSize = encodeKissFrame(kissCommand, payload, len);
-            writeEncodedFrame(frameSize);
+            writeEncodedFrame(frameSize, 0);
         }
 
         private synchronized void sendKv4pVendorFrame(SndCommand commandType, byte[] param, int len) {
             int frameSize = encodeKv4pVendorFrame(commandType.getValue(), param, len);
-            writeEncodedFrame(frameSize);
+            writeEncodedFrame(frameSize, 0);
         }
 
         private void sendKissDataFrame(byte[] ax25Bytes) {
@@ -370,7 +405,14 @@ public final class Protocol {
         }
 
         public void txAudio(byte[] audio, int len) {
-            sendKv4pVendorFrame(SndCommand.COMMAND_HOST_TX_AUDIO, audio, len);
+            byte[] frame;
+            synchronized (this) {
+                int frameSize = encodeKv4pVendorFrame(SndCommand.COMMAND_HOST_TX_AUDIO.getValue(), audio, len);
+                frame = Arrays.copyOf(kissEncodeBuffer, frameSize);
+            }
+            // Flow control can pause while the radio switches routes. Do not hold the
+            // encoder monitor while waiting: device-state updates use it on the main thread.
+            writeEncodedFrame(frame, FLOW_CONTROL_WAIT_MS);
         }
 
         public void txDigital(byte[] frame) {
@@ -469,12 +511,13 @@ public final class Protocol {
             return pos;
         }
 
-        private void writeEncodedFrame(int frameSize) {
-            if (!flowControlEnabled || waitUntilCanSend(frameSize)) {
-                writer.writeAsync(Arrays.copyOf(kissEncodeBuffer, frameSize));
-                if (flowControlEnabled) {
-                    flowControlWindow.addAndGet(-frameSize);
-                }
+        private void writeEncodedFrame(int frameSize, long maxWaitMs) {
+            writeEncodedFrame(Arrays.copyOf(kissEncodeBuffer, frameSize), maxWaitMs);
+        }
+
+        private void writeEncodedFrame(byte[] frame, long maxWaitMs) {
+            if (!flowControlEnabled || waitUntilCanSend(frame.length, maxWaitMs)) {
+                writer.writeAsync(frame);
             }
         }
 
@@ -492,28 +535,49 @@ public final class Protocol {
             return Math.min(len, Math.min(payload.limit() - offset, PROTO_MTU));
         }
         
-        // Waits until it can send (windowSize > 0)
-        private boolean waitUntilCanSend(int size) {
+        // Drop stale voice frames after a short stall so route changes do not build a backlog.
+        private boolean waitUntilCanSend(int size, long maxWaitMs) {
             lock.lock();
             try {
-                while (flowControlWindow.get() < size) {
+                long remainingNanos = TimeUnit.MILLISECONDS.toNanos(maxWaitMs);
+                while (pendingDesiredStateFrame != null || flowControlWindow.get() < size) {
                     try {
-                        canSendCondition.await();  // Waits until the flow-control window has enough space for this encoded frame.
+                        if (maxWaitMs == 0) {
+                            canSendCondition.await();
+                        } else {
+                            if (remainingNanos <= 0) {
+                                return false;
+                            }
+                            remainingNanos = canSendCondition.awaitNanos(remainingNanos);
+                        }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                         return false;
                     }
                 }
+                flowControlWindow.addAndGet(-size);
             } finally {
                 lock.unlock();
             }
             return true;
         }
 
+        private void flushPendingDesiredState() {
+            if (pendingDesiredStateFrame != null
+                    && flowControlWindow.get() >= pendingDesiredStateFrame.length) {
+                byte[] frame = pendingDesiredStateFrame;
+                pendingDesiredStateFrame = null;
+                flowControlWindow.addAndGet(-frame.length);
+                writer.writeAsync(frame);
+                canSendCondition.signalAll();
+            }
+        }
+
         public void setFlowControlWindow(int size) {
             lock.lock();
             try {
                 flowControlWindow.set(size);
+                flushPendingDesiredState();
                 canSendCondition.signalAll();  // Signal all waiting threads that they can proceed
             } finally {
                 lock.unlock();
@@ -524,6 +588,7 @@ public final class Protocol {
             lock.lock();
             try {
                 flowControlWindow.addAndGet(size);
+                flushPendingDesiredState();
                 canSendCondition.signalAll();  // Signal all waiting threads that they can proceed
             } finally {
                 lock.unlock();
@@ -535,7 +600,18 @@ public final class Protocol {
             state.writeTo(desiredStateBuffer);
             desiredStateBuffer.flip();
             int frameSize = encodeKv4pVendorFrame(SndCommand.COMMAND_HOST_DESIRED_STATE.getValue(), desiredStateBuffer, 0, HostDesiredState.BYTE_LEN);
-            writeEncodedFrame(frameSize);
+            byte[] frame = Arrays.copyOf(kissEncodeBuffer, frameSize);
+            if (!flowControlEnabled) {
+                writer.writeAsync(frame);
+                return;
+            }
+            lock.lock();
+            try {
+                pendingDesiredStateFrame = frame;
+                flushPendingDesiredState();
+            } finally {
+                lock.unlock();
+            }
         }
     }
 

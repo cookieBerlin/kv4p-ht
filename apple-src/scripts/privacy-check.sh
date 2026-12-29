@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails if Apple port files or commit metadata contain personal data
 # (CLAUDE.md rule 6, ADR-0013). Checks e-mail addresses in tracked files and
-# author/committer e-mails of commits in <base>..<head>.
+# author/committer e-mails of commits in <base>..<head>, without those that the
+# original project has published (upstream/main, if fetched; ADR-0092).
 # Findings are reported by location only and never echoed, because CI logs
 # may be public.
 # Usage: privacy-check.sh [<base-ref> [<head-ref>]]
@@ -39,7 +40,12 @@ if [[ -n "$hits" ]]; then
 fi
 
 if [[ -n "$base" ]]; then
-  commits=$(git log --format='%h %ae %ce' "$base..$head" \
+  published=()
+  if git rev-parse --verify --quiet refs/remotes/upstream/main >/dev/null; then
+    published=(--not refs/remotes/upstream/main)
+  fi
+  # The odd expansion is for bash 3.2 of macOS, where an empty array counts as unset.
+  commits=$(git log --format='%h %ae %ce' "$base..$head" ${published[@]+"${published[@]}"} \
     | ALLOWED="$allowed" awk '$2 !~ ENVIRON["ALLOWED"] || $3 !~ ENVIRON["ALLOWED"] { print $1 }' || true)
   if [[ -n "$commits" ]]; then
     echo "privacy: commits in $base..$head use non-anonymous author/committer e-mails:" >&2

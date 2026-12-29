@@ -15,6 +15,7 @@ on:
       - apple-src/scripts/site-links.sh
       - apple-src/scripts/site-tools.sh
       - apple-src/Makefile
+      - tools/repository-url.sh
       - .github/workflows/apple-pages.yml
   workflow_dispatch:
 

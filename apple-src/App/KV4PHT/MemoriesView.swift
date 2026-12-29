@@ -9,20 +9,30 @@ struct MemoriesView: View {
     @State private var editing: ChannelMemory?
     @State private var deleting: [ChannelMemory]?
     @Environment(\.dynamicTypeSize) private var textSize
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var sizeClass
+        @Environment(\.verticalBarEdge) private var barEdge
+    #endif
+
+    /// On the short outer screen of a foldable iPhone, the controls scroll with the memories: with the accessibility
+    /// text sizes they leave no room between the header and PTT. With every text size, so that they stay the same
+    /// elements while it changes, which the accessibility audit checks.
+    private var scrollsWithList: Bool {
+        #if os(iOS)
+            sizeClass == .compact && barEdge != nil
+        #else
+            false
+        #endif
+    }
+
+    /// The note is short with the other text sizes, and stays in sight below the list.
+    private var noteScrollsWithList: Bool { scrollsWithList && textSize.isAccessibilitySize }
 
     var body: some View {
         VStack(spacing: 0) {
-            controls
+            if !scrollsWithList { controls }
             list
-            if let hidden = model.hiddenMemoriesText {
-                Text(hidden)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(Color.strongSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-            }
+            if !noteScrollsWithList { hiddenNote }
         }
         .sheet(item: $editing) { memory in
             NavigationStack {
@@ -34,23 +44,35 @@ struct MemoriesView: View {
         .confirmsDeletion(of: $deleting, model: model)
     }
 
+    @ViewBuilder private var hiddenNote: some View {
+        if let hidden = model.hiddenMemoriesText {
+            Text(hidden)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.strongSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+        }
+    }
+
+    /// A row of the list that is no memory.
+    private func plainRow(_ content: some View) -> some View {
+        Section {
+            content
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .selectionDisabled()
+        }
+    }
+
     /// The group shown and what acts on the memories, above the list; in two rows with the accessibility text sizes.
     private var controls: some View {
-        Group {
-            if textSize.isAccessibilitySize {
-                VStack(alignment: .leading) {
-                    groupChoice
-                    HStack {
-                        Spacer()
-                        actions
-                    }
-                }
-            } else {
-                HStack {
-                    groupChoice
-                    Spacer()
-                    actions
-                }
+        AdaptiveStack {
+            groupChoice
+            HStack {
+                Spacer()
+                actions
             }
         }
         .padding(.horizontal)
@@ -66,6 +88,8 @@ struct MemoriesView: View {
             }
             .labelsHidden()
             .fixedSize()
+            // In a row of the list, the choice would be a grey that is hard to read.
+            .tint(scrollsWithList ? Color.strongAccent : nil)
         }
     }
 
@@ -85,6 +109,7 @@ struct MemoriesView: View {
 
     private var list: some View {
         List(selection: Binding(get: { model.activeMemoryId }, set: { id in tune(id) })) {
+            if scrollsWithList { plainRow(controls) }
             Section {
                 ForEach(model.visibleMemories) { memory in
                     HStack {
@@ -136,7 +161,13 @@ struct MemoriesView: View {
                     }
                 }
             }
+            if noteScrollsWithList, model.hiddenMemoriesText != nil { plainRow(hiddenNote) }
         }
+        #if os(iOS)
+            // The controls bring room of their own.
+            .contentMargins(.top, scrollsWithList ? 0 : nil, for: .scrollContent)
+            .listSectionSpacing(scrollsWithList ? ListSectionSpacing.compact : .default)
+        #endif
         .macName("Memories")
     }
 

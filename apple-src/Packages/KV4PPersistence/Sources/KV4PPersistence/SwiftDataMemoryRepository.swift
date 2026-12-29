@@ -97,7 +97,9 @@ public actor SwiftDataMemoryRepository: MemoryRepository {
 
     /// Keeps the memories only while the repository exists (tests, previews).
     public static func inMemory() throws -> SwiftDataMemoryRepository {
-        try SwiftDataMemoryRepository(configuration: ModelConfiguration(isStoredInMemoryOnly: true))
+        try SwiftDataMemoryRepository(
+            configuration: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
     }
 
     private init(configuration: ModelConfiguration) throws {

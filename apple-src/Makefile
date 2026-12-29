@@ -18,7 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight ci a11y a11y-mac sim-slim screenshots site site-tools site-check
+.PHONY: test coverage lint format privacy upstream changed covered vectors vectors-check ios-build app icon testflight sideload sideload-test sideload-publish ci a11y a11y-mac sim-slim screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test
@@ -39,11 +39,20 @@ format:
 privacy:
 	scripts/privacy-check.sh $(BASE) $(HEAD_REF)
 
+# Fetches the main branch of the original project as upstream/main, for `make privacy` in CI (ADR-0092).
+UPSTREAM := https://github.com/VanceVagell/kv4p-ht
+upstream:
+	git fetch --quiet --no-tags $(UPSTREAM) +main:refs/remotes/upstream/main
+
 # Prints true/false: does BASE...HEAD_REF touch an Apple port path?
 # ORACLE=--oracle also counts the Android sources of the test vectors;
 # CODE=--code leaves out Markdown files and docs/apple (ADR-0078).
 changed:
 	@scripts/apple-changed.sh '$(BASE)' '$(HEAD_REF)' $(ORACLE) $(CODE)
+
+# Prints true/false: is REF a branch with an open pull request in REPOSITORY, whose own run checks the commit (ADR-0093)?
+covered:
+	@scripts/pull-request-covers.sh '$(REPOSITORY)' '$(REF)'
 
 # Regenerates the golden test vectors from the unmodified Android code (ADR-0004)
 # and the vendored Codec2 with its vectors from the pinned upstream commit (ADR-0027).
@@ -58,10 +67,6 @@ vectors-check: vectors
 		git status --short --untracked-files=all -- '$(VECTORS)' $(VENDORED) >&2; \
 		git diff --unified=0 -- '$(VECTORS)' $(VENDORED) | cut -c1-200 | head -60 >&2; exit 1; fi
 	@echo "vectors: ok"
-
-# Replaces the bundled nightly firmware (ADR-0049); commit the result after a hardware test. Not part of `ci`.
-nightly-firmware:
-	scripts/update-nightly-firmware.sh
 
 ios-build:
 	xcodebuild build -quiet -scheme '$(SCHEME)' -destination '$(IOS_DESTINATION)'
@@ -105,6 +110,19 @@ screenshots:
 testflight:
 	scripts/release-testflight.sh
 
+# The unsigned iOS app without iCloud, as an IPA with its source JSON, for sideloading (ADR-0083); TAG is the rolling
+# GitHub pre-release that holds them, and whose source URL users add. `sideload-publish` uploads them, in CI only.
+SIDELOAD_TAG ?= ios-sideload
+
+sideload:
+	TAG='$(SIDELOAD_TAG)' scripts/sideload.sh
+
+sideload-test:
+	python3 -B -m unittest discover -s scripts/tests
+
+sideload-publish:
+	TAG='$(SIDELOAD_TAG)' scripts/sideload-publish.sh
+
 # Renders the app icon from ../artwork/app-icon.svg (ADR-0033); commit the result.
 icon:
 	scripts/app-icon.sh
@@ -122,4 +140,4 @@ site-check: site
 	lychee --offline --include-fragments --no-progress '$(SITE_DIR)/**/*.html'
 	scripts/site-links.sh $(SITE_DIR)
 
-ci: lint privacy coverage ios-build app
+ci: lint privacy coverage sideload-test ios-build app

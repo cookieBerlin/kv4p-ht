@@ -10,14 +10,17 @@ and it sends nothing to the developer.
 
 ## The app
 
-What the app sends leaves your device only as you set it up, and goes to the radio, to the APRS network or to
-your own iCloud account:
+What the app sends leaves your device only as you set it up, and goes to the radio, to the APRS network, to
+your own iCloud account or, when you search for repeaters, to RepeaterBook:
 
 - **Radio:** the microphone is only on while you transmit, and its audio goes only to the radio.
 - **APRS:** packets you transmit, or send to the public APRS-IS network, contain your callsign and, if you turn
   them on, position beacons with your position, rounded as you choose. With the iGate on, the packets your radio
   receives go to APRS-IS too.
-- **Location:** read only for position beacons, the APRS-IS feed, or the distances in the APRS list.
+- **Location:** read only for position beacons, the APRS-IS feed, the distances in the APRS list, or a repeater
+  search near you.
+- **RepeaterBook:** a search opens RepeaterBook's page in your browser with the place you entered, or your
+  position rounded to about 10 km. RepeaterBook's privacy policy applies there.
 - **iCloud:** with *iCloud sync* on, your memories, callsign and a few settings are kept in your own iCloud
   account, to reach your other devices. Apple's privacy policy applies to it.
 - **Logs and problem reports:** the app keeps a log on your device, without callsigns, message texts or

@@ -18,10 +18,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <Arduino.h>
 #include <BluetoothSerial.h>
-#include <DRA818.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include "globals.h"
+#include "radioModule.h"
 #include "debug.h"
 #include "BluedroidBleKissGattStream.h"
 #include "led.h"
@@ -33,8 +33,18 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "buttons.h"
 #include "utils.h"
 #include "board.h"
+#include "NvsRadioParams.h"
 
-const uint16_t FIRMWARE_VER = 17;
+const uint16_t FIRMWARE_VER = 19;
+
+// Production firmware disables BLE KISS once a USB host starts talking (USB
+// takes precedence over BLE). Developer builds can keep BLE enabled alongside
+// USB by compiling with -DKV4P_ALLOW_BLE_WITH_USB=1, for example by adding
+// that flag to build_flags in platformio.ini or passing it via the
+// PLATFORMIO_BUILD_FLAGS environment variable.
+#ifndef KV4P_ALLOW_BLE_WITH_USB
+#define KV4P_ALLOW_BLE_WITH_USB 0
+#endif
 
 const uint32_t RSSI_REPORT_INTERVAL_MS = 100;
 const uint32_t DEVICE_STATE_REPORT_INTERVAL_MS = 500;
@@ -43,12 +53,12 @@ const uint16_t BLE_KISS_WINDOW_SIZE = 4096;
 
 using Kv4pBleKissStream = BluedroidBleKissGattStream<4096, 512, 32>;
 
-char bleKissDeviceName[12] = "kv4p";
+char deviceName[KV4P_DEVICE_NAME_MAX_LEN + 1] = "kv4p";
 
 Kv4pBleKissStream::Config bleKissConfig() {
   Kv4pBleKissStream::Config cfg;
-  cfg.deviceName = bleKissDeviceName;
-  cfg.preferredMtu = 247;
+  cfg.deviceName = deviceName;
+  cfg.preferredMtu = 517;
   cfg.requireNotifySubscription = true;
   cfg.maxNotifyChunksPerLoop = 4;
   cfg.minNotifyIntervalMs = 0;
@@ -58,14 +68,23 @@ Kv4pBleKissStream::Config bleKissConfig() {
   return cfg;
 }
 
-DRA818 sa818_vhf(&Serial2, SA818_VHF);
-DRA818 sa818_uhf(&Serial2, SA818_UHF);
-DRA818 &sa818 = sa818_vhf;
+void handleRadioResult(const RadioModule::Result &result);
+RadioModule radio(Serial2, handleRadioResult);
+bool radioGroupRequestAllowed = false;
+bool radioRestoringAfterAx25 = false;
+HostDesiredState pendingRadioState = {};
 BluetoothSerial SerialBT;
 Kv4pBleKissStream bleKissStream(bleKissConfig());
 bool bluetoothStarted = false;
 bool bluetoothProtocolConnected = false;
 bool bleKissProtocolConnected = false;
+#if !KV4P_ALLOW_BLE_WITH_USB
+// Latched once any host frame arrives on USB. On UART-bridged ESP32 boards
+// there is no way to observe the USB cable or port-open state, so the first
+// complete frame from the host is the earliest reliable proof that USB is
+// connected. Once latched, BLE stays disabled until the next power cycle.
+bool usbHostConnected = false;
+#endif
 KissParser bluetoothParser(protocolBtSession, &handleCommands, &handleAx25Data,
   &handleKissParameter);
 KissParser bleKissParser(protocolBleSession, &handleCommands, &handleAx25Data,
@@ -97,92 +116,12 @@ bool isModuleRadioFreq(float freq) {
   return freq >= moduleMinRadioFreq() && freq <= moduleMaxRadioFreq();
 }
 
-void loadPersistedRadioState() {
-  prefs.begin("radio", true);
-  uint16_t flags = desiredState.flags;
-  flags &= ~(HOST_STATE_RADIO_CONFIG_VALID | HOST_STATE_HIGH_POWER | HOST_STATE_RSSI_ENABLED | HOST_STATE_FILTER_PRE | HOST_STATE_FILTER_HIGH | HOST_STATE_FILTER_LOW | HOST_STATE_TX_ALLOWED);
-  flags |= HOST_STATE_RADIO_CONFIG_VALID;
-  desiredState.bw = prefs.getUChar("bw", DRA818_25K);
-  desiredState.freq_tx = prefs.getFloat("freq_tx", moduleDefaultRadioFreq());
-  desiredState.freq_rx = prefs.getFloat("freq_rx", moduleDefaultRadioFreq());
-  desiredState.ctcss_tx = prefs.getUChar("ctcss_tx", 0);
-  desiredState.squelch = prefs.getUChar("squelch", 0);
-  desiredState.ctcss_rx = prefs.getUChar("ctcss_rx", 0);
-  desiredState.memoryId = prefs.getInt("memory_id", -1);
-  if (!isModuleRadioFreq(desiredState.freq_tx) || !isModuleRadioFreq(desiredState.freq_rx)) {
-    desiredState.freq_tx = clampModuleRadioFreq(desiredState.freq_tx);
-    desiredState.freq_rx = clampModuleRadioFreq(desiredState.freq_rx);
-    desiredState.memoryId = -1;
-  }
-  if (prefs.getBool("high", true)) {
-    flags |= HOST_STATE_HIGH_POWER;
-  }
-  if (prefs.getBool("rssi", true)) {
-    flags |= HOST_STATE_RSSI_ENABLED;
-  }
-  if (prefs.getBool("flt_pre", false)) {
-    flags |= HOST_STATE_FILTER_PRE;
-  }
-  if (prefs.getBool("flt_high", false)) {
-    flags |= HOST_STATE_FILTER_HIGH;
-  }
-  if (prefs.getBool("flt_low", false)) {
-    flags |= HOST_STATE_FILTER_LOW;
-  }
-  if (prefs.getBool("tx_allowed", false)) {
-    flags |= HOST_STATE_TX_ALLOWED;
-  }
-  desiredState.flags = flags;
-  softSquelchEffect.setDeadbandLevel(desiredState.squelch);
-  desiredState.sequence = 0;
-  desiredState.flags &= ~(HOST_STATE_PTT_REQUESTED | HOST_STATE_SESSION_FLAG_MASK);
-  appliedState.memoryId = desiredState.memoryId;
-  persistedState = desiredState;
-  prefs.end();
-}
-
-uint16_t persistedStateFlags(uint16_t flags) {
-  return flags & (HOST_STATE_RADIO_CONFIG_VALID | HOST_STATE_HIGH_POWER | HOST_STATE_RSSI_ENABLED | HOST_STATE_FILTER_PRE | HOST_STATE_FILTER_HIGH | HOST_STATE_FILTER_LOW | HOST_STATE_TX_ALLOWED);
-}
-
-bool persistedRadioStateMatchesDesired() {
-  return persistedState.bw == desiredState.bw
-    && persistedState.freq_tx == desiredState.freq_tx
-    && persistedState.freq_rx == desiredState.freq_rx
-    && persistedState.ctcss_tx == desiredState.ctcss_tx
-    && persistedState.squelch == desiredState.squelch
-    && persistedState.ctcss_rx == desiredState.ctcss_rx
-    && persistedState.memoryId == desiredState.memoryId
-    && persistedStateFlags(persistedState.flags) == persistedStateFlags(desiredState.flags);
-}
-
-void savePersistedRadioStateIfChanged() {
-  if (persistedRadioStateMatchesDesired()) {
-    return;
-  }
-  prefs.begin("radio", false);
-  prefs.putUChar("bw", desiredState.bw);
-  prefs.putFloat("freq_tx", desiredState.freq_tx);
-  prefs.putFloat("freq_rx", desiredState.freq_rx);
-  prefs.putUChar("ctcss_tx", desiredState.ctcss_tx);
-  prefs.putUChar("squelch", desiredState.squelch);
-  prefs.putUChar("ctcss_rx", desiredState.ctcss_rx);
-  prefs.putInt("memory_id", desiredState.memoryId);
-  prefs.putBool("high", (desiredState.flags & HOST_STATE_HIGH_POWER) != 0);
-  prefs.putBool("rssi", (desiredState.flags & HOST_STATE_RSSI_ENABLED) != 0);
-  prefs.putBool("flt_pre", (desiredState.flags & HOST_STATE_FILTER_PRE) != 0);
-  prefs.putBool("flt_high", (desiredState.flags & HOST_STATE_FILTER_HIGH) != 0);
-  prefs.putBool("flt_low", (desiredState.flags & HOST_STATE_FILTER_LOW) != 0);
-  prefs.putBool("tx_allowed", (desiredState.flags & HOST_STATE_TX_ALLOWED) != 0);
-  prefs.end();
-  persistedState = desiredState;
-}
-
 uint8_t getFirmwareFeatures() {
   return (hw.features.hasHL ? FEATURE_HAS_HL : 0)
     | (hw.features.hasPhysPTT ? FEATURE_HAS_PHY_PTT : 0)
     | FEATURE_HAS_ESP32_AFSK
-    | FEATURE_HAS_FREEDV_2400B;
+    | FEATURE_HAS_FREEDV_2400B
+    | nvsStatusFeatureBits(hwConfigMissingAtBoot);
 }
 
 Mode rxIdleMode() {
@@ -204,13 +143,16 @@ bool freeDv2400bEnabled() {
 uint16_t deviceStateFlags(uint16_t sessionFlags) {
   uint16_t flags = desiredState.flags;
   flags |= sessionFlags & HOST_STATE_SESSION_FLAG_MASK;
-  if (isPhysPttDown) {
+  if (isPhysPtt1Down) {
     flags |= DEVICE_STATE_PHYS_PTT_DOWN;
+  }
+  if (isPhysPtt2Down) {
+    flags |= DEVICE_STATE_PHYS_PTT2_DOWN;
   }
   if (mode == MODE_TX) {
     flags |= DEVICE_STATE_TX_ACTIVE;
   }
-  if (squelched) {
+  if (squelched && !protocolAnySessionFlag(HOST_STATE_SQ_OPEN_OVERRIDE)) {
     flags |= DEVICE_STATE_SQUELCHED;
   }
   return flags;
@@ -230,7 +172,7 @@ uint8_t deviceMode() {
 
 DeviceState currentDeviceState(uint16_t sessionFlags = 0) {
   return {
-    .appliedSequence = desiredState.sequence,
+    .appliedSequence = appliedState.sequence,
     .memoryId = appliedState.memoryId,
     .flags = deviceStateFlags(sessionFlags),
     .bw = appliedState.bw,
@@ -280,14 +222,12 @@ bool radioConfigChanged() {
     || appliedState.memoryId != desiredState.memoryId;
 }
 
-void drainRadioSerial() {
-  while (Serial2.available()) {
-    Serial2.read();
-  }
+bool radioConfigReady() {
+  return !radio.groupPending() && !radio.overridePending()
+      && !radioConfigChanged();
 }
 
 void reconcileDesiredState(bool sendReport = true) {
-  lastDeviceStateError = DEVICE_STATE_ERROR_NONE;
   bool wantHigh = desiredState.flags & HOST_STATE_HIGH_POWER;
   if (hw.features.hasHL) {
     digitalWrite(hw.pins.pinHl, wantHigh ? LOW : HIGH);
@@ -297,44 +237,25 @@ void reconcileDesiredState(bool sendReport = true) {
   uint16_t filterFlags = desiredFilterFlags();
   uint16_t appliedFilterFlags = appliedState.flags & (HOST_STATE_FILTER_PRE | HOST_STATE_FILTER_HIGH | HOST_STATE_FILTER_LOW);
   if (!filtersApplied || filterFlags != appliedFilterFlags) {
-    drainRadioSerial();
-    while (!sa818.filters((filterFlags & HOST_STATE_FILTER_PRE), false, false)) {
-      lastDeviceStateError = DEVICE_STATE_ERROR_FILTERS_FAILED;
-      esp_task_wdt_reset();
-    }
     rxDownsample.setFilters((filterFlags & HOST_STATE_FILTER_HIGH) != 0,
-                            (filterFlags & HOST_STATE_FILTER_LOW) != 0);
+                            (filterFlags & HOST_STATE_FILTER_LOW) != 0,
+                            (filterFlags & HOST_STATE_FILTER_PRE) != 0);
     appliedState.flags = (appliedState.flags & ~(HOST_STATE_FILTER_PRE | HOST_STATE_FILTER_HIGH | HOST_STATE_FILTER_LOW)) | filterFlags;
     filtersApplied = true;
   }
 
-  if ((desiredState.flags & HOST_STATE_RADIO_CONFIG_VALID) && radioConfigChanged()) {
-    drainRadioSerial();
-    while (!sa818.group(desiredState.bw, desiredState.freq_tx, desiredState.freq_rx, desiredState.ctcss_tx, 0, 0)) {
-      lastDeviceStateError = DEVICE_STATE_ERROR_RADIO_CONFIG_FAILED;
-      esp_task_wdt_reset();
-    }
-    appliedState.bw = desiredState.bw;
-    appliedState.freq_tx = desiredState.freq_tx;
-    appliedState.freq_rx = desiredState.freq_rx;
-    appliedState.ctcss_tx = desiredState.ctcss_tx;
-    appliedState.squelch = desiredState.squelch;
-    softSquelchEffect.setDeadbandLevel(appliedState.squelch);
-    freeDvSquelch.setLevel(appliedState.squelch);
-    if (freeDv2400bEnabled()) squelched = !freeDvSquelch.open();
-    softSquelchEffect.setCtcssTone(desiredState.ctcss_rx);
-    appliedState.ctcss_rx = desiredState.ctcss_rx;
-    appliedState.memoryId = desiredState.memoryId;
-    appliedState.flags |= HOST_STATE_RADIO_CONFIG_VALID;
-    radioConfigApplied = true;
-  }
-
-  if ((desiredState.flags & HOST_STATE_PTT_REQUESTED) && txAllowedByHost()) {
+  // Never key the transmitter while a retune is pending or being acknowledged.
+  if ((desiredState.flags & HOST_STATE_PTT_REQUESTED) && txAllowedByHost()
+      && (desiredState.flags & HOST_STATE_RADIO_CONFIG_VALID)
+      && radioConfigReady()) {
     setMode(MODE_TX);
   } else {
     setMode(rxIdleMode());
   }
-  savePersistedRadioStateIfChanged();
+  if (radioConfigReady()) {
+    appliedState.sequence = desiredState.sequence;
+    lastDeviceStateError = DEVICE_STATE_ERROR_NONE;
+  }
   if (sendReport) {
     markDeviceStateDirty();
   }
@@ -374,7 +295,20 @@ void setMode(Mode newMode) {
 
 void setup() {
   boardSetup();
-  loadPersistedRadioState();
+  // Configure radio control pins before powering up the module.
+  pinMode(hw.pins.pinPtt, OUTPUT);
+  digitalWrite(hw.pins.pinPtt, HIGH);
+  pinMode(hw.pins.pinSq, INPUT);
+  if (hw.features.hasHL) {
+    pinMode(hw.pins.pinHl, OUTPUT);
+    digitalWrite(hw.pins.pinHl, LOW);
+  }
+  pinMode(hw.pins.pinPd, OUTPUT);
+  digitalWrite(hw.pins.pinPd, HIGH);
+  const uint32_t radioPdRaisedAt = millis();
+  nvsRadioParamsSetup();
+  softSquelchEffect.setDeadbandLevel(desiredState.squelch);
+  appliedState.memoryId = desiredState.memoryId;
   // Communication with Android via USB cable
   Serial.setRxBufferSize(USB_BUFFER_SIZE);
   Serial.setTxBufferSize(USB_BUFFER_SIZE);
@@ -387,76 +321,146 @@ void setup() {
   Serial.println("Use `logcat` or a kv4p decoder to view readable logs.");
   Serial.println("More info: https://github.com/VanceVagell/kv4p-ht/blob/main/microcontroller-src/kv4p_ht_esp32_wroom_32/readme.md");
   Serial.println("==============================");
-  char bluetoothDeviceName[12];
-  formatBluetoothDeviceName(bluetoothDeviceName, sizeof(bluetoothDeviceName));
-  bluetoothStarted = SerialBT.begin(bluetoothDeviceName);
+  formatDeviceName(deviceName, sizeof(deviceName), hw.rfModuleType);
+  bluetoothStarted = SerialBT.begin(deviceName);
   if (bluetoothStarted) {
     protocolBtSession.stream = &SerialBT;
     protocolBtSession.windowSize = USB_BUFFER_SIZE;
   } else {
     Serial.println("Classic Bluetooth init failed");
   }
-  formatBluetoothDeviceName(bleKissDeviceName, sizeof(bleKissDeviceName));
   protocolBleSession.stream = &bleKissStream;
   protocolBleSession.windowSize = BLE_KISS_WINDOW_SIZE;
   if (!bleKissStream.begin()) {
     Serial.println("BLE KISS init failed");
   } else {
     Serial.print("BLE KISS advertising as ");
-    Serial.println(bleKissDeviceName);
+    Serial.println(deviceName);
   }
   // Configure watch dog timer (WDT), which will reset the system if it gets stuck somehow.
   esp_task_wdt_init(10, true);  // Reboot if locked up for a bit
   esp_task_wdt_add(NULL);       // Add the current task to WDT watch
   buttonsSetup();
-  // Set up radio module defaults
-  pinMode(hw.pins.pinPd, OUTPUT);
-  digitalWrite(hw.pins.pinPd, HIGH);  // Power on
-  pinMode(hw.pins.pinPtt, OUTPUT);
-  digitalWrite(hw.pins.pinPtt, HIGH);  // Rx
-  pinMode(hw.pins.pinSq, INPUT);
-  if (hw.features.hasHL) {
-    pinMode(hw.pins.pinHl, OUTPUT);
-    digitalWrite(hw.pins.pinHl, LOW);  // High power
-  }
   // Communication with DRA818V radio module via GPIO pins
   Serial2.begin(9600, SERIAL_8N1, hw.pins.pinRfModuleRxd, hw.pins.pinRfModuleTxd);
-  Serial2.setTimeout(10);  // Very short so we don't tie up rx audio while reading from radio module (responses are tiny so this is ok)
   //
+  ResetDiagnostics::setupCrashReport();
   debugSetup();
   // Begin in STOPPED mode
   squelched = true;
   setMode(MODE_STOPPED);
   initI2SRx();
   ledSetup();
-  initRadio((desiredState.flags & HOST_STATE_HIGH_POWER) != 0);
-  if (radioModuleStatus == RADIO_MODULE_FOUND) {
-    reconcileDesiredState(false);
+  const uint32_t radioPdElapsed = millis() - radioPdRaisedAt;
+  if (radioPdElapsed < RadioModule::PD_SETTLE_MS) {
+    delay(RadioModule::PD_SETTLE_MS - radioPdElapsed);
   }
-  sendHello(protocolUsbSession, FIRMWARE_VER, radioModuleStatus, hw.rfModuleType, moduleMinRadioFreq(), moduleMaxRadioFreq(), getFirmwareFeatures(), currentDeviceState(protocolUsbSession.flags));
+  initRadio((desiredState.flags & HOST_STATE_HIGH_POWER) != 0);
+  reconcileDesiredState(false);
+  sendHello(protocolUsbSession, FIRMWARE_VER, radioModuleStatus, hw.rfModuleType,
+            moduleMinRadioFreq(), moduleMaxRadioFreq(), getFirmwareFeatures(),
+            currentDeviceState(protocolUsbSession.flags), deviceName);
   _LOGI("Setup is finished");
 }
 
+void applyRadioGroup(const HostDesiredState &state) {
+  appliedState.bw = state.bw;
+  appliedState.freq_tx = state.freq_tx;
+  appliedState.freq_rx = state.freq_rx;
+  appliedState.ctcss_tx = state.ctcss_tx;
+  appliedState.squelch = state.squelch;
+  appliedState.ctcss_rx = state.ctcss_rx;
+  appliedState.memoryId = state.memoryId;
+  appliedState.flags |= HOST_STATE_RADIO_CONFIG_VALID;
+  appliedState.sequence = state.sequence;
+  radioConfigApplied = true;
+  softSquelchEffect.setDeadbandLevel(appliedState.squelch);
+  freeDvSquelch.setLevel(appliedState.squelch);
+  if (freeDv2400bEnabled()) squelched = !freeDvSquelch.open();
+  softSquelchEffect.setCtcssTone(appliedState.ctcss_rx);
+  lastDeviceStateError = DEVICE_STATE_ERROR_NONE;
+}
+
 void initRadio(bool isHigh) {
-  if (hw.rfModuleType == RF_SA818_UHF) {
-    sa818 = sa818_uhf;
-  } else {
-    sa818 = sa818_vhf;
-  }
   if (hw.features.hasHL) {
     digitalWrite(hw.pins.pinHl, isHigh ? LOW : HIGH);
   }
   radioModuleStatus = RADIO_MODULE_NOT_FOUND;
-  // The sa818.handshake() has 3 retries internally with 2 seconds between each attempt.
-  // We have 3 retries on top of that, so total wait time is up to 20 seconds.
-  // This should allow the radio module to power up and respond.
-  for (int i = 0; i < 3; i++) {
-    esp_task_wdt_reset();
-    if (sa818.handshake()) { //Check if radio responded to handshake attempt
-      radioModuleStatus = RADIO_MODULE_FOUND;
-      sa818.volume(hw.volume);
-      sa818.filters(false, false, false);
+  RadioModule::InitSettings settings = {
+    hw.volume, 
+    desiredState.bw, 
+    desiredState.freq_tx, 
+    desiredState.freq_rx,
+    desiredState.ctcss_tx, 
+    hw.pins.pinPd,
+  };
+  if (radio.initialize(hw.rfModuleType, settings, [] { esp_task_wdt_reset(); })) {
+    applyRadioGroup(desiredState);
+    radioModuleStatus = RADIO_MODULE_FOUND;
+  } else {
+    lastDeviceStateError = DEVICE_STATE_ERROR_RADIO_CONFIG_FAILED;
+  }
+}
+
+void handleRadioResult(const RadioModule::Result &result) {
+  switch (result.command) {
+    case RadioModule::GROUP:
+      if (result.ok) {
+        radioRestoringAfterAx25 = false;
+        applyRadioGroup(pendingRadioState);
+      } else {
+        if (radioRestoringAfterAx25) {
+          _LOGE("Failed to restore normal channel after AX.25; restarting");
+          ESP.restart();
+          return;
+        }
+        radioConfigApplied = false;
+        lastDeviceStateError = DEVICE_STATE_ERROR_RADIO_CONFIG_FAILED;
+      }
+      reconcileDesiredState(false);
       break;
+    case RadioModule::OVERRIDE:
+      if (result.ok) {
+        ax25OverrideChannelPrepared = true;
+        ax25OverrideChannelReadyAt = millis() + AX25_OVERRIDE_RX_SETTLE_MS;
+        lastDeviceStateError = DEVICE_STATE_ERROR_NONE;
+      } else {
+        lastDeviceStateError = DEVICE_STATE_ERROR_RADIO_CONFIG_FAILED;
+        ax25TxScheduler.complete();
+        radioGroupRequestAllowed = true;
+      }
+      break;
+    case RadioModule::RSSI:
+      if (result.ok && latestRssi != result.value) {
+        latestRssi = static_cast<uint8_t>(result.value);
+        markDeviceStateDirty();
+      }
+      return;
+    default:
+      break;
+  }
+  markDeviceStateDirty();
+}
+
+void radioLoop() {
+  radio.loop();
+  if (radioModuleStatus == RADIO_MODULE_FOUND && !radio.groupPending()
+      && !radio.overridePending() && !ax25OverrideChannelPrepared
+      && mode != MODE_TX && (desiredState.flags & HOST_STATE_RADIO_CONFIG_VALID)
+      && radioGroupRequestAllowed && radioConfigChanged()) {
+    radioGroupRequestAllowed = false;
+    if (!radio.group(desiredState.bw, desiredState.freq_tx, desiredState.freq_rx,
+                     desiredState.ctcss_tx)) {
+      if (radioRestoringAfterAx25) {
+        _LOGE("Could not queue normal channel restoration after AX.25; restarting");
+        ESP.restart();
+        return;
+      }
+      lastDeviceStateError = DEVICE_STATE_ERROR_RADIO_CONFIG_FAILED;
+      markDeviceStateDirty();
+    } else {
+      pendingRadioState = desiredState;
+      reconcileDesiredState(false);
     }
   }
 }
@@ -485,15 +489,18 @@ void handleCommands(ProtocolSession &session, RcvCommand command, uint8_t *param
         uint16_t oldSessionFlags = session.flags;
         session.flags = incomingState.flags & HOST_STATE_SESSION_FLAG_MASK;
         bool sessionFlagsChanged = oldSessionFlags != session.flags;
-        // Desired-state sequence is global across transports; hosts must sync from
-        // DeviceState.appliedSequence before sending their next update.
-        bool globalStateChanged = incomingState.sequence > desiredState.sequence;
+        // Keep the latest request while GROUP is in flight. Otherwise a host
+        // may replace any request the radio has not applied yet.
+        bool globalStateChanged = incomingState.sequence >
+            (radio.groupPending() ? desiredState.sequence : appliedState.sequence);
         if (globalStateChanged) {
           const bool freeDvModeChanged =
               ((incomingState.flags ^ desiredState.flags) &
                HOST_STATE_FREEDV_2400B) != 0;
           desiredState = incomingState;
           desiredState.flags &= HOST_STATE_GLOBAL_FLAG_MASK;
+          radioGroupRequestAllowed = true;
+          lastDeviceStateError = DEVICE_STATE_ERROR_NONE;
           if (freeDvModeChanged) {
             latestRssi = 0;
             freeDvSquelch.reset();
@@ -537,16 +544,17 @@ void handleKissParameter(uint8_t command, uint8_t value) {
 }
 
 void prepareAx25TxOverrideChannel(const Ax25TxOverride &txOverride) {
-  drainRadioSerial();
-  // Tune RX to the packet's target before carrier sense. The normal radio
-  // configuration is deliberately marked stale so it is restored after TX.
-  while (!sa818.group(txOverride.bw, txOverride.freqTx, txOverride.freqTx, txOverride.ctcssTx, 0, 0)) {
+  // Tune RX to the packet's target before carrier sense. Restore the normal
+  // channel after the packet has finished transmitting.
+  if (radio.group(txOverride.bw, txOverride.freqTx, txOverride.freqTx,
+                  txOverride.ctcssTx, RadioModule::OVERRIDE)) {
+    radioConfigApplied = false;
+    markDeviceStateDirty();
+  } else {
     lastDeviceStateError = DEVICE_STATE_ERROR_RADIO_CONFIG_FAILED;
-    esp_task_wdt_reset();
+    ax25TxScheduler.complete();
+    markDeviceStateDirty();
   }
-  radioConfigApplied = false;
-  ax25OverrideChannelPrepared = true;
-  ax25OverrideChannelReadyAt = millis() + AX25_OVERRIDE_RX_SETTLE_MS;
 }
 
 // Android sends COMMAND_HOST_TX_AX25 for every APRS packet, including a
@@ -554,13 +562,9 @@ void prepareAx25TxOverrideChannel(const Ax25TxOverride &txOverride) {
 // SA818 group command in that case: it would otherwise also force a second
 // group command immediately after PTT is released.
 bool ax25OverrideMatchesActiveChannel(const Ax25TxOverride &txOverride) {
-  static constexpr float FREQ_MATCH_EPSILON_MHZ = 0.0001f;
-  return radioConfigApplied
-    && (desiredState.flags & HOST_STATE_RADIO_CONFIG_VALID)
-    && txOverride.bw == desiredState.bw
-    && txOverride.ctcssTx == desiredState.ctcss_tx
-    && fabsf(txOverride.freqTx - desiredState.freq_tx) < FREQ_MATCH_EPSILON_MHZ
-    && fabsf(txOverride.freqTx - desiredState.freq_rx) < FREQ_MATCH_EPSILON_MHZ;
+  return ax25OverrideMatchesChannel(txOverride, radioConfigApplied,
+                                    appliedState.bw, appliedState.freq_tx,
+                                    appliedState.freq_rx, appliedState.ctcss_tx);
 }
 
 void ax25TxLoop() {
@@ -570,17 +574,21 @@ void ax25TxLoop() {
     _LOGW("Dropped queued KISS DATA frame after TX became disallowed");
   }
   const Ax25TxJob *pendingJob = ax25TxScheduler.head();
-  if (pendingJob == nullptr) return;
+  if (pendingJob == nullptr || radioModuleStatus != RADIO_MODULE_FOUND) return;
   uint32_t now = millis();
   if (pendingJob->hasTxOverride && !ax25OverrideMatchesActiveChannel(pendingJob->txOverride)) {
     // A host configuration update may have restored the normal radio while
     // this job was waiting, so prepare the target channel again in that case.
     if (!ax25OverrideChannelPrepared || radioConfigApplied) {
-      prepareAx25TxOverrideChannel(pendingJob->txOverride);
+      if (!radio.overridePending() && !radio.groupPending() && !radio.busy()) {
+        prepareAx25TxOverrideChannel(pendingJob->txOverride);
+      }
       return;
     }
     if ((int32_t)(now - ax25OverrideChannelReadyAt) < 0) return;
   }
+  if (radio.busy() || radio.groupPending() || radio.overridePending()
+      || (!pendingJob->hasTxOverride && radioConfigChanged())) return;
 
   // Use SoftSQ's raw HF-noise decision for RF/voice carrier detection. Audio
   // CTCSS and UI-squelch choices must not affect CSMA channel access.
@@ -620,7 +628,11 @@ void ax25TxLoop() {
     firstFrame = false;
   } while (job != nullptr);
   setMode(rxIdleMode());
-  if (sentOverride) ax25OverrideChannelPrepared = false;
+  if (sentOverride) {
+    if (ax25OverrideChannelPrepared) radioRestoringAfterAx25 = true;
+    ax25OverrideChannelPrepared = false;
+    radioGroupRequestAllowed = true;
+  }
   // Apply the latest desired normal configuration only after PTT is released.
   reconcileDesiredState(false);
   sendCurrentDeviceState();
@@ -636,23 +648,10 @@ void rssiLoop() {
           latestRssi = rssi;
           markDeviceStateDirty();
         }
-      } else if (mode == MODE_RX && !freeDv2400bEnabled()) {
-        // TODO fix the dra818 library's implementation of rssi(). Right now it just drops the
-        // return value from the module, and just tells us success/fail.
-        // int rssi = dra->rssi();
-        Serial2.println("RSSI?");
-        String rssiResponse = Serial2.readString();
-        if (rssiResponse.length() > 7) {
-          String rssiStr = rssiResponse.substring(5);
-          int rssiInt    = rssiStr.toInt();
-          if (rssiInt >= 0 && rssiInt <= 255) {
-            uint8_t rssi = (uint8_t)rssiInt;
-            if (latestRssi != rssi) {
-              latestRssi = rssi;
-              markDeviceStateDirty();
-            }
-          }
-        }
+      } else if (mode == MODE_RX && !freeDv2400bEnabled()
+                 && radioModuleStatus == RADIO_MODULE_FOUND
+                 && !radio.busy() && radioConfigReady()) {
+        radio.rssi();
       }
     }
     END_EVERY_N_MILLISECONDS();
@@ -677,6 +676,22 @@ void deviceStateLoop() {
   END_EVERY_N_MILLISECONDS();
 }
 
+void usbHostLoop() {
+#if KV4P_ALLOW_BLE_WITH_USB
+  // Developer build: never latch USB ownership, so BLE keeps advertising and
+  // accepts clients even while a USB host is connected.
+  return;
+#else
+  if (usbHostConnected || !protocolUsbSession.hostActivitySeen) {
+    return;
+  }
+
+  usbHostConnected = true;
+  _LOGI("USB host connected; disabling BLE advertising");
+  bleKissStream.setUsbHostConnected(true);
+#endif
+}
+
 void bluetoothLoop() {
   if (!bluetoothStarted) {
     return;
@@ -687,7 +702,7 @@ void bluetoothLoop() {
     bluetoothProtocolConnected = true;
     protocolBtSession.connected = true;
     bluetoothParser.reset();
-    sendHello(protocolBtSession, FIRMWARE_VER, radioModuleStatus, hw.rfModuleType, moduleMinRadioFreq(), moduleMaxRadioFreq(), getFirmwareFeatures(), currentDeviceState(protocolBtSession.flags));
+    sendHello(protocolBtSession, FIRMWARE_VER, radioModuleStatus, hw.rfModuleType, moduleMinRadioFreq(), moduleMaxRadioFreq(), getFirmwareFeatures(), currentDeviceState(protocolBtSession.flags), deviceName);
   } else if (!connected && bluetoothProtocolConnected) {
     bluetoothProtocolConnected = false;
     protocolBtSession.connected = false;
@@ -710,7 +725,7 @@ void bleKissLoop() {
   bool protocolReady = bleKissStream.canSend();
   if (protocolReady && !bleKissProtocolConnected) {
     bleKissParser.reset();
-    sendHello(protocolBleSession, FIRMWARE_VER, radioModuleStatus, hw.rfModuleType, moduleMinRadioFreq(), moduleMaxRadioFreq(), getFirmwareFeatures(), currentDeviceState(protocolBleSession.flags));
+    sendHello(protocolBleSession, FIRMWARE_VER, radioModuleStatus, hw.rfModuleType, moduleMinRadioFreq(), moduleMaxRadioFreq(), getFirmwareFeatures(), currentDeviceState(protocolBleSession.flags), deviceName);
     bleKissProtocolConnected = true;
     protocolBleSession.connected = true;
     _LOGI("BLE KISS sent HELLO after notify subscription: firmware=%u window=%u", FIRMWARE_VER, BLE_KISS_WINDOW_SIZE);
@@ -741,11 +756,13 @@ void squelchLoop() {
 }
 
 void loop() {
+  radioLoop();
   squelchLoop();
   debugLoop();
   ledLoop();
   buttonsLoop();
   protocolLoop();
+  usbHostLoop();
   bluetoothLoop();
   bleKissLoop();
   rxAudioLoop();
@@ -753,4 +770,5 @@ void loop() {
   txAudioLoop();
   rssiLoop();
   deviceStateLoop();
+  nvsRadioParamsLoop();
 }

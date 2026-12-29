@@ -41,11 +41,24 @@
             android:orientation="vertical">
 
             <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/topBar"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/main_top_margin"
                 android:gravity="right|center_vertical"
                 android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/aprsIndicator"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="24dp"
+                    android:drawablePadding="6dp"
+                    android:gravity="start|center_vertical"
+                    android:textColor="@color/primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <ImageButton
                     android:id="@+id/moreButton"
@@ -58,6 +71,37 @@
                     android:onClick="moreClicked" />
 
             </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <!-- Shown while the radio is simulated. -->
+            <TextView
+                android:id="@+id/simulatorBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/over_s9"
+                android:drawableStart="@drawable/ic_info_outline"
+                android:drawableTint="@color/black"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:textColor="@color/black"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <!-- Upright: frequency above the lists. Low screens: side by side, see MainLayout. -->
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/mainPane"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+            <com.vagell.kv4pht.ui.ReservingScrollView
+                android:id="@+id/frequencyPane"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
             <androidx.appcompat.widget.LinearLayoutCompat
                 android:id="@+id/frequencyContainer"
@@ -73,7 +117,7 @@
                     android:gravity="center"
                     android:text="@string/welcome_to_display"
                     android:textColor="@color/primary"
-                    android:textSize="24dp"
+                    android:textSize="@dimen/main_memory_name_text"
                     android:maxLines="1"/>
 
 
@@ -85,7 +129,7 @@
                     android:fontFamily="@font/jost"
                     android:gravity="center"
                     android:textColor="@color/primary"
-                    android:textSize="64dp"
+                    android:textSize="@dimen/main_frequency_text"
                     android:text="@string/kv4p_ht"
                     android:background="@color/clear"
                     android:maxLength="8"
@@ -235,10 +279,11 @@
 
                     <TextView
                         android:id="@+id/moduleStateLabel"
-                        android:layout_width="48dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="32dp"
-                        android:gravity="start|bottom"
+                        android:layout_marginStart="24dp"
+                        android:drawablePadding="4dp"
+                        android:gravity="start|center_vertical"
                         android:includeFontPadding="false"
                         android:text=""
                         android:textColor="@color/primary"
@@ -249,12 +294,14 @@
                         app:layout_constraintStart_toStartOf="parent" />
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
+                <include layout="@layout/main_radio_controls" />
+
                 <androidx.appcompat.widget.LinearLayoutCompat
                     android:id="@+id/voiceModeLineHolder"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:layout_marginBottom="16dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -291,11 +338,19 @@
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
             </androidx.appcompat.widget.LinearLayoutCompat>
+            </com.vagell.kv4pht.ui.ReservingScrollView>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/listPane"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/memoriesList"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="0dp"
                 android:orientation="vertical"
                 android:paddingLeft="24dp"
                 android:paddingRight="24dp"
@@ -347,6 +402,21 @@
                         android:layout_height="match_parent"
                         android:layout_width="fill_parent" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/toneButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:paddingLeft="8dp"
+                        android:paddingRight="8dp"
+                        android:textColor="@color/primary"
+                        android:textSize="14sp"
+                        android:visibility="gone"
+                        app:strokeColor="@color/primary" />
+
                     <ImageButton
                         android:layout_width="36dp"
                         android:layout_height="36dp"
@@ -366,13 +436,24 @@
                 android:orientation="vertical"
                 android:background="@drawable/rounded_corners"
                 android:visibility="gone"
-                android:paddingTop="16dp"
+                android:paddingTop="8dp"
                 android:paddingLeft="16dp"
                 android:paddingRight="16dp"
                 android:paddingBottom="12dp"
                 android:layout_marginLeft="24dp"
                 android:layout_marginRight="24dp"
                 android:layout_marginTop="16dp"> <!-- displayed when user taps the bottom nav -->
+
+                <include layout="@layout/aprs_top" />
+
+                <LinearLayout
+                    android:id="@+id/aprsPacketsPane"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                <include layout="@layout/aprs_tools" />
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/aprsRecyclerView"
@@ -393,6 +474,23 @@
                     android:layout_weight="0"
                     android:background="@color/primary_deselected"
                     android:gravity="center_vertical" />
+
+                <TextView
+                    android:id="@+id/aprsBlockedNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jost"
+                    android:gravity="center"
+                    android:text="@string/aprs_listen_only_note"
+                    android:textColor="@color/primary"
+                    android:textSize="16sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/aprsCompose"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
                 <androidx.appcompat.widget.LinearLayoutCompat
                     android:layout_width="match_parent"
@@ -495,34 +593,68 @@
 
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
+                </LinearLayout>
+
+                </LinearLayout> <!-- aprsPacketsPane -->
+
+                <include layout="@layout/aprs_chats" />
+
             </androidx.appcompat.widget.LinearLayoutCompat>
+
+                <include layout="@layout/map_page" />
+
+            </androidx.appcompat.widget.LinearLayoutCompat> <!-- listPane -->
+            </androidx.appcompat.widget.LinearLayoutCompat> <!-- mainPane -->
 
             <com.google.android.material.bottomnavigation.BottomNavigationView
                 android:id="@+id/bottomNavigationView"
                 android:layout_width="match_parent"
-                android:layout_height="80dp"
+                android:layout_height="@dimen/main_nav_height"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.5"
                 app:layout_constraintStart_toStartOf="parent"
                 android:orientation="vertical"
                 app:menu="@menu/bottom_nav_menu"
-                android:layout_marginTop="48dp"
+                android:layout_marginTop="@dimen/main_nav_margin"
                 app:itemTextColor="@color/bottom_nav_text"
                 app:itemIconTint="@color/bottom_nav_icon"
                 app:itemActiveIndicatorStyle="@style/Theme.BottomNavigationView.ActiveIndicator"
                 android:background="@color/medium_gray"/>
 
-            <ImageButton
-                android:id="@+id/pttButton"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
-                android:background="@drawable/ptt_button"
+            <!-- PTT, or why there is none. MainLayout sizes the button and places the frame. -->
+            <FrameLayout
+                android:id="@+id/pttFrame"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:layout_marginTop="-148dp"
-                android:elevation="8dp"
-                android:contentDescription="@string/push_to_talk_display"
-                android:clickable="false" />
+                android:layout_marginTop="@dimen/main_ptt_margin"
+                android:elevation="8dp">
+
+                <ImageButton
+                    android:id="@+id/pttButton"
+                    android:layout_width="@dimen/main_ptt_size"
+                    android:layout_height="@dimen/main_ptt_size"
+                    android:background="@drawable/ptt_button"
+                    android:contentDescription="@string/push_to_talk_display"
+                    android:clickable="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/noTransmitButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:maxWidth="200dp"
+                    android:minHeight="48dp"
+                    android:onClick="noTransmitClicked"
+                    android:text="@string/listen_only"
+                    android:textColor="@color/primary"
+                    android:textSize="14sp"
+                    android:visibility="gone"
+                    app:backgroundTint="@color/medium_gray"
+                    app:strokeColor="@color/primary" />
+            </FrameLayout>
 
         </androidx.appcompat.widget.LinearLayoutCompat>
     </FrameLayout>

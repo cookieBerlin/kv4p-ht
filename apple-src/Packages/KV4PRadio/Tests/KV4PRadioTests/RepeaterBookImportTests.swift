@@ -59,4 +59,40 @@ struct RepeaterBookImportTests {
         #expect(RepeaterBookImport.memories(fromCSV: "Name,Frequency\nA,146.52", group: "", range: Self.vhf) == nil)
         #expect(RepeaterBookImport.memories(fromCSV: "", group: "", range: Self.vhf) == [])
     }
+
+    @Test(
+        "an offset that is no plausible number is left out, the repeater stays",
+        arguments: ["nan", "inf", "-inf", "1e300", "-5000"]
+    )
+    func unusableOffset(offset: String) throws {
+        let csv = """
+            Output Freq,Input Freq,Offset,Uplink Tone,Downlink Tone,Call,Location,Region,Country,Use,Modes
+            145.6000,145.0000,\(offset),,,N0CALL,Example Village,Region,XX,OPEN,FM
+            """
+        let memory = try #require(
+            RepeaterBookImport.memories(fromCSV: csv, group: "", range: Self.vhf)?.first
+        )
+        #expect(memory.offset == .none && memory.offsetKHz == 0)
+    }
+
+    @Test("the offset is rounded to kHz, as on Android")
+    func rounded() throws {
+        let csv = """
+            Output Freq,Input Freq,Offset,Uplink Tone,Downlink Tone,Call,Location,Region,Country,Use,Modes
+            439.0000,431.4000,-7.5999999,,,N0CALL,Example Village,Region,XX,OPEN,FM
+            """
+        let memory = try #require(
+            RepeaterBookImport.memories(fromCSV: csv, group: "", range: 400...480)?.first
+        )
+        #expect(memory.offset == .down && memory.offsetKHz == 7600)
+    }
+
+    @Test("a frequency that is no number gives no repeater", arguments: ["inf", "nan"])
+    func unusableFrequency(frequency: String) {
+        let csv = """
+            Output Freq,Input Freq,Offset,Uplink Tone,Downlink Tone,Call,Location,Region,Country,Use,Modes
+            \(frequency),145.0000,-0.6,,,N0CALL,Example Village,Region,XX,OPEN,FM
+            """
+        #expect(RepeaterBookImport.preview(fromCSV: csv, group: "", existing: [])?.memories.isEmpty == true)
+    }
 }

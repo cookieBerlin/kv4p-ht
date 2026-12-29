@@ -353,6 +353,14 @@
                         <strong>"CP2102 USB to UART Bridge Controller"</strong>
                     </li>
                     <li>
+                        If the device does not appear, hold the
+                        <strong>Reset</strong> button on the front of the PCB
+                        while the flasher searches for it. Release Reset once
+                        the device is detected and flashing begins. Use the
+                        same connection procedure for firmware and NVS
+                        flashing.
+                    </li>
+                    <li>
                         Device not appearing? You may need the
                         <a
                             href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers?tab=downloads"
@@ -477,7 +485,7 @@
             const flashDescription = document.getElementById('flashDescription');
 
             const manifests = {
-            firmware: 'https://kv4p.com/esp-web-tools/manifest-v17.json',
+            firmware: 'https://kv4p.com/esp-web-tools/manifest-v19.json',
             nvs: {
             v1x: {
             vhf: 'https://kv4p.com/hwconfig/manifest-v1x-vhf.json',
@@ -507,7 +515,7 @@
             if (type === 'firmware') {
             flashButton.setAttribute('manifest', manifests.firmware);
             flashButtonActivate.disabled = false;
-            flashDescription.innerHTML = 'Ready to flash <strong>Firmware v17</strong><br><small>This updates the radio firmware to the latest version</small>';
+            flashDescription.innerHTML = 'Ready to flash <strong>Firmware v19</strong><br><small>This updates the radio firmware to the latest version</small>';
             return;
             }
 

@@ -24,9 +24,9 @@
 
 - 🖥 Mac with Apple Silicon, macOS 27 or later.
 - 📱 iPhone or iPad with iOS/iPadOS 27 or later.
-- A kv4p HT radio with the firmware for this app, the nightly build. The released firmware 17
-  is for the Android app, and this app does not connect to it
-  (see [FAQ](faq.md#which-firmware-do-i-need)). 🖥 The Mac app can write it over USB.
+- A kv4p HT radio with firmware 19. The app also works with the nightly build of firmware 17, but not
+  with the released firmware 17 or older ones (see [FAQ](faq.md#which-firmware-do-i-need)). 🖥 The Mac
+  app can write firmware 19 over USB.
 - A valid amateur radio license to transmit.
 
 ## Installation
@@ -35,6 +35,30 @@
 TestFlight app. Install TestFlight from the App Store and open the
 [public invitation](https://testflight.apple.com/join/YyNEfBpK) on your device. A build expires after 90 days;
 TestFlight then offers the current one.
+
+### Sideloading on iPhone and iPad
+
+Instead of TestFlight, an unsigned build of this repository can be installed with a sideloading tool, which signs it
+with your own Apple ID: [SideInstaller](https://github.com/FrizzleM/SideInstaller), or SideStore or AltStore. It needs
+iOS or iPadOS 27 or later. These are third-party tools that ask for your Apple ID and password: get them from their
+official pages only, and consider an Apple ID made for this.
+
+1. Install the sideloading tool as its own instructions say (SideInstaller on iOS 27 needs Developer Mode).
+2. Add the source: in SideInstaller under **Tools › Sources**, in SideStore and AltStore on their sources page. The
+   address is
+   `https://github.com/<owner>/<repository>/releases/download/ios-sideload/apps.json`, with the owner and name of the
+   GitHub repository you got the app from. The notes of its release `ios-sideload` show it in full.
+3. Install **Pocket Ham** from that source. Each newer build has a higher version, such as 0.3.57 after 0.3.56, and
+   shows there as an update.
+
+With a free Apple ID, Apple limits sideloading:
+
+- The app stops opening after **7 days**, until the tool refreshes it. Refreshing keeps your data.
+- At most **3 sideloaded apps** are active at once, the sideloading tool included where it is one itself.
+- Only a few new app identifiers can be registered in a week.
+
+The sideloaded app has **no iCloud sync**: settings and memories stay on the device. It is a separate app from the
+TestFlight one, with its own memories and settings.
 
 🖥 To build from source, open `apple-src/App/KV4PHT.xcodeproj` in Xcode and run
 the `KV4PHT` scheme (signed to run locally, no developer account needed), or see
@@ -46,9 +70,10 @@ the `KV4PHT` scheme (signed to run locally, no developer account needed), or see
 
 The structure is the same on all devices, and similar to the Android app:
 
-- **On top:** the name of the active memory, the frequency, the squelch state and the S-meter; 🖥 and on a wide
-  📱 iPad, while connected, a small **Disconnect** at the top right. Type a frequency and press Return to
-  tune, or step it digit by digit (see *Receiving*).
+- **On top:** the VFO buttons **A** and **B**, the name of the memory the radio is on, the **RX/TX** and **APRS**
+  lights, the frequency with **−** and **+**, and the S-meter with the choice of **Squelch**; 🖥 and on a wide 📱 iPad,
+  the lights stand beside the volume and, while connected, a small **Disconnect** at the top right. 📱 With the largest
+  text sizes, these stand one below the other. Type a frequency and press Return to tune, or step it (see *Receiving*).
 - **Below:** the memories, APRS and the map. 🖥 and on a wide 📱 iPad the header, the memories and **Push to talk**
   form a column on the left, and beside it a switch between **Packets**, **Chats** and **Map**, each with its symbol
   and name, or its symbol alone with large text, reaches from the top to the bottom of the window. With APRS switched off (⚙ **Settings → Pages**), the map has that side to itself; with both
@@ -73,7 +98,8 @@ swipe moves the map; the bar changes the page. **Push to talk** and the header a
 settings, a swipe to the right goes back to their list. With the largest text sizes, the header grows less than the
 rest, and the line of the frequency keeps its size, so that it fits with − and + beside it. Rows that no longer fit
 side by side, such as the line to write a message, stand one below the other. On a folded iPhone Duo, the symbols of the
-pages stand at the side below the status bar instead of at the bottom.
+pages stand at the side below the status bar instead of at the bottom, and the group, **Scan** and **+** scroll with the
+memories.
 
 📱 The layout can change while you use the app: when an iPad window gets wider or narrower, a large iPhone turns, or an
 iPhone Duo is folded or opened. What you were doing stays: open settings stay open, an unsent message stays, and
@@ -86,6 +112,20 @@ tooltip; 📱 a short text is below each setting.
 The first time you connect, the app asks for access to the microphone and your location
 (📱 and for notifications), and over Bluetooth for Bluetooth. You can use it with any of
 them denied: the functions that need one say so and offer **Open Settings**.
+
+### Buttons on the radio
+
+*Settings → Transmit* sets what **Physical button 1** and **Physical button 2** of the radio do. Both are PTT until
+you choose otherwise, and the choice stays on this device.
+
+| Action | What the button does |
+|---|---|
+| **PTT** | Transmits while you hold it, also with sticky PTT on. The rules of the PTT on screen apply: no callsign, *listen only* or a frequency outside your limits, and nothing is sent. It does nothing during a scan; a press during the access tone counts after you release the button. |
+| **Open squelch** | Keeps the squelch open while you hold it. |
+| **Beacon** | Sends your position once at each press, on the beacon frequency. APRS must be on; otherwise the app says what is missing. |
+
+A lost connection releases the buttons, so a transmission ends. With firmware 17 the app only sees button 1, and
+*Open squelch* does not work; both need firmware 19.
 
 ## Connecting the radio
 
@@ -110,8 +150,8 @@ under *Connection*, together with the state of the connection:
   the power switch, the radio module and whether it answers, which apply at the next
   connection and are locked while connected. The app remembers that the simulator was
   chosen. Each connection starts with squelch 3, as with its fixed frequency. It behaves like a real radio: 🖥 on the Mac,
-  **Update firmware…** runs a simulated update with the chosen firmware; 📱 on iPhone and iPad, a firmware other than the one
-  for this app fails the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
+  **Update firmware…** runs a simulated update; 📱 on iPhone and iPad, firmware 17 as released and
+  older firmware fail the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
   strengths up and down, lose the connection and receive APRS test packets. A weak signal
   is quiet noise, out of which the tone grows up to S9; a real FM signal stays equally
   loud and only gets less noisy. Each squelch level opens from the same S value on.
@@ -119,13 +159,17 @@ under *Connection*, together with the state of the connection:
   2 s (the default), also with a reply after the time set in *Reply after*, by rejecting it, or not at all, which lets
   a message fail to try *Send again*. A long *Reply after* gives time to put the app in the background and see the
   notification. These take effect at once.
+  Nothing of the simulator goes to APRS-IS: while it is chosen, the iGate passes nothing on; the feed is still received.
+  A message that waits for its acknowledgement when you change between the simulator and a radio counts as not
+  delivered and is not repeated.
 
 **Connect at start**, on by default, connects to the radio chosen last when the app starts: 📱 in ⚙ **Settings**
 under *Connection*, otherwise under *Radio*. It does so only for a radio you chose, or the simulator, not for
 *Bluetooth (first radio found)*, which could be anyone's, and not over USB.
 
 After connecting, the app shows the firmware version, RF module (VHF/UHF) and
-frequency range. The status *Connected, applying settings…* means the radio has not yet
+frequency range. The status names the radio, e.g. *Connected to kv4p-vhf-1A2B3C*, the name under
+which it also shows over Bluetooth. The status *Connected, applying settings…* means the radio has not yet
 confirmed the latest change. **Disconnect** ends the session; the radio keeps its
 settings. It is in ⚙ **Settings** under *Connection* (🖥 under *Radio*), 🖥 and on a wide 📱 iPad at the top right of
 the header, and 🖥 in the *Radio* menu (⌘K).
@@ -140,6 +184,14 @@ disconnect yourself:
 
 ## Receiving
 
+- **VFO A and B:** two frequencies of your own. **A** or **B** tunes to it, also from a memory or a scan, and the
+  button of the VFO the radio is on is filled and has a check mark; neither is, while the radio is on another
+  frequency, such as one it kept from another app. What you type or step changes this VFO only; a memory leaves both as
+  they are. They are kept on this device and not synced. Without a stored one, a VFO starts at 144.000 MHz (UHF:
+  435.000 MHz). 🖥 **VFO A** ⌘1 and **VFO B** ⌘2 are in the *Radio* menu.
+- **Up and down:** on a VFO, **+** and **−** step by one channel (12.5 or 25 kHz) and stop at the limits of the radio.
+  On a memory, they go to the next or previous memory of the group shown that the radio receives, and wrap around at
+  the ends. Hold one to repeat. While you transmit or scan, they are off. 🖥 ⌥⌘↑ and ⌥⌘↓ do the same.
 - **Frequency:** type it in MHz and press Return (📱 **Done**). Before the radio is connected, the field shows
   `---.----`. As in the Android app, `1467`
   becomes 146.7 MHz and frequencies outside the module range are set to the
@@ -153,12 +205,11 @@ disconnect yourself:
   - The radio tunes at once. While you transmit, the frequency stays as it is.
   - A step leaves the memory, so its name above the frequency goes. The line stays, and the frequency does not move.
   - 🖥 Scroll over a digit, which is highlighted. In the field, ↑ and ↓ step the digit at the cursor.
-  - 📱 Swipe up or down on a digit. **−** and **+** beside the frequency step by one channel, and repeat while you hold
-    them.
+  - 📱 Swipe up or down on a digit. **−** and **+** beside the frequency also step a VFO by one channel.
   - For a station a little off the raster, step by the digit exactly: 🖥 hold ⌥, 📱 hold the digit for a moment before
     you swipe.
   - With VoiceOver, swipe up or down on the frequency to step it by one channel.
-- **Bandwidth:** 12.5 or 25 kHz. **Squelch:** 0 (open) to 8. With 0, the speaker is always on, also without a
+- **Bandwidth:** 12.5 or 25 kHz. **Squelch:** 0 (open) to 8, chosen under **Squelch** beside the S-meter. With 0, the speaker is always on, also without a
   signal; the settings warn about it in red.
 - **TX/RX tone (CTCSS):** one of the 38 standard tones or *None*.
 - **High power** and the **audio filters** (pre-emphasis, high-pass, low-pass).
@@ -170,9 +221,12 @@ disconnect yourself:
   you let go. While you transmit or scan, the squelch cannot change. VoiceOver reads the
   S-meter as a slider of the squelch: it reads the level and the squelch, and changes the
   squelch by one step up or down.
-- **Squelch indicator:** a green speaker while a signal is received and played, a
-  crossed-out speaker otherwise. The radio mutes the audio itself while the squelch
-  is closed.
+- **RX/TX light:** a filled green circle and **RX** while a signal opens the squelch, a filled red circle and **TX**
+  while the radio transmits, otherwise an empty circle and **RX/TX**. An hourglass and **WAIT** mean that a packet
+  goes out before your voice (see *Transmitting*). The radio mutes the audio itself while the squelch is closed.
+- **APRS light:** shown with APRS switched on. **APRS off** while neither the position beacon nor digipeating is on,
+  **APRS** with a filled circle while one is, and a short flash for each packet received or sent meanwhile. On a
+  repeater channel, its help and VoiceOver add that automatic replies pause (see *APRS*).
 - **Volume:** the slider in the header (📱 on an iPhone, in ⚙ **Settings** under *Audio*) sets the playback volume in the app; the
   Mac's own volume applies on top. The audio plays on the current output device
   and moves along when you plug in headphones.
@@ -210,6 +264,11 @@ disconnect yourself:
   open.
 
 ## Transmitting
+
+A packet on another frequency than the tuned one, such as a beacon on 144.800 MHz, waits in the radio until that
+channel is free, and the radio listens there meanwhile; the status says so. It cannot transmit your voice until the
+packet has gone. **Push to talk** then shows **WAIT** and waits up to 10 s: start speaking when the light shows
+**TX**. If the channel stays busy, PTT ends with a message.
 
 Transmitting requires a license and an antenna or dummy load.
 
@@ -314,9 +373,14 @@ The memory list is next to APRS (on an iPhone, in the **Memories** tab).
   it has a memory. A memory's ⋯ button moves it to another group, and **Select** in the
   ⋯ menu at the top moves or deletes several at once. The same menu renames or deletes
   the group; deleting asks whether its memories go too or stay without a group.
-- **RepeaterBook import:** **Import from RepeaterBook** in ⚙ **Settings** under *Memories* asks for a
-  CSV export, which you download from [RepeaterBook](https://www.repeaterbook.com) in
-  your browser (US or international format).
+- **RepeaterBook:** **Import from RepeaterBook** in ⚙ **Settings** under *Memories* finds repeaters and imports
+  them. Under *Find repeaters*, enter a city or grid square and tap **Search this place**, or tap **Search near
+  me**. RepeaterBook opens in your browser with the FM repeaters on the air within 25 miles (40 km), for the band
+  of the connected radio or both. Exporting needs a RepeaterBook account, and possibly
+  RepeaterBook Plus. Sign in there, select the open repeaters, export them as a CSV file and pick it
+  with **Choose file…** (US or international format). **Search near me** sends your position to RepeaterBook,
+  rounded to about 10 km; nothing is sent before you search. Data courtesy of
+  [RepeaterBook.com](https://www.repeaterbook.com).
 - **DARC import:** **Import from DARC**, next to it, asks for the CSV export of a list from the
   [DARC repeater lists](https://relaislisten.darc.de), which you download in your browser (UTF-8 or
   Windows-1252). It imports FM repeaters and beacons: an entry without a mode counts as FM, and one that names FM
@@ -374,7 +438,11 @@ write, such as *Connect the radio to send.*
   Tuning to another frequency ends the repeats (*not delivered*), as in the
   Android app.
 - Numbered messages to your callsign are acknowledged automatically after one
-  second.
+  second, but not on a repeater channel.
+- **Repeater channels:** while the tuned channel transmits on another frequency than it receives on, the app sends
+  nothing by itself: no acknowledgements and no digipeating. They are not sent later; the sender repeats its message,
+  which is acknowledged once you are on a simplex channel. What you write, its repeats and beacons on their own
+  frequency still go out. A repeater saved with two equal frequencies is not recognised.
 - `|`, `~` and `{` are sent as spaces; text and number together are limited to
   67 characters.
 
@@ -402,7 +470,9 @@ ended. A tap on the notification opens its chat. *Notify about messages to me* u
 **If something goes wrong:** the app keeps a log on your device, with frequencies and times but without callsigns, message texts or positions.
 ⚙ **Settings**, *Logging*, *Live log* shows what is being logged as it happens: you can search (ⓧ clears it), filter by level
 and category in one panel, pause and copy. On the same page, *Report a problem* shows a report, which you can share or attach to a
-GitHub issue after looking through it. Issues are public. Nothing leaves your device without you. There you can
+GitHub issue after looking through it. Issues are public. The issue, like **Source code** in About and the link to
+this manual, goes to the repository your app was built from; an issue only opens there if that repository has
+issues turned on. Nothing leaves your device without you. There you can
 also delete the log, and turn on *Detailed logging*, which ends by itself after a day. After a crash, the app asks once whether to report it.
 
 **History:** under ⚙ **Settings**, *APRS*, *History*, *Keep packets* keeps the list across restarts, for 1, 7
@@ -420,14 +490,22 @@ and another only after a beacon has worked in between. Turn on *Position beacon*
 where digipeating and the APRS-IS switches are too. The app sends your position right away and then every five
 minutes, as long as the radio is connected and receiving. Choose the symbol
 others see (phone, car, house, …) and, under *Position accuracy*, round the position
-to about 50, 100, 500 or 1000 m. While the beacon is on, the APRS list says so. Your own beacons appear in the list. Beacons go out on the current TX frequency, or
-on the APRS frequency chosen next to the symbol (144.390 … 145.825 MHz); the
-radio returns to its frequency afterwards.
+to about 50, 100, 500 or 1000 m. While the beacon is on, the APRS list says so. Your own beacons appear in the list.
+
+**Beacon frequency:** *VHF beacon on* and *UHF beacon on* set where beacons go with a VHF and with a UHF radio; each
+keeps its own choice. Without a choice, a VHF radio sends on **144.800 MHz**, the APRS frequency of most of the
+world. Other regions use others, for example 144.390 MHz in North America. A UHF radio has no default: its beacons
+stay off until you choose a frequency, and the app says so. *Current frequency* sends on the tuned channel, which may
+be a repeater; the settings warn about it. The radio returns to your channel
+after the beacon. A beacon waits while you transmit or scan, and your TX frequency limits apply.
+
+If you had the beacon on without a chosen frequency in an earlier version, beacons used the tuned channel. They now
+use 144.800 MHz, and a notice says so once.
 
 **Digipeat** turns the Mac into a fill-in digipeater: packets whose next hop is
 `WIDE1-1` or your callsign are repeated once, with your callsign in the path.
 This transmits without you pressing anything; only turn it on where a
-digipeater is useful.
+digipeater is useful. It pauses while you are on a repeater channel.
 
 **APRS-IS** (internet, needs your callsign):
 
@@ -507,7 +585,7 @@ the simulator is the chosen radio, its page follows in a group of its own.
 | **Station** | Your callsign, listen only |
 | **Pages** | Which parts of the app there are: APRS and the map |
 | **Radio** | Bandwidth, squelch, tones, high power, voice mode, audio filters, frequency limits, firmware |
-| **Transmit** | Sticky PTT, mic gain boost, repeater access tone |
+| **Transmit** | Sticky PTT, mic gain boost, buttons on the radio, repeater access tone |
 | **Audio** | 📱 The volume on an iPhone, and what other apps do while the radio is busy |
 | **APRS** | Packets, position beacon, units, history, digipeating, iGate, APRS-IS feed |
 | **Memories** | Groups and memories: sort, edit, import |
@@ -521,10 +599,13 @@ retries, no acknowledgements, no digipeating and no APRS-IS. Your other APRS set
 stay, and apply again when you switch APRS on. **Map**, on by default, removes the map page; the app then reads
 no position for it. Both switches stay on this device.
 
+📱 The [sideloaded app](#sideloading-on-iphone-and-ipad) has no iCloud sync, and says so in this place.
+
 **iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
-tone, the APRS symbol, position accuracy, beacon frequency and interval, the units and the
+tone, the APRS symbol, position accuracy, VHF and UHF beacon frequencies (also *Current frequency*) and interval, the units and the
 frequency limits to your other iPhones, iPads and Macs with the same Apple ID. A change can take a
 while to arrive. The radio, the memory group, other audio, mic gain, listen only and the
+VFOs and the
 switches for APRS, the map, the beacon and the background, digipeating, the iGate and the APRS-IS feed stay on each device.
 For memories, a change of the switch takes effect at the next start. If two devices change the
 same field at once, the later change counts. The same memory on two devices becomes one once it
@@ -566,37 +647,34 @@ easy to read.
 
 <img src="site/img/screens/mac-settings-radio-light.webp" width="600" alt="The radio settings on the Mac, with the firmware update">
 
-The app needs the firmware for this app, and warns when the radio has another or none
-(*The radio needs a firmware update.*). 🖥 The dialog and the main window then offer **Open
-Settings**, which leads straight to the update.
+The app comes with firmware 19. When the radio has older or no firmware, it says
+*The radio needs a firmware update.* With the nightly build of firmware 17 the radio works, and the app
+says *Firmware 17 works, but an update to firmware 19 is recommended.* 🖥 The dialog and the main window
+offer **Open Settings**, which leads straight to the update.
 
-- 🖥 Connect the radio by USB, select it under **Radio** and choose **Update
-  firmware…** in ⚙ **Settings** under *Radio*, then choose a firmware and **Flash**. The app verifies it, in less than a minute, and the status bar shows the progress. Do
-  not disconnect the cable until *Firmware updated and verified.* appears. If an
+- 🖥 Connect the radio by USB, select it under **Radio**, choose **Update firmware…** in ⚙ **Settings**
+  under *Radio* and confirm with **Flash**. The app writes and verifies the firmware it contains,
+  without an internet connection, in less than a minute; the status bar shows the progress. Do not
+  disconnect the cable until *Firmware updated and verified.* appears. The app then reconnects. If an
   update fails, simply start it again: the radio's bootloader is always there.
-- 🖥 The app contains two firmwares, and neither needs an internet connection:
-  - **Nightly build, for this app** (preselected): sound, USB and Bluetooth LE work. It is a
-    development build of the kv4p HT project. The window shows its build time, commit and
-    SHA-256; the app offers it only if the checksum matches. The app reconnects afterwards.
-  - **Firmware 17, only for the Android app:** for going back to the Android app. It has no
-    Bluetooth LE, and this app does not connect to it, as it would have no sound and
-    PTT would transmit silence. The app stays disconnected and says that the radio is set up for
-    Android; you can come back at any time with the nightly build.
-- Neither changes the radio's board configuration.
-- 📱 Updating from iPhone or iPad is not possible. As such a radio has no Bluetooth LE, the app
-  cannot connect to it and points to a Mac with this app, the Android nightly app and this
-  section. The project's [web flasher](https://kv4p.com/firmware.html) offers only firmware 17,
-  which does not help here.
+- The update does not change the radio's board configuration (NVS). If the radio says that it is
+  missing, the app warns: *The radio's board configuration (NVS) is missing.* Write it with the Android
+  app over USB; this app cannot.
+- Firmware 19 switches Bluetooth LE off as soon as an app talks to it over USB, until the radio is
+  switched off and on again.
+- 📱 Updating from iPhone or iPad is not possible. Use a Mac with this app or the Android app.
 
 ## Troubleshooting
 
 | Message | What to do |
 |---|---|
-| *The radio did not answer.* | Switch the radio on; it needs the firmware for this app. |
+| *The radio did not answer.* | Switch the radio on; it needs current firmware. After USB use, switch it off and on to get Bluetooth back. |
 | *Firmware … is too old.* | Update the firmware (see [Firmware updates](#firmware-updates)). |
-| *This radio has the firmware for the Android app…* | Update it to the firmware for this app (see [Firmware updates](#firmware-updates)). |
-| *The SA818 radio module did not respond.* | Restart the radio. The app sends no settings in this state, because the firmware would stop responding. |
-| *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to the firmware for this app ([Firmware updates](#firmware-updates)). |
+| *The radio rejected the settings. Tune again to retry.* | Tune the frequency or memory again. If it stays, restart the radio. |
+| *The radio did not start transmitting.* | The app ended **Push to talk** after 2 s. Press it again; if it stays, restart the radio. |
+| *This radio has firmware 17 without the FreeDV modem…* | Update it to firmware 19 (see [Firmware updates](#firmware-updates)). |
+| *The SA818 radio module did not respond.* | Restart the radio. The app sends no settings in this state, because firmware 17 would stop responding. |
+| *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to firmware 19 ([Firmware updates](#firmware-updates)). |
 | *Bluetooth access is not allowed.* | 🖥 System Settings / 📱 Settings → Privacy & Security → Bluetooth. |
 | *… cannot be opened.* | Close other apps that use the USB port. |
 | *Microphone access is not allowed…* | 🖥 System Settings / 📱 Settings → Privacy & Security → Microphone, then press PTT again. |

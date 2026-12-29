@@ -3,7 +3,7 @@ import Testing
 @testable import KV4PProtocol
 @testable import KV4PSimulator
 
-/// HELLO, desired-state handling, status reports and window updates (firmware 17).
+/// HELLO, desired-state handling, status reports and window updates.
 @Suite("Simulator session")
 struct SessionTests {
     @Test("HELLO describes a new VHF device")
@@ -12,13 +12,13 @@ struct SessionTests {
         let hello = try #require(try events(simulator.connect(at: .zero)).first)
         let expected = Hello(
             version: FirmwareVersion(
-                version: 17,
+                version: 19,
                 radioModuleStatus: .found,
                 windowSize: 2048,
                 moduleType: .sa818VHF,
                 minRadioFreq: 134,
                 maxRadioFreq: 174,
-                features: [.highLowPower, .esp32AFSK, .freeDV2400B]
+                features: [.highLowPower, .esp32AFSK, .freeDV2400B, .nvsStatus]
             ),
             deviceState: DeviceState(
                 radio: RadioState(
@@ -31,7 +31,8 @@ struct SessionTests {
                 ),
                 radioModuleStatus: .found,
                 mode: .stopped
-            )
+            ),
+            name: "kv4p-vhf-5D1234"
         )
         #expect(hello == .hello(expected))
     }

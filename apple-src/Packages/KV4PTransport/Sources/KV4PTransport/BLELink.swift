@@ -90,6 +90,15 @@ public struct BLELink: Sendable {
 
     public init() {}
 
+    /// By the largest write of the connection; 1 while not connected.
+    var txAudioFramesPerPacket: Int {
+        guard case .connected(let characteristics) = phase else { return 1 }
+        let length =
+            characteristics.supportsWriteWithoutResponse
+            ? characteristics.maximumWriteWithoutResponseLength : characteristics.maximumWriteWithResponseLength
+        return BLETransport.txAudioFrames(packetLength: length)
+    }
+
     public var state: TransportState {
         switch phase {
         case .idle: .disconnected

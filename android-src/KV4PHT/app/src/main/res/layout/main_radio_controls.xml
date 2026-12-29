@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VFO A/B, up and down and the squelch of the home screen; MainRadioControls drives them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/radioControls"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_horizontal"
+    android:layout_marginTop="@dimen/main_controls_margin"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/main_controls_padding"
+    android:paddingEnd="@dimen/main_controls_padding">
+
+    <com.vagell.kv4pht.ui.WrapRowLayout
+        android:id="@+id/vfoRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/vfoAButton"
+            style="@style/Widget.KV4PHT.Vfo"
+            android:text="@string/vfo_a" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/vfoBButton"
+            style="@style/Widget.KV4PHT.Vfo"
+            android:layout_marginStart="8dp"
+            android:text="@string/vfo_b" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/stepDownButton"
+            style="@style/Widget.KV4PHT.Step"
+            android:contentDescription="@string/step_down"
+            app:icon="@drawable/ic_step_down" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/stepUpButton"
+            style="@style/Widget.KV4PHT.Step"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/step_up"
+            app:icon="@drawable/ic_step_up" />
+        </LinearLayout>
+    </com.vagell.kv4pht.ui.WrapRowLayout>
+
+    <LinearLayout
+        android:id="@+id/squelchRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/squelchValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/homeSquelchSlider"
+            android:minWidth="56dp"
+            android:textColor="@color/primary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/homeSquelchSlider"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/squelch"
+            android:stepSize="1.0"
+            android:valueFrom="0.0"
+            android:valueTo="8.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/primary"
+            app:trackColorActive="@color/primary"
+            app:trackColorInactive="@color/primary_half" />
+    </LinearLayout>
+</LinearLayout>

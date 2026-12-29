@@ -28,18 +28,22 @@ import android.content.pm.PackageManager;
 import android.content.ServiceConnection;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.*;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import androidx.lifecycle.ViewModelProvider;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.slider.Slider;
 
 import static com.google.android.material.snackbar.Snackbar.LENGTH_LONG;
@@ -47,10 +51,16 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.vagell.kv4pht.BuildConfig;
 import com.vagell.kv4pht.R;
-import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
+import com.vagell.kv4pht.data.PhysicalButtonSetting;
+import com.vagell.kv4pht.radio.AccessTone;
+import com.vagell.kv4pht.radio.BeaconFrequency;
+import com.vagell.kv4pht.diagnostics.LogActivity;
 import com.vagell.kv4pht.radio.RadioAudioService;
+import com.vagell.kv4pht.radio.TransmitPermission;
+import com.vagell.kv4pht.repeaterbook.RepeaterBookTokenStore;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +89,7 @@ public class SettingsActivity extends AppCompatActivity {
     };
     private final ExecutorService threadPoolExecutor = Executors.newSingleThreadExecutor();
     private MainViewModel viewModel = null;
+    private AprsHistorySection aprsHistorySection;
     private boolean hasHighLowPowerSwitch = false;
     private int firmwareVersion = -1;
     public static final String EXTRA_RF_POWER_HIGH = "rfPowerHigh";
@@ -89,10 +100,12 @@ public class SettingsActivity extends AppCompatActivity {
     public static final String EXTRA_FILTER_HIGH = "filterHigh";
     public static final String EXTRA_FILTER_LOW = "filterLow";
     public static final String EXTRA_APRS_ICON = "aprsIcon";
+    public static final String EXTRA_SHOW_BEACON = "showBeacon";
 
     private RadioAudioService radioAudioService = null;
     private boolean radioAudioServiceBound = false;
     private boolean doneClicked = false;
+    private String repeaterBookApiKey = null;
 
     private int initialSquelch = 0;
     private boolean initialEmphasis = false;
@@ -117,6 +130,7 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (NewerDataActivity.blocks(this)) return;
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
         hasHighLowPowerSwitch = getIntent().getBooleanExtra("hasHighLowPowerSwitch", false);
         firmwareVersion = getIntent().getIntExtra("firmwareVersion", -1);
@@ -138,9 +152,12 @@ public class SettingsActivity extends AppCompatActivity {
         populateMicGainOptions();
         populateAprsOptions();
         populateAprsFrequencies();
+        populateAccessToneOptions();
         populateAprsIcons();
+        aprsHistorySection = new AprsHistorySection(this, viewModel.getAppDb(), () -> radioAudioService);
         populateRadioOptions();
         populateVersions();
+        populatePhysicalButtonOptions();
     }
 
     @Override
@@ -206,9 +223,17 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // The permission may have changed in the system's dialog or settings.
+        if (aprsHistorySection != null) aprsHistorySection.showNotificationState();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         threadPoolExecutor.shutdown();
+        if (aprsHistorySection != null) aprsHistorySection.close();
     }
 
     private void setDropdownOptions(int viewId, List<String> options) {
@@ -236,12 +261,56 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void populateAprsOptions() {
         setDropdownOptions(R.id.aprsPositionAccuracyTextView, List.of("Exact", "Approx"));
-        setDropdownOptions(R.id.aprsDestinationFilterTextView, List.of(
-            getString(R.string.aprs_show_all), getString(R.string.aprs_only_mine)));
+    }
+
+    private void populateAccessToneOptions() {
+        populateAccessTone(R.id.accessToneTextView, R.string.access_tone_hz, AccessTone.FREQUENCIES,
+            AppSetting.SETTING_ACCESS_TONE_HZ, getString(R.string.access_tone_off));
+        populateAccessTone(R.id.accessToneLengthTextView, R.string.access_tone_ms, AccessTone.LENGTHS_MS,
+            AppSetting.SETTING_ACCESS_TONE_LENGTH_MS, null);
+        populateAccessTone(R.id.accessToneWaitTextView, R.string.access_tone_ms, AccessTone.WAITS_MS,
+            AppSetting.SETTING_ACCESS_TONE_WAIT_MS, null);
+    }
+
+    /** A dropdown of numbers; {@code off}, if given, is the first choice and stands for 0. */
+    private void populateAccessTone(int viewId, int format, int[] values, String setting, String off) {
+        List<String> labels = new ArrayList<>();
+        List<String> stored = new ArrayList<>();
+        if (off != null) {
+            labels.add(off);
+            stored.add("0");
+        }
+        for (int value : values) {
+            labels.add(getString(format, value));
+            stored.add(Integer.toString(value));
+        }
+        setDropdownOptions(viewId, labels);
+        this.<AutoCompleteTextView>findViewById(viewId).setOnItemClickListener(
+            (parent, view, position, id) -> saveAppSettingAsync(setting, stored.get(position)));
+    }
+
+    /** Scrolls to the beacon frequency, for those who come from the notice about it. */
+    private void showBeaconSetting() {
+        View field = findViewById(R.id.aprsVhfBeaconFreqTextView);
+        field.post(() -> field.requestRectangleOnScreen(
+            new Rect(0, 0, field.getWidth(), field.getHeight()), true));
+    }
+
+    private void showAccessTone(Map<String, String> settings) {
+        AccessTone tone = AccessTone.fromSettings(settings.get(AppSetting.SETTING_ACCESS_TONE_HZ),
+            settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
+            settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
+        setDropdownValue(R.id.accessToneTextView, tone == null ? getString(R.string.access_tone_off)
+            : getString(R.string.access_tone_hz, tone.frequency));
+        // Length and wait can be set before a tone is chosen.
+        AccessTone timing = AccessTone.fromSettings("1", settings.get(AppSetting.SETTING_ACCESS_TONE_LENGTH_MS),
+            settings.get(AppSetting.SETTING_ACCESS_TONE_WAIT_MS));
+        setDropdownValue(R.id.accessToneLengthTextView, getString(R.string.access_tone_ms, timing.lengthMs));
+        setDropdownValue(R.id.accessToneWaitTextView, getString(R.string.access_tone_ms, timing.waitMs));
     }
 
     private void populateAprsFrequencies() {
-        setDropdownOptions(R.id.aprsBeaconFreqTextView, List.of(
+        setDropdownOptions(R.id.aprsVhfBeaconFreqTextView, List.of(
             getString(R.string.current),
             getString(R.string.freq_144_3900),
             getString(R.string.freq_144_5750),
@@ -250,6 +319,13 @@ public class SettingsActivity extends AppCompatActivity {
             getString(R.string.freq_144_8000),
             getString(R.string.freq_145_1750),
             getString(R.string.freq_145_8250)
+        ));
+        setDropdownOptions(R.id.aprsUhfBeaconFreqTextView, List.of(
+            getString(R.string.current),
+            getString(R.string.freq_432_5000),
+            getString(R.string.freq_432_5750),
+            getString(R.string.freq_433_8000),
+            getString(R.string.freq_439_1000)
         ));
     }
 
@@ -318,12 +394,35 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setDropdownIfPresent(Map<String, String> settings, String key, int viewId) {
         if (settings.containsKey(key)) {
-            String dropdownValue = settings.get(key);
-            if ("Current".equals(dropdownValue)) {
-                dropdownValue = getString(R.string.current);
-            }
-            this.<AutoCompleteTextView>findViewById(viewId).setText(dropdownValue, false);
+            setDropdownValue(viewId, settings.get(key));
         }
+    }
+
+    private void setDropdownValue(int viewId, String value) {
+        this.<AutoCompleteTextView>findViewById(viewId).setText(value, false);
+    }
+
+    /** Shows the frequency beacons go to, without storing it as the user's choice. */
+    private void showBeaconFrequency(int viewId, int hintId, String frequency) {
+        if (frequency == null) {
+            setDropdownValue(viewId, getString(R.string.beacon_frequency_not_set));
+        } else if (BeaconFrequency.isTunedChannel(frequency)) {
+            setDropdownValue(viewId, getString(R.string.current));
+        } else {
+            setDropdownValue(viewId, frequency);
+        }
+        showBeaconHint(hintId, frequency);
+    }
+
+    private void showBeaconHint(int hintId, String frequency) {
+        TextView hint = findViewById(hintId);
+        if (frequency == null) {
+            hint.setText(R.string.beacon_frequency_missing);
+        } else if (BeaconFrequency.isTunedChannel(frequency)) {
+            hint.setText(R.string.beacon_tuned_channel_warning);
+        }
+        hint.setVisibility(frequency == null || BeaconFrequency.isTunedChannel(frequency)
+            ? View.VISIBLE : View.GONE);
     }
 
     private void setDropdownIfPresent(Map<String, String> settings, String key, int viewId, String suffix) {
@@ -340,29 +439,51 @@ public class SettingsActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 String mhz = getString(R.string.mhz);
                 setTextIfPresent(settings, AppSetting.SETTING_CALLSIGN, R.id.callsignTextInputEditText);
+                setSwitchIfPresent(settings, AppSetting.SETTING_LISTEN_ONLY, R.id.listenOnlySwitch);
+                setSwitchIfPresent(settings, AppSetting.SETTING_APRS_ENABLED, R.id.aprsPageSwitch);
+                setSwitchIfPresent(settings, AppSetting.SETTING_MAP_ENABLED, R.id.mapPageSwitch);
+                showStationWarning();
+                showAprsSection();
                 setSwitchIfPresent(settings, AppSetting.SETTING_STICKY_PTT, R.id.stickyPTTSwitch);
+                setPhysicalButtonAction(R.id.physicalButton1Action,
+                    settings.get(PhysicalButtonSetting.BUTTON_1));
+                setPhysicalButtonAction(R.id.physicalButton2Action,
+                    settings.get(PhysicalButtonSetting.BUTTON_2));
                 setSwitchIfPresent(settings, AppSetting.SETTING_DISABLE_ANIMATIONS, R.id.noAnimationsSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_BEACON_POSITION, R.id.aprsPositionSwitch);
-                if (settings.containsKey(AppSetting.SETTING_APRS_BEACON_FREQUENCY)) {
-                    setDropdownIfPresent(settings, AppSetting.SETTING_APRS_BEACON_FREQUENCY, R.id.aprsBeaconFreqTextView);
-                } else {
-                    this.<AutoCompleteTextView>findViewById(R.id.aprsBeaconFreqTextView).setText(getString(R.string.current), false);
+                String vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY);
+                if (vhfBeaconFrequency == null) {
+                    // Fall back to the pre-split setting for databases that have not migrated yet.
+                    vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY);
+                }
+                showBeaconFrequency(R.id.aprsVhfBeaconFreqTextView, R.id.aprsVhfBeaconHint,
+                    BeaconFrequency.resolve(vhfBeaconFrequency, RadioAudioService.RadioModuleType.VHF));
+                showBeaconFrequency(R.id.aprsUhfBeaconFreqTextView, R.id.aprsUhfBeaconHint,
+                    BeaconFrequency.resolve(settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY),
+                        RadioAudioService.RadioModuleType.UHF));
+                showAccessTone(settings);
+                if (getIntent().getBooleanExtra(EXTRA_SHOW_BEACON, false)) {
+                    showBeaconSetting();
                 }
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_POSITION_ACCURACY, R.id.aprsPositionAccuracyTextView);
                 setDropdownIfPresent(settings, AppSetting.SETTING_APRS_ICON, R.id.aprsIconTextView);
-                this.<AutoCompleteTextView>findViewById(R.id.aprsDestinationFilterTextView).setText(
-                    destinationFilterLabel(
-                        settings.get(AppSetting.SETTING_APRS_DESTINATION_FILTER)), false);
+                this.<Switch>findViewById(R.id.aprsRetryMessagesSwitch).setChecked(
+                    Boolean.parseBoolean(settings.getOrDefault(
+                        AppSetting.SETTING_APRS_RETRY_MESSAGES, "true")));
                 setSwitchIfPresent(settings, AppSetting.SETTING_DIGIPEAT_PACKETS, R.id.digipeatPacketsSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_IGATE, R.id.aprsIgateSwitch);
                 setSwitchIfPresent(settings, AppSetting.SETTING_APRS_IS_DISPLAY,
                     R.id.aprsIsDisplaySwitch);
+                aprsHistorySection.show(settings);
                 setRadioSettingsFromIntent();
                 setDropdownIfPresent(settings, AppSetting.SETTING_MIN_2_M_TX_FREQ, R.id.min2mFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MAX_2_M_TX_FREQ, R.id.max2mFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MIN_70_CM_TX_FREQ, R.id.min70cmFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MAX_70_CM_TX_FREQ, R.id.max70cmFreqTextView, mhz);
                 setDropdownIfPresent(settings, AppSetting.SETTING_MIC_GAIN_BOOST, R.id.micGainBoostTextView);
+                String savedApiKey = settings.get(AppSetting.SETTING_REPEATERBOOK_API_TOKEN);
+                repeaterBookApiKey = (savedApiKey == null || savedApiKey.trim().isEmpty())
+                        ? null : savedApiKey.trim();
                 callback.run();
             });
         });
@@ -388,13 +509,6 @@ public class SettingsActivity extends AppCompatActivity {
                 .setText(voiceModeOptions[getIntent().getBooleanExtra(EXTRA_FREEDV_2400B_ENABLED, false)
                     ? Math.min(1, voiceModeOptions.length - 1) : 0], false);
         }
-    }
-
-    private String destinationFilterLabel(String value) {
-        if (value != null && AprsFeedPolicy.DESTINATION_MINE.equalsIgnoreCase(value)) {
-            return getString(R.string.aprs_only_mine);
-        }
-        return getString(R.string.aprs_show_all);
     }
 
     public void closedCaptionsButtonClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
@@ -464,20 +578,59 @@ public class SettingsActivity extends AppCompatActivity {
         ((Switch) findViewById(id)).setOnCheckedChangeListener((buttonView, isChecked) -> onChange.accept(isChecked));
     }
 
+    private void populatePhysicalButtonOptions() {
+        List<String> actions = List.of(
+            getString(R.string.physical_button_ptt),
+            getString(R.string.physical_button_open_sq),
+            getString(R.string.physical_button_beacon));
+        setDropdownOptions(R.id.physicalButton1Action, actions);
+        setDropdownOptions(R.id.physicalButton2Action, actions);
+    }
+
+    private void setPhysicalButtonAction(int id, String action) {
+        int label = R.string.physical_button_ptt;
+        if (PhysicalButtonSetting.OPEN_SQ.equals(action)) {
+            label = R.string.physical_button_open_sq;
+        } else if (PhysicalButtonSetting.BEACON.equals(action)) {
+            label = R.string.physical_button_beacon;
+        }
+        this.<AutoCompleteTextView>findViewById(id).setText(
+            getString(label), false);
+    }
+
+    private void attachPhysicalButtonAction(int id, String setting) {
+        this.<AutoCompleteTextView>findViewById(id).setOnItemClickListener((parent, view, position, itemId) -> {
+            String action = PhysicalButtonSetting.PTT;
+            if (position == 1) {
+                action = PhysicalButtonSetting.OPEN_SQ;
+            } else if (position == 2) {
+                action = PhysicalButtonSetting.BEACON;
+            }
+            saveAppSettingAsync(setting, action);
+        });
+    }
+
     private void attachListeners() {
         attachTextView(R.id.callsignTextInputEditText, text -> setCallsign(text.toUpperCase()));
+        attachSwitch(R.id.listenOnlySwitch, this::setListenOnly);
+        attachSwitch(R.id.aprsPageSwitch, this::setAprsPage);
+        attachSwitch(R.id.mapPageSwitch,
+            enabled -> saveAppSettingAsync(AppSetting.SETTING_MAP_ENABLED, Boolean.toString(enabled)));
         attachTextView(R.id.aprsPositionAccuracyTextView, this::setAprsPositionAccuracy);
         attachTextView(R.id.aprsIconTextView, this::setAprsIcon);
-        attachTextView(R.id.aprsDestinationFilterTextView, this::setAprsDestinationFilter);
+        attachSwitch(R.id.aprsRetryMessagesSwitch, this::setAprsRetryMessages);
         attachTextView(R.id.min2mFreqTextView, text -> setMin2mTxFreq(extractPrefix(text)));
         attachTextView(R.id.max2mFreqTextView, text -> setMax2mTxFreq(extractPrefix(text)));
         attachTextView(R.id.min70cmFreqTextView, text -> setMin70cmTxFreq(extractPrefix(text)));
         attachTextView(R.id.max70cmFreqTextView, text -> setMax70cmTxFreq(extractPrefix(text)));
         attachTextView(R.id.micGainBoostTextView, this::setMicGainBoost);
         attachSwitch(R.id.stickyPTTSwitch, this::setStickyPTT);
+        attachPhysicalButtonAction(R.id.physicalButton1Action, PhysicalButtonSetting.BUTTON_1);
+        attachPhysicalButtonAction(R.id.physicalButton2Action, PhysicalButtonSetting.BUTTON_2);
         attachSwitch(R.id.noAnimationsSwitch, this::setNoAnimations);
         attachSwitch(R.id.aprsPositionSwitch, this::setAprsBeaconPosition);
-        attachTextView(R.id.aprsBeaconFreqTextView, this::setAprsBeaconFrequency);
+        attachTextView(R.id.aprsVhfBeaconFreqTextView, this::setAprsVhfBeaconFrequency);
+        attachTextView(R.id.aprsUhfBeaconFreqTextView, this::setAprsUhfBeaconFrequency);
         attachSwitch(R.id.digipeatPacketsSwitch, this::setDigipeatPackets);
         attachSwitch(R.id.aprsIgateSwitch, this::setAprsIgate);
         attachSwitch(R.id.aprsIsDisplaySwitch, this::setAprsIsDisplay);
@@ -498,15 +651,26 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    private void setAprsBeaconFrequency(String freq) {
-        String frequency = freq;
-        if (frequency.equals(getString(R.string.current))) {
-            frequency = "Current";
-        }
-        saveAppSettingAsync(AppSetting.SETTING_APRS_BEACON_FREQUENCY, frequency);
+    private void setAprsVhfBeaconFrequency(String freq) {
+        String frequency = normalizeBeaconFrequency(freq);
+        showBeaconHint(R.id.aprsVhfBeaconHint, frequency);
+        saveAppSettingAsync(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY, frequency);
         if (radioAudioService != null) {
-            radioAudioService.setAprsBeaconFrequency(frequency);
+            radioAudioService.setAprsVhfBeaconFrequency(frequency);
         }
+    }
+
+    private void setAprsUhfBeaconFrequency(String freq) {
+        String frequency = normalizeBeaconFrequency(freq);
+        showBeaconHint(R.id.aprsUhfBeaconHint, frequency);
+        saveAppSettingAsync(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY, frequency);
+        if (radioAudioService != null) {
+            radioAudioService.setAprsUhfBeaconFrequency(frequency);
+        }
+    }
+
+    private String normalizeBeaconFrequency(String freq) {
+        return getString(R.string.current).equals(freq) ? BeaconFrequency.TUNED : freq;
     }
 
     private void setAprsPositionAccuracy(String accuracy) {
@@ -525,13 +689,9 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    private void setAprsDestinationFilter(String destinationFilter) {
-        String value = getString(R.string.aprs_only_mine).equals(destinationFilter)
-            ? AprsFeedPolicy.DESTINATION_MINE : AprsFeedPolicy.DESTINATION_ALL;
-        saveAppSettingAsync(AppSetting.SETTING_APRS_DESTINATION_FILTER, value);
-        if (radioAudioService != null) {
-            radioAudioService.setAprsDestinationFilter(value);
-        }
+    private void setAprsRetryMessages(boolean enabled) {
+        saveAppSettingAsync(AppSetting.SETTING_APRS_RETRY_MESSAGES, Boolean.toString(enabled));
+        if (radioAudioService != null) radioAudioService.setAprsRetryMessagesEnabled(enabled);
     }
 
     private void setAprsIgate(boolean enabled) {
@@ -564,8 +724,103 @@ public class SettingsActivity extends AppCompatActivity {
         saveAppSettingAsync(AppSetting.SETTING_MIC_GAIN_BOOST, level);
     }
 
+    private void setRepeaterBookApiKey(String apiKey) {
+        String trimmedKey = apiKey == null ? "" : apiKey.trim();
+        repeaterBookApiKey = trimmedKey.isEmpty() ? null : trimmedKey;
+        threadPoolExecutor.execute(() -> {
+            if (trimmedKey.isEmpty()) {
+                RepeaterBookTokenStore.clearToken(viewModel.getAppDb());
+            } else {
+                RepeaterBookTokenStore.saveToken(viewModel.getAppDb(), trimmedKey);
+            }
+        });
+    }
+
+    public void manageMemoriesButtonClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, ManageMemoriesActivity.class));
+    }
+
+    /**
+     * Shows a dialog for viewing and editing the RepeaterBook API key. The key is
+     * stored in Room like every other setting, so it can be copied to another device.
+     */
+    public void repeaterBookApiKeyButtonClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        View content = getLayoutInflater().inflate(R.layout.dialog_repeaterbook_api_key, null);
+        TextInputEditText apiKeyEditText = content.findViewById(R.id.repeaterBookApiKeyEditText);
+        apiKeyEditText.setText(repeaterBookApiKey == null ? "" : repeaterBookApiKey);
+
+        AlertDialog apiKeyDialog = new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.repeaterbook_api_key)
+            .setView(content)
+            .setNegativeButton(R.string.cancel_display, (dialog, which) -> dialog.dismiss())
+            .setPositiveButton(R.string.save_display, (dialog, which) -> {
+                CharSequence editedKey = apiKeyEditText.getText();
+                setRepeaterBookApiKey(editedKey == null ? "" : editedKey.toString());
+            })
+            .create();
+
+        // Let the dialog fill the screen width so a full API key fits on one line.
+        apiKeyDialog.setOnShowListener(dialog -> {
+            Window window = apiKeyDialog.getWindow();
+            if (window != null) {
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        apiKeyDialog.show();
+    }
+
     private void setCallsign(String callsign) {
         saveAppSettingAsync(AppSetting.SETTING_CALLSIGN, callsign);
+        applyStation();
+    }
+
+    public void whatsNewClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, ChangelogActivity.class));
+    }
+
+    public void loggingClicked(View view) { // NOSONAR S1172: XML onClick signature requires View.
+        startActivity(new Intent(this, LogActivity.class));
+    }
+
+    private void setListenOnly(boolean listenOnly) {
+        saveAppSettingAsync(AppSetting.SETTING_LISTEN_ONLY, Boolean.toString(listenOnly));
+        applyStation();
+    }
+
+    /** At once, so that removing the callsign or listening only ends a transmission. */
+    private void applyStation() {
+        showStationWarning();
+        if (radioAudioService != null) {
+            radioAudioService.setStation(enteredCallsign(), isListenOnlyChecked());
+        }
+    }
+
+    private String enteredCallsign() {
+        return String.valueOf(this.<TextInputEditText>findViewById(R.id.callsignTextInputEditText).getText());
+    }
+
+    private boolean isListenOnlyChecked() {
+        return this.<Switch>findViewById(R.id.listenOnlySwitch).isChecked();
+    }
+
+    private void showStationWarning() {
+        findViewById(R.id.stationWarning).setVisibility(
+            TransmitPermission.needsStationSetup(enteredCallsign(), isListenOnlyChecked())
+                ? View.VISIBLE : View.GONE);
+    }
+
+    private void setAprsPage(boolean enabled) {
+        saveAppSettingAsync(AppSetting.SETTING_APRS_ENABLED, Boolean.toString(enabled));
+        showAprsSection();
+        if (radioAudioService != null) {
+            radioAudioService.setAprsEnabled(enabled);
+        }
+    }
+
+    private void showAprsSection() {
+        findViewById(R.id.aprsSettingsSection).setVisibility(
+            this.<Switch>findViewById(R.id.aprsPageSwitch).isChecked() ? View.VISIBLE : View.GONE);
     }
 
     private void setStickyPTT(boolean enabled) {

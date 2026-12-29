@@ -20,7 +20,7 @@ struct SimulatorTransportTests {
             Issue.record("no HELLO")
             return
         }
-        #expect(message.version.version == 17)
+        #expect(message.version.version == 19)
     }
 
     @Test("host frames are answered and time drives the status reports")
@@ -52,7 +52,7 @@ struct SimulatorTransportTests {
         )
         #expect(try events(try #require(await incoming.next())).states.last?.mode == .tx)
         await clock.waitForSleepers(1)
-        clock.advance(by: .milliseconds(778))
+        clock.advance(by: .milliseconds(1556))
         #expect(try events(try #require(await incoming.next())).states.last?.mode == .stopped)
         #expect(await transport.simulator.deviceState.mode == .stopped)
     }

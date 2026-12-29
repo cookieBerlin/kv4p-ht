@@ -24,6 +24,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 
 import androidx.lifecycle.MutableLiveData;
+import com.vagell.kv4pht.memories.MemoryStore;
 import com.vagell.kv4pht.data.AppDatabase;
 import com.vagell.kv4pht.data.ChannelMemory;
 import lombok.Getter;
@@ -41,6 +42,14 @@ public class MainViewModel extends AndroidViewModel {
     private final AppDatabase appDb;
 
     AtomicBoolean loaded = new AtomicBoolean(false);
+    /** Whether the question for the callsign is open; null until the settings were read. */
+    @Getter
+    @lombok.Setter
+    private Boolean askStation;
+    /** Kept while the screen is built anew. */
+    @Getter
+    @lombok.Setter
+    private String typedCallsign = "";
     // LiveData holding the list of ChannelMemory objects
     private final MutableLiveData<List<ChannelMemory>> channelMemories = new MutableLiveData<>();
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
@@ -51,7 +60,7 @@ public class MainViewModel extends AndroidViewModel {
     }
 
     private void loadData() {
-        channelMemories.postValue(getAppDb().channelMemoryDao().getAll());
+        channelMemories.postValue(new MemoryStore(getAppDb()).all());
         loaded.set(true);
     }
 

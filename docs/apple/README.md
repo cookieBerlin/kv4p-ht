@@ -7,7 +7,9 @@ No changes to the firmware or the Android app are required.
 
 **Status:** the [roadmap](04-roadmap.md) shows which milestones are done.
 
-**Website:** <https://cookieberlin.github.io/kv4p-ht/>, built from [site/](site/) ([ADR-0067](adr/0067-website.md)).
+**Website:** built from [site/](site/) and published with GitHub Pages of the repository that builds it, at
+`https://<owner>.github.io/<repository>/`; `tools/repository-url.sh pages` prints the address
+([ADR-0067](adr/0067-website.md), [ADR-0089](adr/0089-links-follow-the-building-repository.md)).
 
 ## Documents
 
@@ -31,7 +33,7 @@ No changes to the firmware or the Android app are required.
 - BLE everywhere, USB serial on macOS ([ADR-0002](adr/0002-radio-transport.md))
 - Android code reused unmodified as test oracle ([ADR-0004](adr/0004-android-code-reuse.md))
 - Minimum OS 26 ([ADR-0008](adr/0008-minimum-os-versions.md))
-- Firmware flashing over USB on macOS; external on iOS/iPadOS ([ADR-0009](adr/0009-firmware-updates.md)), with two bundled firmwares ([ADR-0049](adr/0049-two-bundled-firmwares.md))
+- Firmware flashing over USB on macOS; external on iOS/iPadOS ([ADR-0009](adr/0009-firmware-updates.md)), with one bundled firmware ([ADR-0084](adr/0084-one-bundled-firmware.md))
 - 100 % coverage with minimal adapter exclusions ([ADR-0011](adr/0011-coverage-policy.md))
 - GitHub Actions PR gate ([ADR-0013](adr/0013-ci-pr-gate.md))
 - In-process + BLE peripheral simulator with scenarios ([ADR-0014](adr/0014-radio-simulator.md))

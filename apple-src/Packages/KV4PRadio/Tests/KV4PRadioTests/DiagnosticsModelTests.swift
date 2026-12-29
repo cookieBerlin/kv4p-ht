@@ -207,7 +207,9 @@ struct DiagnosticsModelTests {
         #expect(!text.uppercased().contains("N0CALL"))
         #expect(text.contains("{\"crash\":\"data\"}"))
         #expect(!text.contains("Firmware: Not connected yet"))
-        #expect(setup.model.problemIssueURL(in: Self.environment) != nil)
+        let links = ProjectLinks(source: "https://github.com/example/kv4p-ht")
+        #expect(setup.model.problemIssueURL(in: Self.environment, links: links) != nil)
+        #expect(setup.model.problemIssueURL(in: Self.environment, links: nil) == nil)
     }
 
     @Test("deleting removes the log and the crashes")
@@ -526,7 +528,7 @@ struct DiagnosticsModelTests {
             settings: MemorySettingsStore(setup.settings.settings)
         )
         let report = restarted.problemReport(in: Self.environment)
-        #expect(report.contains("Firmware: 17, module sa818VHF"))
+        #expect(report.contains("Firmware: 19, module sa818VHF"))
         #expect(!SettingsSync.values(of: AppSettings()).keys.contains("lastFirmware"))
     }
 }
@@ -545,6 +547,7 @@ struct DiagnosticsControllerTests {
         var setup = TransmitControllerTests.Scripted(microphone: FakeMicrophone(), diagnostics: log)
         try await setup.ready()
         try await setup.controller.startTransmitting()
+        try await setup.radioTransmits()
         await setup.clock.waitForSleepers(1)
         setup.clock.advance(by: .seconds(180))
         #expect(await eventually { store.read().contains("reached its time limit") })
