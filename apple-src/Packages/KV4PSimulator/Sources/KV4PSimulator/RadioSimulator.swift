@@ -10,7 +10,7 @@ public struct TransmittedPacket: Equatable, Sendable {
 }
 
 /// In-process simulation of the device side of the protocol, deterministic and driven by explicit time
-/// (ADR-0014 A). It reproduces firmware 17 for one session: `HELLO` on connect, desired-state handling,
+/// (ADR-0014 A). It reproduces the firmware for one session: `HELLO` on connect, desired-state handling,
 /// status reports, `WINDOW_UPDATE` for every frame, the TX watchdog and runaway TX protection.
 ///
 /// Every call takes the time since power-on and returns the bytes the device writes to the host. Times
@@ -316,9 +316,13 @@ public struct RadioSimulator: Sendable {
                 apply(state)
             }
         case .command(.txAudio, let payload):
-            if mode == .tx, !desired.flags.contains(.freeDV2400B), !payload.isEmpty {
+            // `processTxAudio`: whole blocks only, which also feed the TX watchdog.
+            let blocks = payload.count / KV4P.audioBlockBytes
+            if mode == .tx, !desired.flags.contains(.freeDV2400B), blocks > 0,
+                payload.count == blocks * KV4P.audioBlockBytes
+            {
                 lastTXAudio = now
-                transmittedAudioBlocks += 1
+                transmittedAudioBlocks += blocks
                 lastTransmittedAudio = payload
             }
         case .command(.txAX25, let payload):
@@ -423,7 +427,7 @@ public struct RadioSimulator: Sendable {
             maxRadioFreq: range.upperBound,
             features: scenario.features
         )
-        return Hello(version: version, deviceState: deviceState)
+        return Hello(version: version, deviceState: deviceState, name: scenario.deviceName)
     }
 
     /// `loadPersistedRadioState()`.

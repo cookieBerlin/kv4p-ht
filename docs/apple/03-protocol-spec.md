@@ -1,6 +1,6 @@
 # 03 — Host ↔ Device Protocol Specification
 
-Status: draft · Derived from upstream commit `a7c6b4d` (firmware version 17).
+Status: draft · Derived from upstream commit `88896fe` (firmware version 19).
 
 This document describes the protocol as implemented. The **source of truth is
 the code**: `microcontroller-src/kv4p_ht_esp32_wroom_32/protocol.h` (firmware) and
@@ -118,11 +118,12 @@ ignored. Payloads are capped at `PROTO_MTU = 2048` bytes.
 | `DEBUG_WARN` | `0x03` | UTF-8 text |
 | `DEBUG_DEBUG` | `0x04` | UTF-8 text |
 | `DEBUG_TRACE` | `0x05` | UTF-8 text |
-| `HELLO` | `0x06` | `Hello` (43 bytes, §4.3) |
+| `HELLO` | `0x06` | `Hello` (45 to 68 bytes, §4.3) |
 | `WINDOW_UPDATE` | `0x09` | `uint32 size` (§6) |
 | `DEVICE_STATE` | `0x0B` | `DeviceState` (26 bytes, §4.2) |
 | `RX_AUDIO` | `0x0C` | one IMA ADPCM block (§5) |
 | `RX_DIGITAL` | `0x0E` | one 7-byte Codec2 1300 frame |
+| `DEBUG_CRASHDUMP` | `0x11` | UTF-8 summary of the last crash or watchdog reset, sent after `HELLO` |
 
 Unknown commands are ignored by the host.
 
@@ -161,7 +162,15 @@ S-meter: `dBm = rssi · 1.2 − 160.8`; S1 = −141 dBm, S9 = −93 dBm, 6 dB pe
 then 20 dB steps up to bar 12, above −30 dBm = overload (13). Reference:
 `Protocol.calculateSMeterValue`.
 
-### 4.3 `Hello` (43 bytes) = `Version` (17) + `DeviceState` (26)
+### 4.3 `Hello` = `Version` (17) + `DeviceState` (26) + name (2 to 25)
+
+Since firmware 19, the 43 fixed bytes are followed by the device name: a `uint8`
+length of 1 to 24, then that many bytes of UTF-8, without a terminator. The
+firmware forms it as `kv4p-vhf-` or `kv4p-uhf-` and six hex digits of the
+Bluetooth device ID; it is also the radio's Bluetooth name. Android reads a
+`HELLO` only if its length matches the name exactly, and treats any other,
+including one without a name from older firmware, as outdated firmware
+(`Protocol.Hello.from`). Invalid UTF-8 becomes U+FFFD.
 
 `Version`:
 
@@ -181,8 +190,10 @@ then 20 dB steps up to bar 12, above −30 dBm = overload (13). Reference:
 | `1 << 1` | `HAS_PHY_PTT` — physical PTT button |
 | `1 << 2` | `HAS_ESP32_AFSK` — AFSK modem in firmware |
 | `1 << 3` | `HAS_FREEDV_2400B` — FreeDV 2400B modem in firmware |
+| `1 << 5` | `HAS_NVS_STATUS` — bit 6 is valid (firmware 19) |
+| `1 << 6` | `NVS_MISSING` — the board configuration (NVS) was missing at boot |
 
-The Android app warns if `ver` is lower than its packaged firmware version.
+The Android app requires `ver` to equal its packaged firmware version exactly, and offers to flash it otherwise.
 
 ### 4.4 State flags (`uint16`)
 
@@ -202,11 +213,17 @@ The Android app warns if `ver` is lower than its packaged firmware version.
 | 11 | `TX_ALLOWED` | ✓ | ✓ | global |
 | 12 | `ENABLE_STATUS_REPORTS` | ✓ | ✓ | session |
 | 13 | `FREEDV_2400B` | ✓ | | global |
+| 14 | `PHYS_PTT2_DOWN` | | ✓ | device only |
+| 15 | `SQ_OPEN_OVERRIDE` | ✓ | ✓ | session |
 
 *Session* flags apply only to the sending session (e.g. RX audio is streamed only
 to sessions with `RX_AUDIO_OPEN`). *Global* flags change the radio for all
 sessions. With `ENABLE_STATUS_REPORTS`, the device sends `DEVICE_STATE`
-periodically (every 500 ms) and on changes.
+periodically (every 500 ms) and on changes. The two physical buttons are only
+reported (`PHYS_PTT_DOWN`, `PHYS_PTT2_DOWN`); the host decides what they do, such
+as PTT or `SQ_OPEN_OVERRIDE`, which keeps the squelch open for its session. Android
+clears the override on `stop`, `closeAudio` and detach, and never adopts it from
+a `DEVICE_STATE` (`RadioModuleController`).
 
 ## 5. Audio
 
@@ -217,6 +234,7 @@ periodically (every 500 ms) and on changes.
 | Block | 128 bytes = 249 samples ≈ 15.56 ms |
 | Firmware internal rate | 48 kHz (resampling ×3 on the device) |
 | TX watchdog | device stops TX if no audio arrives for 50 blocks (≈ 778 ms) |
+| `HOST_TX_AUDIO` | 1 to 16 whole blocks; any other length is dropped and does not feed the watchdog (firmware 19) |
 
 In FreeDV 2400B mode the device sends `RX_DIGITAL` instead of `RX_AUDIO`, and the
 host sends `HOST_TX_DIGITAL` Codec2 1300 frames (7 bytes each).
@@ -253,17 +271,15 @@ Reference implementation: `ImaAdpcm.java`.
 
 - Exact semantics of `memoryId` on the device side.
 - Behaviour when several sessions request conflicting global flags.
-- **Two firmware builds report version 17**: the image bundled with the Android
-  app (`res/raw/firmware_v17.bin`) has no BLE GATT service; the current source
-  has it. The only visible difference in `HELLO` is `FEATURE_HAS_FREEDV_2400B`
-  (set by the current source). An upstream version bump would make this
-  unambiguous.
+- Firmware 17 as released and the nightly builds after it all reported version 17; the
+  feature bit `FEATURE_HAS_FREEDV_2400B` told them apart. Firmware 19 ends this: the app
+  requires exactly that version ([ADR-0086](adr/0086-firmware-19-only.md)).
 
-## 9. Firmware behaviour (firmware 17)
+## 9. Firmware behaviour (firmware 19)
 
-This describes the current source and the nightly build, which report version 17 like the released
-firmware 17. The released one differs: Opus voice on `0x07`, no `0x0C`–`0x0F`, no BLE and no
-FreeDV ([ADR-0049](adr/0049-two-bundled-firmwares.md)).
+This describes firmware 19, which the app requires
+([ADR-0086](adr/0086-firmware-19-only.md)). The released firmware 17 differed: Opus voice on
+`0x07`, no `0x0C`–`0x0F`, no BLE and no FreeDV.
 
 Observed in `kv4p_ht_esp32_wroom_32.ino` and `txAudio.h`; the simulator
 reproduces it and its tests pin it.
@@ -277,5 +293,7 @@ reproduces it and its tests pin it.
 | TX watchdog | After 778 ms without `HOST_TX_AUDIO` the device clears `PTT_REQUESTED` and increments the sequence. |
 | Runaway TX | TX stops after more than 200 s, even with audio. |
 | Disconnect | Clears the session flags; a requested PTT stays until the watchdog fires. A reconnect sends `HELLO` again. |
+| USB host | Once any complete KISS frame arrives over USB, the firmware stops BLE advertising until it restarts (`usbHostLoop`), unless built with `KV4P_ALLOW_BLE_WITH_USB`. |
+| Crash report | After a panic or watchdog reset, `HELLO` is followed by `DEBUG_CRASHDUMP` with the stored summary. |
 | Boot | The stored configuration is loaded with `sequence` 0, PTT and session flags cleared; out-of-range frequencies are clamped (memory id −1). New device: 144 MHz (VHF) / 435 MHz (UHF), 25 kHz, high power, RSSI on. |
 | SA818 missing | The firmware retries SA818 commands forever: the first `HOST_DESIRED_STATE` that needs one (always the first after boot without module) stalls the device. Hosts must not send radio configuration when `radioModuleStatus` is not found. |

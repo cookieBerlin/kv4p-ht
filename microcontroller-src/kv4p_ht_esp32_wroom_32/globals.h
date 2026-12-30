@@ -36,17 +36,25 @@ enum RfModuleType : uint8_t {
 #define AUDIO_RESAMPLE_RATIO 3
 #define AUDIO_DSP_ALIGN16 __attribute__((aligned(16)))
 
-static constexpr uint16_t TX_AUDIO_TIMEOUT_FRAMES = 50;
+static constexpr uint16_t TX_AUDIO_TIMEOUT_FRAMES = 100;
 static constexpr uint32_t TX_AUDIO_TIMEOUT_MS =
   (uint32_t)TX_AUDIO_TIMEOUT_FRAMES * AUDIO_FRAME_SAMPLES_WIRE * 1000 / AUDIO_WIRE_SAMPLE_RATE;
+
+// Device names are shared by USB, Bluetooth Classic, and BLE. The longest
+// generated name is "kv4p-vhf-XXXXXX" (16 characters), and BLE scan response
+// data can carry at most 29 characters, so 24 leaves room without breaking
+// advertising.
+static constexpr size_t KV4P_DEVICE_NAME_MAX_LEN = 24;
 
 inline uint32_t bluetoothDeviceId() {
   uint64_t mac = ESP.getEfuseMac();
   return (uint32_t)((mac >> 24) & 0xFFFFFF);
 }
 
-inline void formatBluetoothDeviceName(char *out, size_t outSize) {
-  snprintf(out, outSize, "kv4p-%06X", bluetoothDeviceId());
+inline void formatDeviceName(char *out, size_t outSize, RfModuleType rfModuleType) {
+  snprintf(out, outSize, "kv4p-%s-%06X",
+           rfModuleType == RF_SA818_UHF ? "uhf" : "vhf",
+           bluetoothDeviceId());
 }
 
 // AX.25 I2S tail lets the final samples drain from the six 512-sample DMA buffers.
@@ -84,8 +92,8 @@ static constexpr size_t AX25_MAX_KISS_DATA_LEN =
 #define DEFAULT_PIN_PTT       18  // Keys up the radio module
 #define DEFAULT_PIN_PD        19
 #define DEFAULT_PIN_SQ        32  //
-#define DEFAULT_PIN_PHYS_PTT1 5   // Optional. Buttons may be attached to either or both of this and next pin. They behave the same.
-#define DEFAULT_PIN_PHYS_PTT2 33  // Optional. See above.
+#define DEFAULT_PIN_PHYS_PTT1 5   // Optional physical button 1.
+#define DEFAULT_PIN_PHYS_PTT2 33  // Optional physical button 2; reported separately.
 #define DEFAULT_PIN_LED        2  // Built in LED
 #define DEFAULT_PIN_PIXELS    13  // NeoPixel data pin
 #define DEFAULT_PIN_HL        -1  // High/Low pin for the radio module. -1 means not used.

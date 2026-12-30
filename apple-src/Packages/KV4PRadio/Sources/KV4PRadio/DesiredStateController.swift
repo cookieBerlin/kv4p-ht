@@ -45,6 +45,7 @@ public struct DesiredStateController: Sendable {
     }
 
     public mutating func detach() {
+        desired.flags.remove(.squelchOpenOverride)
         attached = false
         ready = false
         lastSent = nil
@@ -177,9 +178,14 @@ public struct DesiredStateController: Sendable {
         stop()
     }
 
-    /// Clears RX audio, PTT and status reports.
+    /// Clears RX audio, PTT, the squelch override and status reports.
     public mutating func stop() {
-        updateDesired { $0.flags.subtract([.rxAudioOpen, .pttRequested, .enableStatusReports]) }
+        updateDesired { $0.flags.subtract([.rxAudioOpen, .pttRequested, .squelchOpenOverride, .enableStatusReports]) }
+    }
+
+    /// Keeps the squelch open for this session (`setSquelchOpenOverride`).
+    public mutating func setSquelchOpenOverride(_ open: Bool) {
+        setFlag(.squelchOpenOverride, open)
     }
 
     // MARK: Rules
@@ -240,7 +246,8 @@ public struct DesiredStateController: Sendable {
             return defaults
         }
         var desired = state.radio
-        desired.flags = state.radio.flags.intersection(comparedFlags).subtracting([.pttRequested, .rxAudioOpen])
+        desired.flags = state.radio.flags.intersection(comparedFlags)
+            .subtracting([.pttRequested, .rxAudioOpen, .squelchOpenOverride])
             .union(.enableStatusReports)
         return desired
     }

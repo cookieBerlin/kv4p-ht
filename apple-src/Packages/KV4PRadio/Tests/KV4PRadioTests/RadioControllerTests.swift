@@ -43,7 +43,8 @@ struct RadioControllerTests {
     func connect() async throws {
         var setup = Setup()
         let snapshot = try await setup.ready()
-        #expect(snapshot.firmware?.version == 17)
+        #expect(snapshot.deviceName == "kv4p-vhf-000000")
+        #expect(snapshot.firmware?.version == 19)
         #expect(snapshot.firmware?.windowSize == 4096)
         #expect(snapshot.deviceState?.radio.freqRx == 144)
         #expect(snapshot.deviceState?.mode == .rx)
@@ -84,27 +85,20 @@ struct RadioControllerTests {
         #expect(await setup.controller.snapshot.sMeter == 0)
     }
 
-    @Test("firmware 17 without the FreeDV modem is the Android firmware and is refused, as it has no sound here")
-    func firmwareForAndroid() async throws {
-        var setup = Setup(.androidFirmware)
-        await setup.controller.connect()
-        #expect(await setup.snapshots.next { $0.status == .failed(.firmwareForAndroid) } != nil)
-    }
-
-    @Test("a later firmware without the FreeDV modem is accepted")
-    func laterWithoutFreeDV() async throws {
+    @Test("the required firmware without the FreeDV modem is accepted; the app does not offer FreeDV then")
+    func withoutFreeDV() async throws {
         var setup = Setup(.noFreeDVModem)
         await setup.controller.connect()
         #expect(await setup.snapshots.next { $0.status == .ready } != nil)
     }
 
-    @Test("old firmware is refused")
-    func firmwareTooOld() async throws {
+    @Test("any other firmware version is refused, older or later, as in Android", arguments: [17, 18, 20] as [UInt16])
+    func firmwareMismatch(version: UInt16) async throws {
         var scenario = Scenario.ble
-        scenario.firmwareVersion = 16
+        scenario.firmwareVersion = version
         var setup = Setup(scenario)
         await setup.controller.connect()
-        #expect(await setup.snapshots.next { $0.status == .failed(.firmwareTooOld(16)) } != nil)
+        #expect(await setup.snapshots.next { $0.status == .failed(.firmwareMismatch(version)) } != nil)
     }
 
     /// Any radio configuration would stall the firmware (protocol spec §9).
@@ -190,6 +184,7 @@ struct RadioControllerTests {
         await setup.controller.disconnect()
         let disconnected = try #require(await setup.snapshots.next { $0.status == .disconnected })
         #expect(disconnected.firmware == nil)
+        #expect(disconnected.deviceName == nil)
         _ = try await setup.ready()
     }
 }

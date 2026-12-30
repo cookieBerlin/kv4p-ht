@@ -3,7 +3,7 @@ import Testing
 @testable import KV4PProtocol
 @testable import KV4PSimulator
 
-/// HELLO, desired-state handling, status reports and window updates (firmware 17).
+/// HELLO, desired-state handling, status reports and window updates.
 @Suite("Simulator session")
 struct SessionTests {
     @Test("HELLO describes a new VHF device")
@@ -12,7 +12,7 @@ struct SessionTests {
         let hello = try #require(try events(simulator.connect(at: .zero)).first)
         let expected = Hello(
             version: FirmwareVersion(
-                version: 17,
+                version: KV4P.packagedFirmwareVersion,
                 radioModuleStatus: .found,
                 windowSize: 2048,
                 moduleType: .sa818VHF,
@@ -31,7 +31,8 @@ struct SessionTests {
                 ),
                 radioModuleStatus: .found,
                 mode: .stopped
-            )
+            ),
+            name: "kv4p-vhf-000000"
         )
         #expect(hello == .hello(expected))
     }
@@ -46,6 +47,7 @@ struct SessionTests {
         #expect(hello.version.moduleType == .sa818UHF)
         #expect([hello.version.minRadioFreq, hello.version.maxRadioFreq] == [400, 480])
         #expect(hello.deviceState.radio.freqRx == 435)
+        #expect(hello.name == "kv4p-uhf-000000")
     }
 
     @Test("BLE sessions advertise a 4096-byte window")

@@ -50,6 +50,7 @@ public final class ControllerAccess {
     public void openAudio() { controller.openAudio(); }
     public void closeAudio() { controller.closeAudio(); }
     public void stop() { controller.stop(); }
+    public void squelchOpenOverride(boolean open) { controller.setSquelchOpenOverride(open); }
 
     private static Protocol.DeviceState decode(byte[] bytes) {
         return Protocol.DeviceState.from(ByteBuffer.wrap(bytes), 0, bytes.length).orElseThrow();

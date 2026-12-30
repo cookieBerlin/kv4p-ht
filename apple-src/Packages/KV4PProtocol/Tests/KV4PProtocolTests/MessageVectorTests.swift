@@ -83,6 +83,8 @@ struct MessageVectorTests {
         let hasHl: Bool
         let hasPhysPtt: Bool
         let hasFreeDv2400b: Bool
+        let hasNvsStatus: Bool
+        let nvsMissing: Bool
 
         func check(_ version: FirmwareVersion) {
             #expect(version.version == UInt16(truncatingIfNeeded: ver))
@@ -94,12 +96,15 @@ struct MessageVectorTests {
             #expect(version.features.contains(.highLowPower) == hasHl)
             #expect(version.features.contains(.physicalPTT) == hasPhysPtt)
             #expect(version.features.contains(.freeDV2400B) == hasFreeDv2400b)
+            #expect(version.features.contains(.nvsStatus) == hasNvsStatus)
+            #expect(version.features.contains(.nvsMissing) == nvsMissing)
         }
     }
 
     struct HelloJSON: Decodable, Sendable {
         let version: VersionJSON
         let deviceState: DeviceStateJSON
+        let name: String
     }
 
     struct WindowJSON: Decodable, Sendable {
@@ -168,6 +173,7 @@ struct MessageVectorTests {
             let expected = try #require(value.hello)
             expected.version.check(hello.version)
             expected.deviceState.check(hello.deviceState)
+            #expect(hello.name == expected.name)
         }
     }
 
@@ -189,7 +195,8 @@ struct MessageVectorTests {
         try checkReencoding(vector, decode: FirmwareVersion.init(decoding:)) { $0.encoded() }
     }
 
-    @Test("Hello re-encodes to the decoded bytes", arguments: vectors("Hello"))
+    /// A name that is not valid UTF-8 decodes with replacement characters, as in Android, and cannot re-encode.
+    @Test("Hello re-encodes to the decoded bytes", arguments: vectors("Hello").filter { !$0.name.contains("invalid") })
     func reencodeHello(vector: Vector) throws {
         try checkReencoding(vector, decode: Hello.init(decoding:)) { $0.encoded() }
     }
@@ -220,7 +227,8 @@ struct MessageVectorTests {
                 mode: state.mode,
                 lastError: state.lastError,
                 latestRssi: state.latestRssi
-            )
+            ),
+            name: hello.name
         )
         #expect(rebuilt == hello)
         #expect(WindowUpdate(size: version.windowSize).size == version.windowSize)
@@ -241,7 +249,7 @@ struct MessageVectorTests {
         #expect(encode(decoded) == bytes)
     }
 
-    /// Android returns no value for a wrong length and throws for an unknown module type.
+    /// Android returns no value for a wrong length or name length and throws for an unknown module type.
     private func check<T>(
         _ vector: Vector,
         decode: ([UInt8]) throws(ProtocolError) -> T,
@@ -251,7 +259,7 @@ struct MessageVectorTests {
         switch Result(catching: { () throws(ProtocolError) in try decode(bytes) }) {
         case .success(let decoded):
             try matches(try #require(vector.expected.value), decoded)
-        case .failure(.invalidLength):
+        case .failure(.invalidLength), .failure(.invalidNameLength):
             #expect(vector.expected.value == nil && vector.expected.error == nil)
         case .failure(.unknownRFModuleType):
             #expect(vector.expected.error == "invalidArgument")

@@ -34,41 +34,36 @@ struct SimulatorRadioTests {
         #expect(scenario.moduleType == .sa818UHF)
         #expect(scenario.defaultFrequency == 435)
         #expect(scenario.firmwareVersion == Firmware.version - 1)
-        #expect(!scenario.features.contains(.freeDV2400B))
         #expect(!scenario.features.contains(.highLowPower))
         #expect(scenario.radioModuleStatus == .notFound)
         #expect(scenario.faults.omitsHello)
     }
 
-    @Test("the firmware choices report what the real firmware reports")
+    @Test("the current firmware is the one the app requires")
     func firmwares() {
-        var settings = SimulatorSettings()
+        let settings = SimulatorSettings()
         #expect(settings.firmware == .current)
-        settings.firmware = .android
-        #expect(settings.scenario.firmwareVersion == Firmware.version)
-        #expect(!settings.scenario.features.contains(.freeDV2400B))
-        #expect(SimulatedFirmware.allCases.map(\.label) == ["For this app", "For Android", "Too old"])
+        #expect(settings.scenario.firmwareVersion == KV4P.packagedFirmwareVersion)
+        #expect(settings.scenario.features.contains(.freeDV2400B))
+        #expect(SimulatedFirmware.allCases.map(\.label) == ["Current", "Too old"])
     }
 
-    @Test(
-        "over Bluetooth, firmware without BLE fails the connection like a real radio",
-        arguments: [SimulatedFirmware.android, .tooOld]
-    )
-    func noBluetoothService(firmware: SimulatedFirmware) async {
+    @Test("over Bluetooth, firmware without BLE fails the connection like a real radio")
+    func noBluetoothService() async {
         let radio = SimulatorRadio(clock: ManualClock(), isOverBluetooth: true)
-        radio.settings.firmware = firmware
+        radio.settings.firmware = .tooOld
         let transport = radio.makeTransport()
         await #expect(throws: TransportError.serviceNotFound) { try await transport.connect() }
     }
 
-    @Test("over Bluetooth, the firmware for this app connects; over USB, every firmware does")
+    @Test("over Bluetooth, the current firmware connects; over USB, every firmware does")
     func connects() async throws {
         let bluetooth = SimulatorRadio(clock: ManualClock(), isOverBluetooth: true)
         let transport = bluetooth.makeTransport()
         try await transport.connect()
         await transport.disconnect()
         let usb = SimulatorRadio(clock: ManualClock())
-        usb.settings.firmware = .android
+        usb.settings.firmware = .tooOld
         let cable = usb.makeTransport()
         try await cable.connect()
         await cable.disconnect()

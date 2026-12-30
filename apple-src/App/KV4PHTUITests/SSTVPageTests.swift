@@ -205,15 +205,19 @@ final class SSTVPageTests: XCTestCase {
         return element.exists && element.isHittable && screen.contains(element.frame)
     }
 
-    /// Scrolls the sheet of an image by a drag beside the image: on a small screen, a swipe in the middle would land on
-    /// the image and move the photo.
+    /// Scrolls the sheet of an image by a drag beside the image: a swipe in the middle would land on the image and move
+    /// the photo.
     private func scrollSheet(down: Bool) {
         #if os(macOS)
             // The application has no frame of its own on the Mac to drag in; the wheel scrolls the sheet.
             app.sheets.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: down ? -200 : 200)
         #else
-            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-            let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            // In the list of the sheet, not of the screen: on an iPad the sheet is a smaller window in the middle, and a
+            // drag from low on the screen starts below it. The list's left margin is beside the image.
+            let list = app.collectionViews.containing(.any, identifier: "sstv-canvas").firstMatch
+            let origin = list.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            let low = origin.withOffset(CGVector(dx: 8, dy: list.frame.height * 0.8))
+            let high = origin.withOffset(CGVector(dx: 8, dy: list.frame.height * 0.3))
             if down {
                 low.press(forDuration: 0.1, thenDragTo: high)
             } else {

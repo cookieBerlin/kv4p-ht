@@ -33,6 +33,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.hardware.usb.UsbManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -55,6 +56,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.appcompat.widget.AppCompatButton;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.core.app.NotificationCompat;
@@ -72,6 +74,7 @@ import com.vagell.kv4pht.BR;
 import com.vagell.kv4pht.R;
 import com.vagell.kv4pht.data.AprsFeedPolicy;
 import com.vagell.kv4pht.data.AppSetting;
+import com.vagell.kv4pht.data.PhysicalButtonSetting;
 import com.vagell.kv4pht.data.ChannelMemory;
 import com.vagell.kv4pht.databinding.ActivityMainBinding;
 import com.vagell.kv4pht.radio.RadioAudioService;
@@ -95,9 +98,11 @@ import static com.vagell.kv4pht.radio.RadioAudioService.INTENT_OPEN_CHAT;
 
 public class MainActivity extends AppCompatActivity {
     private static final String DEFAULT_BOOLEAN_FALSE = "false";
+    private static final String DEFAULT_BOOLEAN_TRUE = "true";
     private static final String EXTRA_MEMORY_ID = "memoryId";
     private static final String EXTRA_REQUEST_CODE = "requestCode";
     private static final String LOG_TAG = "MainActivity";
+    private static final String DISCORD_INVITE_URL = "https://kv4p.com/discord.html";
 
     private final Handler pttButtonDebounceHandler = new Handler(Looper.getMainLooper());
 
@@ -108,14 +113,13 @@ public class MainActivity extends AppCompatActivity {
     private Snackbar usbSnackbar = null;
     private Snackbar callsignSnackbar = null;
     private Snackbar versionSnackbar = null;
+    private Snackbar nvsSnackbar = null;
     private Snackbar radioModuleNotFoundSnackbar = null;
 
     // Android permission stuff
     private static final int REQUEST_ALL_PERMISSIONS = 1001;
     @Nullable private Consumer<Boolean> pendingGrantCallback = null;
     @Nullable private List<String> pendingPerms;
-
-    private static final String ACTION_USB_PERMISSION = "com.vagell.kv4pht.USB_PERMISSION";
 
     // Radio params and related settings
     private String activeFrequencyStr = "0.0000";
@@ -145,6 +149,7 @@ public class MainActivity extends AppCompatActivity {
 
     // The main service that handles USB with the ESP32, incoming and outgoing audio, data, etc.
     private RadioAudioService radioAudioService = null;
+    private Integer pendingFirmwareResult;
     private boolean aprsMessagesObserved;
     private boolean aprsAutoFollow = true;
     private boolean aprsUserScrolling;
@@ -239,7 +244,14 @@ public class MainActivity extends AppCompatActivity {
         // Anchor the first layout at the latest entry, even if the feed loads while chat is hidden.
         aprsLayoutManager.setStackFromEnd(true);
         aprsRecyclerView.setLayoutManager(aprsLayoutManager);
-        aprsAdapter = new APRSAdapter();
+        aprsAdapter = new APRSAdapter(eventId -> new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.aprs_stop_retrying_title)
+            .setMessage(R.string.aprs_stop_retrying_message)
+            .setNegativeButton(R.string.aprs_continue_retrying, (dialog, which) -> dialog.dismiss())
+            .setPositiveButton(R.string.aprs_stop_retrying, (dialog, which) -> {
+                if (radioAudioService != null) radioAudioService.stopChatMessageRetries(eventId);
+            })
+            .show());
         aprsRecyclerView.setAdapter(aprsAdapter);
         aprsRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
@@ -281,7 +293,6 @@ public class MainActivity extends AppCompatActivity {
         });
         attachListeners();
         IntentFilter filter = new IntentFilter();
-        filter.addAction(ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -299,6 +310,10 @@ public class MainActivity extends AppCompatActivity {
                                        IBinder service) {
             radioAudioService = ((RadioAudioService.RadioBinder) service).getService();
             radioAudioServiceBound = true;
+            if (pendingFirmwareResult != null) {
+                radioAudioService.renegotiateAfterFlashing(pendingFirmwareResult == Activity.RESULT_OK);
+                pendingFirmwareResult = null;
+            }
 
             // Give the service other critical things it needs to work properly.
             RadioAudioService.RadioAudioServiceCallbacks callbacks = new RadioAudioService.RadioAudioServiceCallbacks() {
@@ -307,6 +322,10 @@ public class MainActivity extends AppCompatActivity {
                     showBand(BandType.BAND_UNKNOWN);
                     sMeterUpdate(0); // No rx when no radio
                     resetActiveRadioUi();
+                    if (nvsSnackbar != null) {
+                        nvsSnackbar.dismiss();
+                        nvsSnackbar = null;
+                    }
                     showUSBSnackbar();
                     findViewById(R.id.pttButton).setClickable(false);
                 }
@@ -339,6 +358,10 @@ public class MainActivity extends AppCompatActivity {
                     if (versionSnackbar != null) {
                         versionSnackbar.dismiss();
                         versionSnackbar = null;
+                    }
+                    if (nvsSnackbar != null) {
+                        nvsSnackbar.dismiss();
+                        nvsSnackbar = null;
                     }
                     if (radioModuleNotFoundSnackbar != null) {
                         radioModuleNotFoundSnackbar.dismiss();
@@ -378,7 +401,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void outdatedFirmware(int firmwareVer) {
+                public void incorrectFirmware(int firmwareVer) {
                     showVersionSnackbar(firmwareVer);
                 }
 
@@ -400,6 +423,11 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void missingFirmware() {
                     showVersionSnackbar(-1);
+                }
+
+                @Override
+                public void nvsConfigMissing() {
+                    showNvsSnackbar();
                 }
 
                 @Override
@@ -513,6 +541,11 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void forcedPttEnd() { // When user releases physical PTT.
                     endPttUi();
+                }
+
+                @Override
+                public void beaconNowRequested() {
+                    runOnUiThread(() -> singleBeaconButtonClicked(null));
                 }
 
                 @Override
@@ -875,16 +908,35 @@ public class MainActivity extends AppCompatActivity {
 
         stickyPTT = Boolean.parseBoolean(settings.getOrDefault(
             AppSetting.SETTING_STICKY_PTT, DEFAULT_BOOLEAN_FALSE));
+        if (radioAudioService != null) {
+            radioAudioService.setPhysicalButtonAssignments(
+                settings.getOrDefault(PhysicalButtonSetting.BUTTON_1, PhysicalButtonSetting.PTT),
+                settings.getOrDefault(PhysicalButtonSetting.BUTTON_2, PhysicalButtonSetting.PTT));
+        }
     }
 
     private void applyAprsSettings(Map<String, String> settings) {
+        boolean retryMessages = Boolean.parseBoolean(settings.getOrDefault(
+            AppSetting.SETTING_APRS_RETRY_MESSAGES, DEFAULT_BOOLEAN_TRUE));
+        if (aprsAdapter != null) {
+            aprsAdapter.setRetryMessagesEnabled(retryMessages);
+            aprsAdapter.notifyDataSetChanged();
+        }
+
         RadioAudioService service = radioAudioService;
         if (service == null) {
             return;
         }
 
+        service.setAprsRetryMessagesEnabled(retryMessages);
         applyAprsPositionAccuracy(service, settings.get(AppSetting.SETTING_APRS_POSITION_ACCURACY));
-        applyAprsBeaconFrequency(service, settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY));
+        String vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_VHF_BEACON_FREQUENCY);
+        if (vhfBeaconFrequency == null) {
+            // Fall back to the pre-split setting for databases that have not migrated yet.
+            vhfBeaconFrequency = settings.get(AppSetting.SETTING_APRS_BEACON_FREQUENCY);
+        }
+        applyAprsBeaconFrequencies(service, vhfBeaconFrequency,
+            settings.get(AppSetting.SETTING_APRS_UHF_BEACON_FREQUENCY));
         applyAprsBeaconPosition(service, settings.get(AppSetting.SETTING_APRS_BEACON_POSITION));
         applyAprsIcon(service, settings.get(AppSetting.SETTING_APRS_ICON));
         applyDigipeatSetting(service, settings.get(AppSetting.SETTING_DIGIPEAT_PACKETS));
@@ -907,9 +959,13 @@ public class MainActivity extends AppCompatActivity {
         threadPoolExecutor.execute(() -> service.setAprsPositionAccuracy(positionAccuracy));
     }
 
-    private void applyAprsBeaconFrequency(RadioAudioService service, String beaconFrequency) {
-        if (beaconFrequency != null) {
-            threadPoolExecutor.execute(() -> service.setAprsBeaconFrequency(beaconFrequency));
+    private void applyAprsBeaconFrequencies(RadioAudioService service, String vhfBeaconFrequency,
+                                            String uhfBeaconFrequency) {
+        if (vhfBeaconFrequency != null) {
+            threadPoolExecutor.execute(() -> service.setAprsVhfBeaconFrequency(vhfBeaconFrequency));
+        }
+        if (uhfBeaconFrequency != null) {
+            threadPoolExecutor.execute(() -> service.setAprsUhfBeaconFrequency(uhfBeaconFrequency));
         }
     }
 
@@ -1504,7 +1560,8 @@ public class MainActivity extends AppCompatActivity {
                 .setBackgroundTint(Color.rgb(140, 20, 0)).setActionTextColor(Color.WHITE).setTextColor(Color.WHITE)
                 .setAnchorView(findViewById(R.id.bottomNavigationView));
         if (canFlashFirmware()) {
-            versionSnackbar.setAction("Flash now", view -> startFirmwareActivity());
+            versionSnackbar.setAction(getString(R.string.update_now_action),
+                    view -> startFirmwareActivity());
         }
 
         // Make the text of the snackbar larger.
@@ -1516,6 +1573,34 @@ public class MainActivity extends AppCompatActivity {
         versionSnackbar.show();
     }
 
+    /**
+     * Alerts the user that the radio's NVS hardware configuration is missing.
+     */
+    @SuppressWarnings("java:S3398")
+    private void showNvsSnackbar() {
+        if (nvsSnackbar != null) {
+            nvsSnackbar.dismiss();
+        }
+        boolean canFlash = canFlashFirmware();
+        CharSequence snackbarMsg = getString(canFlash
+                ? R.string.nvs_missing_snackbar : R.string.nvs_missing_usb_required);
+        nvsSnackbar = Snackbar.make(this, findViewById(R.id.mainTopLevelLayout), snackbarMsg, BaseTransientBottomBar.LENGTH_INDEFINITE)
+                .setBackgroundTint(Color.rgb(140, 20, 0)).setActionTextColor(Color.WHITE).setTextColor(Color.WHITE)
+                .setAnchorView(findViewById(R.id.bottomNavigationView));
+        if (canFlash) {
+            nvsSnackbar.setAction(getString(R.string.nvs_setup_action),
+                    view -> startFirmwareActivity());
+        }
+
+        // Make the text of the snackbar larger.
+        TextView snackbarActionTextView = (TextView) nvsSnackbar.getView().findViewById(com.google.android.material.R.id.snackbar_action);
+        snackbarActionTextView.setTextSize(20);
+        TextView snackbarTextView = (TextView) nvsSnackbar.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        snackbarTextView.setTextSize(20);
+
+        nvsSnackbar.show();
+    }
+
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) {
             Thread thread = Thread.currentThread();
@@ -1524,15 +1609,8 @@ public class MainActivity extends AppCompatActivity {
 
             String action = intent.getAction();
             synchronized (this) {
-                if (ACTION_USB_PERMISSION.equals(action) || UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
-                    if (ACTION_USB_PERMISSION.equals(action)
-                        && !intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
-                        Log.w(LOG_TAG, "USB permission denied by user.");
-                        if (radioAudioService != null) {
-                            radioAudioService.onUsbPermissionDenied();
-                        }
-                        return;
-                    }
+                // USB permission results are handled by RadioAudioService, which owns the request.
+                if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
                     if (radioAudioService != null) {
                         radioAudioService.reconnectViaUSB();
                     }
@@ -1650,7 +1728,7 @@ public class MainActivity extends AppCompatActivity {
                 handleSettingsResult(resultCode, data);
                 break;
             case REQUEST_FIRMWARE:
-                handleFirmwareResult(resultCode);
+                handleFirmwareResult(resultCode, data);
                 break;
             case REQUEST_FIND_REPEATERS:
                 handleFindRepeatersResult(resultCode);
@@ -1698,14 +1776,20 @@ public class MainActivity extends AppCompatActivity {
         viewModel.loadDataAsync(this::applySettings);
     }
 
-    private void handleFirmwareResult(int resultCode) {
+    private void handleFirmwareResult(int resultCode, Intent data) {
+        if (radioAudioService != null) {
+            radioAudioService.renegotiateAfterFlashing(resultCode == Activity.RESULT_OK);
+        } else {
+            pendingFirmwareResult = resultCode;
+        }
         if (resultCode != Activity.RESULT_OK) {
             return;
         }
-        showSimpleSnackbar(getString(R.string.successfully_updated_firmware));
-        if (radioAudioService != null) {
-            radioAudioService.renegotiateAfterFlashing();
-        }
+        boolean nvsFlashed = data != null
+                && data.getBooleanExtra(FirmwareActivity.EXTRA_NVS_FLASHED, false);
+        showSimpleSnackbar(getString(nvsFlashed
+                ? R.string.successfully_updated_firmware_and_nvs
+                : R.string.successfully_updated_firmware));
     }
 
     private void handleFindRepeatersResult(int resultCode) {
@@ -1745,6 +1829,10 @@ public class MainActivity extends AppCompatActivity {
 
         // Tell the radioAudioService to hold on while we flash.
         radioAudioService.setMode(RadioMode.FLASHING);
+        if (radioAudioService.getMode() != RadioMode.FLASHING) {
+            showSimpleSnackbar(getString(R.string.firmware_flash_requires_usb));
+            return;
+        }
 
         // Actually start the firmware activity
         Intent intent = new Intent("com.vagell.kv4pht.FIRMWARE_ACTION");
@@ -1826,9 +1914,13 @@ public class MainActivity extends AppCompatActivity {
                 if (item.getItemId() == R.id.import_from_repeaterbook) {
                     startFindRepeatersActivity();
                 } else if (item.getItemId() == R.id.flash_firmware) {
+                    boolean nvsRequired = radioAudioService != null
+                            && radioAudioService.shouldFlashNvsConfig();
                     new MaterialAlertDialogBuilder(activity)
                             .setTitle(getString(R.string.flash_firmware_title))
-                            .setMessage(getString(R.string.flash_firmware_message))
+                            .setMessage(getString(nvsRequired
+                                    ? R.string.flash_firmware_and_nvs_menu_message
+                                    : R.string.flash_firmware_message))
                             .setPositiveButton(getString(R.string.flash_firmware_button), (d, i) -> {
                                 startFirmwareActivity();
                             })
@@ -1838,6 +1930,10 @@ public class MainActivity extends AppCompatActivity {
                             .show();
                 } else if (item.getItemId() == R.id.settings) {
                     startSettingsActivity();
+                } else if (item.getItemId() == R.id.community_help) {
+                    showCommunityHelpDialog();
+                } else if (item.getItemId() == R.id.connect_radio) {
+                    startActivity(new Intent(this, ConnectRadioActivity.class));
                 }
                 return true;
         });
@@ -1845,7 +1941,32 @@ public class MainActivity extends AppCompatActivity {
         boolean showRadioOptions = radioAudioService != null && radioAudioService.isRadioConnected();
         moreMenu.getMenu().findItem(R.id.flash_firmware).setEnabled(canFlashFirmware());
         moreMenu.getMenu().findItem(R.id.import_from_repeaterbook).setEnabled(showRadioOptions);
+        String activeRadioLabel = radioAudioService != null
+                ? radioAudioService.getActiveRadioLabel() : null;
+        if (activeRadioLabel != null && !activeRadioLabel.isEmpty()) {
+            moreMenu.getMenu().findItem(R.id.connect_radio).setTitle(activeRadioLabel);
+        }
+        if (moreMenu.getMenu() instanceof MenuBuilder) {
+            ((MenuBuilder) moreMenu.getMenu()).setGroupDividerEnabled(true);
+        }
         moreMenu.show();
+    }
+
+    private void showCommunityHelpDialog() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.community_help_title))
+                .setMessage(getString(R.string.community_help_message))
+                .setPositiveButton(getString(R.string.open_display), (d, i) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_INVITE_URL)));
+                    } catch (Exception e) {
+                        Log.d(LOG_TAG, "Unable to open the Discord invite link.", e);
+                    }
+                })
+                .setNegativeButton(getString(R.string.cancel_display), (d, i) -> {
+                    // Do nothing.
+                })
+                .show();
     }
 
     private boolean canFlashFirmware() {

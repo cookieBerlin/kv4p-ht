@@ -3,7 +3,7 @@ import Testing
 
 @testable import KV4PSimulator
 
-/// FreeDV 2400B (firmware 17 `rxAudio.h`, `txAudio.h`): the modem runs on the device, the host exchanges Codec2
+/// FreeDV 2400B (firmware `rxAudio.h`, `txAudio.h`): the modem runs on the device, the host exchanges Codec2
 /// frames.
 @Suite("Simulator FreeDV")
 struct FreeDVTests {
@@ -76,12 +76,10 @@ struct FreeDVTests {
 
 @Suite("Simulator FreeDV scenario")
 struct FreeDVScenarioTests {
-    @Test("a radio has the FreeDV modem, like the current firmware; the released firmware 17 does not")
+    @Test("a radio has the FreeDV modem, like the required firmware; a scenario without it tests the app's guard")
     func scenario() {
         #expect(Scenario.ble.features == [.highLowPower, .esp32AFSK, .freeDV2400B])
-        #expect(Scenario.androidFirmware.features == [.highLowPower, .esp32AFSK])
-        #expect(Scenario.androidFirmware.firmwareVersion == Scenario.ble.firmwareVersion)
-        #expect(Scenario.noFreeDVModem.firmwareVersion > Scenario.ble.firmwareVersion)
+        #expect(Scenario.noFreeDVModem.firmwareVersion == Scenario.ble.firmwareVersion)
         #expect(!Scenario.noFreeDVModem.features.contains(.freeDV2400B))
     }
 

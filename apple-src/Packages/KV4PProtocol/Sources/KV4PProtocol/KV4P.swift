@@ -3,8 +3,8 @@
 /// Specification: `docs/apple/03-protocol-spec.md` §3.
 public enum KV4P {
     public static let protocolVersion: UInt8 = 0x01
-    /// The firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`); older firmware needs an update.
-    public static let packagedFirmwareVersion: UInt16 = 17
+    /// The firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`); any other version needs flashing.
+    public static let packagedFirmwareVersion: UInt16 = 19
     public static let vendorPrefix: [UInt8] = Array("KV4P".utf8)
     /// `"KV4P"` + version + command.
     public static let vendorHeaderLength = vendorPrefix.count + 2
@@ -16,6 +16,9 @@ public enum KV4P {
     public static let audioSampleRate = 16_000
     /// Samples in one 128-byte IMA ADPCM block, the payload of `RX_AUDIO` and `HOST_TX_AUDIO`.
     public static let audioBlockSamples = 249
+    /// `AUDIO_FRAME_BYTES`: one IMA ADPCM block. `HOST_TX_AUDIO` carries 1 to 16 of them; firmware 19 drops any other
+    /// length.
+    public static let audioBlockBytes = 128
     /// Maximum decoded KISS frame: command byte, vendor header and payload.
     public static let maxFrameSize = 1 + vendorHeaderLength + protoMTU
 
@@ -55,4 +58,6 @@ public enum DeviceCommand: UInt8, Sendable {
     case deviceState = 0x0B
     case rxAudio = 0x0C
     case rxDigital = 0x0E
+    /// The summary of the last crash or watchdog reset in UTF-8, sent after `HELLO` (firmware 19).
+    case debugCrashdump = 0x11
 }

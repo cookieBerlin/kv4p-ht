@@ -22,8 +22,8 @@ enum Composition {
         #endif
     }
 
-    /// The firmwares of the app's bundle, which only the Mac has (ADR-0049).
-    private static let firmwareChoices = Bundle.main.resourceURL.map(FirmwareChoice.bundled(in:)) ?? []
+    /// The firmware of the app's bundle, which only the Mac has (ADR-0086).
+    private static let bundledFirmware = Bundle.main.resourceURL.flatMap(BundledFirmware.bundled(in:))
 
     /// The log and crash data of this device (ADR-0059).
     private static let diagnosticsFolder = URL.applicationSupportDirectory.appending(path: "Diagnostics")
@@ -113,7 +113,7 @@ enum Composition {
                 backgroundLocation: backgroundLocation,
                 internet: internet,
                 firmware: firmware,
-                firmwareChoices: firmwareChoices,
+                bundledFirmware: bundledFirmware,
                 aprsHistory: aprsHistory,
                 settings: settings,
                 syncedSettings: syncedSettings,
@@ -270,7 +270,7 @@ enum Composition {
     #if os(macOS)
         /// Flashing keeps the Mac awake.
         private static func firmwareFlasher() -> (any FirmwareFlashing)? {
-            guard !firmwareChoices.isEmpty else {
+            guard bundledFirmware != nil else {
                 diagnostics.log(.error, .firmware, "The app has no firmware to offer")
                 return nil
             }

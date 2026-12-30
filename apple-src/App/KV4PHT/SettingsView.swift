@@ -220,10 +220,10 @@ private struct SettingsPageStyle: ViewModifier {
     }
 }
 
-/// `FirmwareActivity`: flashes the firmware the user chooses, with progress and the result.
+/// `FirmwareActivity`: flashes the bundled firmware after a confirmation, with progress and the result.
 struct FirmwareUpdateRow: View {
     let model: RadioViewModel
-    @State private var isChoosing = false
+    @State private var isConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -239,42 +239,32 @@ struct FirmwareUpdateRow: View {
             case .flashing(let percent):
                 ProgressView(value: Double(percent), total: 100) { Text("Updating firmware… \(percent) %") }
             case .finished: Label("Firmware updated and verified.", systemImage: "checkmark.circle")
-            case .finishedForAndroid:
-                Label(
-                    "Firmware updated and verified. The radio is now set up for the Android app.",
-                    systemImage: "checkmark.circle"
-                )
             case .failed(let message): Text(message).foregroundStyle(Color.strongRed)
             }
-            Button("Update firmware…") { isChoosing = true }
+            Button("Flash radio…") { isConfirming = true }
                 .disabled(!model.canUpdateFirmware)
         }
-        .sheet(isPresented: $isChoosing) {
-            FirmwareChoiceSheet(model: model)
+        .sheet(isPresented: $isConfirming) {
+            FirmwareFlashSheet(model: model)
         }
     }
 }
 
-/// The firmwares the app contains; the one for this app is preselected (ADR-0049).
-struct FirmwareChoiceSheet: View {
+/// What will be written, before the user confirms (ADR-0086).
+struct FirmwareFlashSheet: View {
     let model: RadioViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var chosen: FirmwareChoice.ID?
-
-    private var selection: FirmwareChoice? {
-        model.firmwareChoices.first { $0.id == chosen } ?? model.firmwareChoices.first
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Choose the firmware").font(.headline)
-            ForEach(model.firmwareChoices) { choice in
-                Button {
-                    chosen = choice.id
-                } label: {
-                    row(choice)
+            Text("Flash the radio?").font(.headline)
+            if let firmware = model.bundledFirmware {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(firmware.title).fontWeight(.semibold)
+                    Text("For this app and the Android app.").foregroundStyle(Color.strongSecondary)
+                    Text(firmware.details).font(.caption.monospaced()).foregroundStyle(Color.strongSecondary)
+                        .textSelection(.enabled)
                 }
-                .buttonStyle(.plain)
             }
             Text(
                 model.canConfigureSimulator
@@ -288,45 +278,29 @@ struct FirmwareChoiceSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Flash") {
-                    guard let selection else { return }
                     dismiss()
-                    Task { await model.updateFirmware(to: selection) }
+                    Task { await model.updateFirmware() }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(selection == nil)
             }
         }
         .padding()
         .frame(minWidth: 460)
     }
-
-    private func row(_ choice: FirmwareChoice) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: choice.id == selection?.id ? "largecircle.fill.circle" : "circle")
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(choice.title).fontWeight(.semibold)
-                Text(choice.suitability).foregroundStyle(
-                    choice.isForThisApp ? Color.strongSecondary : Color.strongOrange
-                )
-                ForEach(choice.details, id: \.self) {
-                    Text($0).font(.caption.monospaced()).foregroundStyle(Color.strongSecondary).textSelection(.enabled)
-                }
-            }
-        }
-        .contentShape(Rectangle())
-    }
 }
 
-/// iOS: the app cannot reach the radio's USB port, so it points to a Mac, the Android nightly app and the manual.
+/// iOS: the app cannot reach the radio's USB port, so it points to a Mac, the web flasher and the manual.
 struct FirmwareElsewhereNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The radio needs a firmware update.").foregroundStyle(Color.strongOrange)
             Text(
-                "Connect the radio by USB to a Mac with this app and choose the firmware for this app there. The Android nightly app can write it too."
+                "Connect the radio by USB to a Mac with this app and flash it there, or use the web flasher in Chrome or Edge on a computer."
             )
             .foregroundStyle(Color.strongSecondary)
+            if let flasher = URL(string: FirmwareHelp.webFlasherAddress) {
+                Link("Open the web flasher", destination: flasher)
+            }
             if let manual = URL(string: FirmwareHelp.manualAddress) {
                 Link("Firmware updates in the manual", destination: manual)
             }

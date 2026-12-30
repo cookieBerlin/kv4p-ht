@@ -4,9 +4,15 @@
 # author/committer e-mails of commits in <base>..<head>.
 # Findings are reported by location only and never echoed, because CI logs
 # may be public.
+# Commits of the original project, which a back-merge brings in, keep their
+# authors' e-mails and are skipped: those in upstream/main, which
+# PRIVACY_FETCH_UPSTREAM=1 fetches first, as CI does (ADR-0087).
 # Usage: privacy-check.sh [<base-ref> [<head-ref>]]
 #   default base: upstream/main or origin/main; default head: HEAD
 set -euo pipefail
+
+upstream_url="https://github.com/VanceVagell/kv4p-ht.git"
+upstream_ref="refs/remotes/upstream/main"
 
 paths=()
 while IFS= read -r p; do paths+=("$p"); done < <("$(dirname "$0")/apple-paths.sh")
@@ -38,8 +44,14 @@ if [[ -n "$hits" ]]; then
   status=1
 fi
 
+if [[ "${PRIVACY_FETCH_UPSTREAM:-}" == 1 ]]; then
+  git fetch --quiet --no-tags "$upstream_url" "+refs/heads/main:$upstream_ref"
+fi
+original=()
+if git rev-parse --verify --quiet "$upstream_ref" >/dev/null; then original=(--not "$upstream_ref"); fi
+
 if [[ -n "$base" ]]; then
-  commits=$(git log --format='%h %ae %ce' "$base..$head" \
+  commits=$(git log --format='%h %ae %ce' "$base..$head" ${original[@]+"${original[@]}"} \
     | ALLOWED="$allowed" awk '$2 !~ ENVIRON["ALLOWED"] || $3 !~ ENVIRON["ALLOWED"] { print $1 }' || true)
   if [[ -n "$commits" ]]; then
     echo "privacy: commits in $base..$head use non-anonymous author/committer e-mails:" >&2

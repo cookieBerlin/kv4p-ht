@@ -1,9 +1,9 @@
 import KV4PProtocol
 
-/// Firmware 17 behaviour the simulator reproduces (`microcontroller-src/kv4p_ht_esp32_wroom_32`).
+/// Firmware behaviour the simulator reproduces (`microcontroller-src/kv4p_ht_esp32_wroom_32`).
 enum Firmware {
-    /// `FIRMWARE_VER`.
-    static let version: UInt16 = 17
+    /// `FIRMWARE_VER`, the version the app requires.
+    static let version = KV4P.packagedFirmwareVersion
     /// `DEVICE_STATE_REPORT_INTERVAL_MS`.
     static let statusReportInterval = Duration.milliseconds(500)
     /// `TX_AUDIO_TIMEOUT_MS`: 50 audio blocks, truncated to whole milliseconds.

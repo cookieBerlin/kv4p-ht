@@ -18,11 +18,9 @@
 		A1000000000000000000000A /* bootloader.bin in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000006 /* bootloader.bin */; platformFilters = (macos, ); };
 		A1000000000000000000000B /* partitions.bin in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* partitions.bin */; platformFilters = (macos, ); };
 		A1000000000000000000000C /* boot_app0.bin in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000008 /* boot_app0.bin */; platformFilters = (macos, ); };
-		A1000000000000000000000D /* firmware_v17.bin in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000009 /* firmware_v17.bin */; platformFilters = (macos, ); };
+		A1000000000000000000000D /* firmware_v19.bin in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000009 /* firmware_v19.bin */; platformFilters = (macos, ); };
 		A1000000000000000000000E /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000A /* LICENSE */; };
 		A1000000000000000000000F /* COPYING-codec2 in Resources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000B /* COPYING-codec2 */; };
-		A1000000000000000000F001 /* firmware-nightly.bin in Resources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000F001 /* firmware-nightly.bin */; platformFilters = (macos, ); };
-		A1000000000000000000F002 /* firmware-nightly.json in Resources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000F002 /* firmware-nightly.json */; platformFilters = (macos, ); };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,11 +42,9 @@
 		A30000000000000000000006 /* bootloader.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = bootloader.bin; path = "../../android-src/KV4PHT/app/src/main/res/raw/bootloader.bin"; sourceTree = SOURCE_ROOT; };
 		A30000000000000000000007 /* partitions.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = partitions.bin; path = "../../android-src/KV4PHT/app/src/main/res/raw/partitions.bin"; sourceTree = SOURCE_ROOT; };
 		A30000000000000000000008 /* boot_app0.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = boot_app0.bin; path = "../../android-src/KV4PHT/app/src/main/res/raw/boot_app0.bin"; sourceTree = SOURCE_ROOT; };
-		A30000000000000000000009 /* firmware_v17.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = firmware_v17.bin; path = "../../android-src/KV4PHT/app/src/main/res/raw/firmware_v17.bin"; sourceTree = SOURCE_ROOT; };
+		A30000000000000000000009 /* firmware_v19.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = firmware_v19.bin; path = "../../android-src/KV4PHT/app/src/main/res/raw/firmware_v19.bin"; sourceTree = SOURCE_ROOT; };
 		A3000000000000000000000A /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../LICENSE; sourceTree = SOURCE_ROOT; };
 		A3000000000000000000000B /* COPYING-codec2 */ = {isa = PBXFileReference; lastKnownFileType = text; name = "COPYING-codec2"; path = "../Packages/KV4PDigital/COPYING-codec2"; sourceTree = SOURCE_ROOT; };
-		A3000000000000000000F001 /* firmware-nightly.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = "firmware-nightly.bin"; path = "Firmware/firmware-nightly.bin"; sourceTree = SOURCE_ROOT; };
-		A3000000000000000000F002 /* firmware-nightly.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "firmware-nightly.json"; path = "Firmware/firmware-nightly.json"; sourceTree = SOURCE_ROOT; };
 		A3000000000000000000F010 /* KV4PHTUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KV4PHTUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A3000000000000000000F011 /* UITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = UITests.xcconfig; path = ../Config/UITests.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -131,9 +127,7 @@
 				A30000000000000000000006 /* bootloader.bin */,
 				A30000000000000000000007 /* partitions.bin */,
 				A30000000000000000000008 /* boot_app0.bin */,
-				A30000000000000000000009 /* firmware_v17.bin */,
-				A3000000000000000000F001 /* firmware-nightly.bin */,
-				A3000000000000000000F002 /* firmware-nightly.json */,
+				A30000000000000000000009 /* firmware_v19.bin */,
 			);
 			name = Firmware;
 			sourceTree = "<group>";
@@ -251,9 +245,7 @@
 				A1000000000000000000000A /* bootloader.bin in Resources */,
 				A1000000000000000000000B /* partitions.bin in Resources */,
 				A1000000000000000000000C /* boot_app0.bin in Resources */,
-				A1000000000000000000000D /* firmware_v17.bin in Resources */,
-				A1000000000000000000F001 /* firmware-nightly.bin in Resources */,
-				A1000000000000000000F002 /* firmware-nightly.json in Resources */,
+				A1000000000000000000000D /* firmware_v19.bin in Resources */,
 				A1000000000000000000000E /* LICENSE in Resources */,
 				A1000000000000000000000F /* COPYING-codec2 in Resources */,
 			);

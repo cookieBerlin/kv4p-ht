@@ -1,4 +1,5 @@
 import KV4PFlasher
+import KV4PProtocol
 import KV4PSimulator
 import KV4PTestSupport
 import KV4PTransport
@@ -39,18 +40,17 @@ final class FakeFirmwareFlasher: FirmwareFlashing {
 @Suite("Radio view model firmware")
 struct RadioViewModelFirmwareTests {
     static let path = RadioViewModelTests.serialDevice
-    static let forThisApp = FirmwareChoice(
-        edition: .forThisApp,
-        images: FirmwareImages(bootloader: [1], partitions: [2], bootApp0: [3], app: [9]),
-        sha256: "aa11",
-        build: .init(commit: "a7c6b4d4790a", built: "2026-10-17 07:52 UTC")
+    static let firmware = BundledFirmware(
+        images: FirmwareImages(bootloader: [1], partitions: [2], bootApp0: [3], app: [9])
     )
-    static let forAndroid = FirmwareChoice(
-        edition: .forAndroid,
-        images: FirmwareImages(bootloader: [1], partitions: [2], bootApp0: [3], app: [4]),
-        sha256: "bb22"
-    )
-    static let choices = [forThisApp, forAndroid]
+    /// The firmware before the one the app requires.
+    static let previousFirmware = firmware(KV4P.packagedFirmwareVersion - 1)
+
+    static func firmware(_ version: UInt16) -> Scenario {
+        var scenario = Scenario.ble
+        scenario.firmwareVersion = version
+        return scenario
+    }
 
     static func model(_ scenario: Scenario = .ble, flasher: FakeFirmwareFlasher?) -> RadioViewModel {
         let model = RadioViewModel(
@@ -61,7 +61,7 @@ struct RadioViewModelFirmwareTests {
             },
             serialDevices: { [path] },
             firmware: flasher,
-            firmwareChoices: flasher == nil ? [] : choices
+            bundledFirmware: flasher == nil ? nil : firmware
         )
         model.selectedConnection = .serial(path)
         return model
@@ -84,19 +84,6 @@ struct RadioViewModelFirmwareTests {
         #expect(!model.canUpdateFirmware)
     }
 
-    @Test("the firmware for Android is written, and the app stays disconnected and says so")
-    func updateForAndroid() async {
-        let flasher = FakeFirmwareFlasher()
-        let model = Self.model(flasher: flasher)
-        await model.connect()
-        #expect(await RadioViewModelTests.eventually(model) { $0.isReady })
-        await model.updateFirmware(to: Self.forAndroid)
-        #expect(flasher.images == [Self.forAndroid.images])
-        #expect(model.firmwareUpdate == .finishedForAndroid)
-        #expect(!model.firmwareUpdate.isRunning)
-        #expect(!model.isReady)
-    }
-
     @Test("an update disconnects, flashes with progress and reconnects")
     func update() async {
         let flasher = FakeFirmwareFlasher()
@@ -110,9 +97,9 @@ struct RadioViewModelFirmwareTests {
                 await Task.yield()
             }
         }
-        await model.updateFirmware(to: Self.forThisApp)
+        await model.updateFirmware()
         #expect(flasher.paths == [Self.path])
-        #expect(flasher.images == [Self.forThisApp.images])
+        #expect(flasher.images == [Self.firmware.images])
         #expect(model.firmwareUpdate == .finished)
         #expect(await RadioViewModelTests.eventually(model) { $0.isReady })
         watcher.cancel()
@@ -123,18 +110,11 @@ struct RadioViewModelFirmwareTests {
         #expect(RadioViewModel.FirmwareUpdate.flashing(percent: 5).isRunning)
     }
 
-    @Test("the status line reports the update, and the next connection ends a message about it")
+    @Test("a failed update stays in the status line until the next connection")
     func statusLine() async {
-        let model = Self.model(flasher: FakeFirmwareFlasher())
-        await model.updateFirmware(to: Self.forAndroid)
-        #expect(model.statusText == "Firmware updated and verified. The radio is now set up for the Android app.")
-        #expect(!model.isStatusFailure)
-        await model.connect()
-        #expect(model.firmwareUpdate == .idle)
-        #expect(model.statusText != "Firmware updated and verified. The radio is now set up for the Android app.")
         let failing = Self.model(flasher: FakeFirmwareFlasher(error: .noAnswer))
         #expect(!failing.isStatusFailure)
-        await failing.updateFirmware(to: Self.forThisApp)
+        await failing.updateFirmware()
         #expect(failing.statusText == RadioViewModel.message(for: FlashError.noAnswer))
         #expect(failing.isStatusFailure)
         await failing.connect()
@@ -160,7 +140,7 @@ struct RadioViewModelFirmwareTests {
             }
         }
         #expect(!model.statusText.isEmpty)
-        await model.updateFirmware(to: Self.forThisApp)
+        await model.updateFirmware()
         watcher.cancel()
         #expect(texts.allSatisfy { $0 == "Starting the bootloader…" || $0.hasPrefix("Updating firmware… ") })
         #expect(failures.allSatisfy { !$0 })
@@ -172,7 +152,7 @@ struct RadioViewModelFirmwareTests {
 
     @Test("with a firmware problem, the Mac offers the way to the settings, and asks for USB if needed")
     func wayToSettings() async {
-        let model = Self.model(.androidFirmware, flasher: FakeFirmwareFlasher())
+        let model = Self.model(Self.previousFirmware, flasher: FakeFirmwareFlasher())
         #expect(!model.offersFirmwareSettings)
         await model.connect()
         #expect(await RadioViewModelTests.eventually(model) { $0.offersFirmwareSettings })
@@ -184,7 +164,7 @@ struct RadioViewModelFirmwareTests {
         #expect(model.isFirmwareSettingsRequested)
         model.firmwareSettingsShown()
         #expect(!model.isFirmwareSettingsRequested)
-        let phone = Self.model(.androidFirmware, flasher: nil)
+        let phone = Self.model(Self.previousFirmware, flasher: nil)
         await phone.connect()
         #expect(await RadioViewModelTests.eventually(phone) { $0.needsFirmwareUpdateElsewhere })
         #expect(!phone.offersFirmwareSettings)
@@ -194,7 +174,7 @@ struct RadioViewModelFirmwareTests {
     @Test("a failed update says why and leaves the radio disconnected")
     func failed() async {
         let model = Self.model(flasher: FakeFirmwareFlasher(events: [.connected, .progress(40)], error: .noAnswer))
-        await model.updateFirmware(to: Self.forThisApp)
+        await model.updateFirmware()
         #expect(model.firmwareUpdate == .failed(RadioViewModel.message(for: FlashError.noAnswer)))
         #expect(!model.isReady)
     }
@@ -228,11 +208,12 @@ struct RadioViewModelFirmwareTests {
         #expect(await RadioViewModelTests.eventually(silent) { $0.isFirmwareOutdated })
     }
 
-    @Test("the firmware for Android counts as outdated and can be updated")
-    func android() async {
-        let model = Self.model(.androidFirmware, flasher: FakeFirmwareFlasher())
+    @Test("a later firmware does not match either and can be flashed, as in Android")
+    func later() async {
+        let model = Self.model(Self.firmware(KV4P.packagedFirmwareVersion + 1), flasher: FakeFirmwareFlasher())
         await model.connect()
         #expect(await RadioViewModelTests.eventually(model) { $0.isFirmwareOutdated })
+        #expect(model.statusText == RadioViewModel.message(for: .firmwareMismatch(KV4P.packagedFirmwareVersion + 1)))
         #expect(model.canUpdateFirmware)
         #expect(!model.needsFirmwareUpdateElsewhere)
     }
@@ -255,6 +236,7 @@ struct RadioViewModelFirmwareTests {
             FirmwareHelp.manualAddress
                 == "https://github.com/cookieBerlin/kv4p-ht/blob/main/docs/apple/manual.md#firmware-updates"
         )
+        #expect(FirmwareHelp.webFlasherAddress == "https://kv4p.com/firmware.html")
     }
 
     @Test(

@@ -18,7 +18,7 @@ APP_PROJECT := App/KV4PHT.xcodeproj
 APP_DERIVED_DATA := .build/app
 SWIFT_SOURCES := Package.swift Packages App
 
-.PHONY: test coverage lint format privacy changed vectors vectors-check nightly-firmware ios-build app icon testflight ci a11y a11y-mac sim-slim screenshots site site-tools site-check
+.PHONY: test coverage lint format privacy changed vectors vectors-check ios-build app icon testflight ci a11y a11y-mac sim-slim screenshots site site-tools site-check
 
 test:
 	$(SWIFT) test
@@ -65,10 +65,6 @@ vectors-check: vectors
 # JDK 17; writes .../tools/sstv-vectors/build/check. Not part of `ci`: it measures once, it does not guard.
 sstv-check:
 	JAVA_HOME="$(JAVA17_HOME)" ../tools/sstv-vectors/audio-check.sh
-
-# Replaces the bundled nightly firmware (ADR-0049); commit the result after a hardware test. Not part of `ci`.
-nightly-firmware:
-	scripts/update-nightly-firmware.sh
 
 ios-build:
 	xcodebuild build -quiet -scheme '$(SCHEME)' -destination '$(IOS_DESTINATION)'

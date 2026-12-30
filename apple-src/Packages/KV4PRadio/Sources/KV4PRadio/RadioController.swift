@@ -19,10 +19,9 @@ public enum RadioFailure: Error, Equatable, Sendable {
     case helloTimeout
     /// `HELLO` could not be decoded; the firmware needs an update.
     case invalidHello
-    /// Older than the firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`).
-    case firmwareTooOld(UInt16)
-    /// Firmware 17 as released: its voice is Opus, so this app would transmit without sound (ADR-0049).
-    case firmwareForAndroid
+    /// Another version than the firmware the Android app ships (`FirmwareUtils.PACKAGED_FIRMWARE_VER`), which the app
+    /// requires exactly, as Android does (ADR-0086).
+    case firmwareMismatch(UInt16)
     /// The SA818 did not answer at boot; any radio configuration would stall the firmware.
     case radioModuleNotFound
 }
@@ -53,6 +52,8 @@ public enum SignalResult: Sendable {
 public struct RadioSnapshot: Equatable, Sendable {
     public var status: RadioStatus
     public var firmware: FirmwareVersion?
+    /// The name from `HELLO`, also the radio's Bluetooth name.
+    public var deviceName: String?
     /// The latest state reported by the device.
     public var deviceState: DeviceState?
     public var desired: HostDesiredState
@@ -84,8 +85,8 @@ public struct RadioSnapshot: Equatable, Sendable {
 /// `RadioAudioService` does): HELLO validation, flow control, desired-state sync, RX audio to `rxAudio`, and PTT with
 /// the `microphone` as TX audio. In FreeDV 2400B mode the voice travels as Codec2 frames (`digitalVoice`).
 public actor RadioController<C: Clock> where C.Duration == Duration {
-    /// Firmware the Android app ships; older firmware is refused.
-    public static var minimumFirmwareVersion: UInt16 { KV4P.packagedFirmwareVersion }
+    /// Firmware the Android app ships; any other version is refused.
+    public static var requiredFirmwareVersion: UInt16 { KV4P.packagedFirmwareVersion }
     public static var defaultHelloTimeout: Duration { .seconds(10) }
     /// `RUNAWAY_TX_TIMEOUT_SEC`: the app ends PTT after this time, before the firmware's own limit.
     public static var runawayTXTimeout: Duration { .seconds(180) }
@@ -142,6 +143,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     /// Numbers connection attempts, so a timer of an earlier attempt cannot fail a later one.
     private var attempt = 0
     private let diagnostics: DiagnosticLog?
+    /// From the `HELLO` of this session.
+    private var deviceName: String?
     /// Frames that could not be read in this session.
     private var unreadableFrames = 0
     private var didLogSendFailure = false
@@ -233,6 +236,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         endScan()
         desiredState.setPTT(false)
         desiredState.detach()
+        deviceName = nil
         publish(.disconnected)
     }
 
@@ -696,18 +700,13 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         traffic = Traffic()
     }
 
-    /// The nightly build reports the same version as the released firmware 17; only it has the FreeDV modem.
-    private static func isForAndroid(_ version: FirmwareVersion) -> Bool {
-        version.version == KV4P.packagedFirmwareVersion && !version.features.contains(.freeDV2400B)
-    }
-
     /// `RadioAudioService.validateHello`.
     private func handleHello(_ payload: [UInt8]) async {
         helloTimer?.cancel()
         guard let hello = try? Hello(decoding: payload) else { return fail(.invalidHello) }
+        deviceName = hello.name
         let version = hello.version
-        guard version.version >= Self.minimumFirmwareVersion else { return fail(.firmwareTooOld(version.version)) }
-        guard !Self.isForAndroid(version) else { return fail(.firmwareForAndroid) }
+        guard version.version == Self.requiredFirmwareVersion else { return fail(.firmwareMismatch(version.version)) }
         desiredState.seed(version)
         guard version.radioModuleStatus != .notFound else { return fail(.radioModuleNotFound) }
         desiredState.seed(hello.deviceState)
@@ -810,6 +809,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let next = RadioSnapshot(
             status: status,
             firmware: desiredState.firmware,
+            deviceName: deviceName,
             deviceState: desiredState.deviceState,
             desired: desiredState.desired,
             isInSync: desiredState.isAppliedStateInSync,

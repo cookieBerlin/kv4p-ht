@@ -52,7 +52,7 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0046](0046-lock-screen-ptt.md) | PTT from the lock screen | Proposed (deferred) |
 | [0047](0047-callsign-and-listen-only.md) | Callsign and listen-only | Proposed |
 | [0048](0048-settings-structure.md) | Settings structure | Proposed |
-| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Proposed |
+| [0049](0049-two-bundled-firmwares.md) | Two bundled firmwares | Superseded by 0086 |
 | [0050](0050-draggable-squelch-mark.md) | Draggable squelch mark | Proposed |
 | [0051](0051-settings-sync.md) | Settings sync | Proposed |
 | [0052](0052-memory-sync.md) | Memory sync | Proposed |
@@ -89,3 +89,5 @@ Process: [ADR-0001](0001-record-architecture-decisions.md) · Template: [0000-te
 | [0083](0083-sstv-templates.md) | SSTV templates and series | Proposed |
 | [0084](0084-export-template-photo.md) | Export the photo of an SSTV template | Proposed |
 | [0085](0085-slim-simulators-for-ui-tests.md) | Slim simulators for the UI tests | Accepted |
+| [0086](0086-firmware-19-only.md) | Firmware 19 only, the same as the Android app's | Proposed |
+| [0087](0087-upstream-commits-in-the-privacy-check.md) | Commits of the original project in the privacy check | Proposed |
