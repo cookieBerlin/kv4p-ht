@@ -6,7 +6,7 @@ public enum Permission: CaseIterable, Sendable {
     public var deniedMessage: String {
         switch self {
         case .bluetooth: "Bluetooth access is not allowed, so the app cannot reach a radio over Bluetooth."
-        case .microphone: "Microphone access is not allowed, so the app cannot transmit."
+        case .microphone: "Microphone access is not allowed, so the app cannot transmit or listen for SSTV images."
         case .location: "Location access is not allowed, so the app cannot send position beacons."
         case .notifications: "Notifications are not allowed, so messages to you stay in the app."
         }

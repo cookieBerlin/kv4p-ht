@@ -43,6 +43,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var isAPRSEnabled = true
     /// The map is there at all; local to the device (ADR-0068).
     public var isMapEnabled = true
+    /// SSTV is there at all: its page, and decoding the received audio; local to the device (ADR-0063).
+    public var isSSTVEnabled = true
+    /// A received SSTV image in the background brings a notification; local to the device.
+    public var notifiesAboutSSTVImages = true
+    /// How long received SSTV images stay, in days; 0 for without limit; local to the device.
+    public var sstvRetentionDays = 30
     /// What the map shows; local to the device.
     public var mapLayers: Set<MapLayer> = [.repeaters, .beacons, .stations]
     /// How far back the map shows the APRS stations; local to the device.
@@ -156,6 +162,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         isSettingsSyncEnabled = values.value(.isSettingsSyncEnabled, or: defaults.isSettingsSyncEnabled)
         isAPRSEnabled = values.value(.isAPRSEnabled, or: defaults.isAPRSEnabled)
         isMapEnabled = values.value(.isMapEnabled, or: defaults.isMapEnabled)
+        isSSTVEnabled = values.value(.isSSTVEnabled, or: defaults.isSSTVEnabled)
+        notifiesAboutSSTVImages = values.value(.notifiesAboutSSTVImages, or: defaults.notifiesAboutSSTVImages)
+        sstvRetentionDays = values.value(.sstvRetentionDays, or: defaults.sstvRetentionDays)
         mapLayers = values.value(.mapLayers, or: defaults.mapLayers)
         isMapShownAsList = values.value(.isMapShownAsList, or: defaults.isMapShownAsList)
         mapBand = values.value(.mapBand, or: defaults.mapBand)

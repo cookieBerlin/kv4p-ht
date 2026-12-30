@@ -1,13 +1,14 @@
 /// What the About window shows: version and build, and the licences of what the app contains or ports.
 public struct AboutInfo: Sendable {
     public enum Licence: CaseIterable, Sendable {
-        case gpl3, gpl2OrLater, lgpl21
+        case gpl3, gpl2OrLater, lgpl21, zeroBSD
 
         public var title: String {
             switch self {
             case .gpl3: "GNU GPL 3.0"
             case .gpl2OrLater: "GNU GPL 2.0 or later"
             case .lgpl21: "GNU LGPL 2.1"
+            case .zeroBSD: "BSD Zero Clause"
             }
         }
 
@@ -16,6 +17,7 @@ public struct AboutInfo: Sendable {
             switch self {
             case .gpl3, .gpl2OrLater: "LICENSE"
             case .lgpl21: "COPYING-codec2"
+            case .zeroBSD: "LICENSE-robot36"
             }
         }
     }
@@ -79,6 +81,7 @@ public struct AboutInfo: Sendable {
         Component(name: "java-aprs", licence: .gpl3, note: "APRS parsing, messaging and APRS-IS, ported"),
         Component(name: "javAX25", licence: .gpl2OrLater, note: "AX.25 frames, ported"),
         Component(name: "esp32-flash-lib", licence: .gpl3, note: "ESP32 bootloader protocol, ported"),
+        Component(name: "Robot36", licence: .zeroBSD, note: "SSTV decoder, ported"),
     ]
 
     public let version: String

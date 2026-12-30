@@ -106,6 +106,7 @@ enum Composition {
                 serialDevices: serialDevices,
                 audioOutput: audioOutput,
                 audioSession: audioSession,
+                listeningMicrophone: AVAudioEngineInput(diagnostics: diagnostics, isForListening: true),
                 otherAppsMute: otherAppsMute,
                 memories: memories,
                 location: location,
@@ -119,6 +120,9 @@ enum Composition {
                 bluetoothScanner: bluetoothScanner,
                 failureAlerts: PlatformFailureAlerts(diagnostics: diagnostics),
                 messageNotifier: SystemMessageNotifier(diagnostics: diagnostics),
+                sstvGallery: FileSSTVGallery(folder: URL.applicationSupportDirectory.appending(path: "SSTV")),
+                sstvNotifier: SystemMessageNotifier(diagnostics: diagnostics),
+                sstvTemplates: memories?.sstvTemplates,
                 permissions: SystemPermissions(),
                 diagnostics: diagnostics,
                 crashReports: CrashReportStore(folder: diagnosticsFolder.appending(path: "Crashes")),
@@ -181,7 +185,7 @@ enum Composition {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     }
 
-    /// For the accessibility audit: the simulator, stores in memory only, settings of their own that start anew, no
+    /// For the accessibility audit: the simulator, stores in memory only (the SSTV images in a temporary folder), settings of their own that start anew, no
     /// iCloud, no notifications and no permission asked, so that nothing in it depends on the device.
     private static func makeDemoViewModel() -> RadioViewModel {
         let defaults = viewDefaults
@@ -195,12 +199,18 @@ enum Composition {
         settings.connectsAtStart = false
         let store = UserDefaultsSettingsStore(defaults: defaults)
         if let data = try? settings.encoded() { store.save(data) }
+        // The SSTV images of the demo, anew at each start.
+        let sstvFolder = FileManager.default.temporaryDirectory.appending(path: demoSuite + "-sstv")
+        try? FileManager.default.removeItem(at: sstvFolder)
+        let memories = try? SwiftDataMemoryRepository.inMemory()
         let model = RadioViewModel(
             makeController: { _, rxAudio in RadioController(transport: simulator.makeTransport(), rxAudio: rxAudio) },
             serialDevices: { [] },
-            memories: try? SwiftDataMemoryRepository.inMemory(),
+            memories: memories,
             aprsHistory: try? SwiftDataAPRSHistory.inMemory(),
             settings: store,
+            sstvGallery: FileSSTVGallery(folder: sstvFolder),
+            sstvTemplates: memories?.sstvTemplates,
             simulator: simulator
         )
         model.decimalSeparator = decimalSeparator
@@ -214,7 +224,7 @@ enum Composition {
 
     /// The memories live in the app's Application Support folder; without it the app runs without memories. They sync
     /// if the user wants that at this start (ADR-0052); if the store does not open with iCloud, it does without.
-    private static func memoryRepository() -> (any MemoryRepository)? {
+    private static func memoryRepository() -> SwiftDataMemoryRepository? {
         let folder = URL.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "Memories.store")

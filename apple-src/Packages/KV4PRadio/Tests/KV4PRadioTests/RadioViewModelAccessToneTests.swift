@@ -59,10 +59,10 @@ struct RadioViewModelAccessToneTests {
         }
 
         /// Lets time pass until `task` ends.
-        func run(until task: Task<Void, Never>) async {
+        func run<Result: Sendable>(until task: Task<Result, Never>) async {
             let done = Box<Bool>()
             let watcher = Task {
-                await task.value
+                _ = await task.value
                 done.value = true
             }
             while done.value != true {

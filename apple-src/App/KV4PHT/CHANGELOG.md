@@ -5,6 +5,29 @@ own, with its version, build and date.
 
 ## Unreleased
 
+### Added
+
+- **SSTV**: a page of its own receives SSTV images while the radio is connected, also on other pages and with the
+  screen locked, shows each as it builds up and keeps it in a gallery on this device, to share or delete. A received
+  image in the background brings a notification. **Settings → Pages** switches it off, **Settings → SSTV** chooses
+  how long images stay.
+- **Sending SSTV images**: **Send an Image…** on the SSTV page sends a photo from your library, the camera on iPhone and
+  iPad or a file on the Mac, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180. You choose its section and place up to
+  ten texts on it, with size, colour and outline; callsign, date, time, frequency and locator are filled in by the app.
+  A received image can be sent back from the gallery. The page shows how long it still takes, and **Stop Sending** ends
+  it.
+- **SSTV templates**: prepare images at home and only choose one at the site. With *iCloud sync* on, they reach your
+  other devices. The photo of a template can be exported again, for one whose file is lost.
+- **SSTV series** send several templates one after the other, with a pause, in up to 20 rounds, and wait until the
+  frequency is free.
+- **SSTV replies**: **Send Back…** can show the received image in a frame of one of your templates.
+- **SSTV without a radio**: while none is connected, **Listen with Microphone** on the SSTV page receives images by
+  sound, until you stop it, and **Send an Image…** plays an image on the loudspeaker for another device to receive.
+- An SSTV image that is cut off, by another image or a signal that goes, is kept as far as it came; **Discard**
+  throws away the image under way.
+- The simulator can receive a test card as an SSTV image, in Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, to
+  try the SSTV page without a radio, and stop it in the middle.
+
 ### Changed
 
 - The app is now called **Pocket Ham**, at the request of the kv4p HT project: it is an app for the kv4p HT, not

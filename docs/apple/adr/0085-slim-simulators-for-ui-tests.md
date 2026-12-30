@@ -1,7 +1,7 @@
 # ADR-0085: Slim simulators for the UI tests
 
-- **Status:** Proposed
-- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Date:** 2026-12-26, accepted 2026-12-28 with the CI results
 - **Amends:** [ADR-0062](0062-accessibility-audit.md) and [ADR-0072](0072-ui-tests-in-parallel.md) (the simulators of
   `make a11y`)
 
@@ -41,7 +41,7 @@ has macOS 27.0.1 and is not affected, so it gains less memory there.
 
 ## Decision
 
-Option 3, first on this Mac and in one CI job; this ADR is accepted once CI confirms the gain.
+Option 3, on this Mac and in every CI job of a simulator.
 
 - **`make sim-slim`** turns off the services of the simulators of `A11Y_DEVICES`, the same as `make a11y` uses, from
   their next boot on; `SIM_SLIM=off` turns them on again. The device `Mac` is skipped. A booted simulator is refused,
@@ -50,12 +50,29 @@ Option 3, first on this Mac and in one CI job; this ADR is accepted once CI conf
 - **The release** is pinned by its version and SHA-256 in `scripts/sim-slim.sh` and kept under `.build/simslim`; a
   download that does not match is deleted and fails the target. A new release is read first, then pinned.
 - **The full profile:** the UI tests run in the demo mode and need none of the services.
+- **CI** runs `make sim-slim` before `make a11y` in each UI test job of a simulator, not in those of the Mac.
 - **`make a11y` stays unchanged:** it runs on slim and on stock simulators alike. The simulator lookup by name is shared
   by both scripts (`scripts/simulators.sh`).
 
+## CI results
+
+The first CI run with slim simulators (pull request #120), against the jobs of the same device and selection in the
+ten runs before, with stock simulators:
+
+| Job | Slim | Stock |
+|---|---|---|
+| iPhone 18 Pro, audit-pages | 10 min | 16–29 min, mostly 16–19 |
+| iPhone Duo, audit-pages | 8 min | 17–37 min, median 21 |
+| iPhone Duo, functional | 15 min | 25–31 min, median 27 |
+| iPhone Duo, audit-settings | 18 min | 23–39 min, median 25 |
+| Mac, functional (not slim, control) | 6 min | 5–7 min |
+
+All slim jobs passed. The Mac job kept its time, so the gain is not a faster runner. The other jobs of that run got no
+macOS runner from GitHub and were cancelled without a result.
+
 ## Consequences
 
-- UI test runs are faster and steadier on a busy machine; how much on CI is still to be measured.
+- UI test jobs of a simulator take about a third to a half less time on CI, and the runner is far less busy.
 - A third-party tool enters the test setup, but only as a pinned, checked release, and only for the simulators.
 - A slim simulator lacks services such as Spotlight or iCloud; a future UI test that needs one must keep its category
   (`simslim on --except <category>`).

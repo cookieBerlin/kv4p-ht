@@ -34,7 +34,7 @@ public enum SimulatedSignal: Int, CaseIterable, Sendable {
     /// Every strength up to overload and back, one after the other.
     public static let ramp = allCases + allCases.dropLast().reversed()
 
-    private static let fullLevel = 8000
+    static let fullLevel = 8000
 
     /// The signal as it sounds. FM stays equally loud in reality; here the tone grows out of the noise on purpose, so
     /// that the strengths can be told apart by ear.
@@ -99,6 +99,9 @@ public protocol SimulatorControlling: AnyObject {
     func loseConnection() async
     /// An AX.25 packet (without FCS) received on air.
     func hear(_ frame: [UInt8]) async
+    /// A transmission received on air, such as an SSTV image: samples between -1 and 1, heard once at the level of a
+    /// full signal. An empty signal ends the one on air.
+    func play(_ signal: [Float]) async
 }
 
 /// The simulator of the current connection.
@@ -133,5 +136,10 @@ public final class SimulatorRadio<C: Clock>: SimulatorControlling where C.Durati
 
     public func hear(_ frame: [UInt8]) async {
         await transport?.hear(frame)
+    }
+
+    public func play(_ signal: [Float]) async {
+        let level = Float(SimulatedSignal.fullLevel)
+        await transport?.play(signal.map { Int16(($0 * level).rounded()) })
     }
 }

@@ -100,6 +100,10 @@ parts: making the audit run (3.7a), fixing what it finds on iPhone and iPad (3.7
     cannot read their contrast on the map. The list of the map has every marker with its name for VoiceOver.
 16. **Mac: the Touch Bar of a text field:** AppKit makes one for the field with the focus, such as the frequency, with
     items such as *emoji & symbols* and without a name of its own; it is the system's and not the app's.
+17. **Dynamic Type and clipped text of the SSTV templates at the foot of the page:** on a small phone their names stand
+    at the bottom edge, and the text the audit makes larger pushes them out of sight, where it counts them as not
+    growing. The largest text then shows no template at all, so that audit scrolls to them and checks them where they
+    stand in sight, without this exception.
 
 ## Consequences
 

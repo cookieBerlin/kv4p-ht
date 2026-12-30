@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The pages of the settings (ADR-0048), in the order the overview shows them.
 enum SettingsPage: CaseIterable, Identifiable {
-    case station, pages, radio, transmit, audio, aprs, memories, simulator, logging
+    case station, pages, radio, transmit, audio, aprs, sstv, memories, simulator, logging
 
     var id: Self { self }
 
@@ -19,6 +19,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .transmit: "Transmit"
         case .audio: "Audio"
         case .aprs: "APRS"
+        case .sstv: "SSTV"
         case .memories: "Memories"
         case .simulator: "Simulator"
         case .logging: "Logging"
@@ -33,6 +34,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .transmit: "mic"
         case .audio: "speaker.wave.2"
         case .aprs: "location"
+        case .sstv: PageSymbol.sstv
         case .memories: "list.bullet"
         case .simulator: "testtube.2"
         case .logging: "doc.text.magnifyingglass"
@@ -53,6 +55,9 @@ struct PagesSettings: View {
                 Toggle("Map", isOn: $model.isMapEnabled)
                     .explained(ControlHelp.mapPage)
                     .accessibilityIdentifier("toggle-Map")
+                Toggle("SSTV", isOn: Bindable(model.sstv).isEnabled)
+                    .explained(ControlHelp.sstvPage)
+                    .accessibilityIdentifier("toggle-SSTV")
             }
         }
     }
@@ -93,7 +98,7 @@ struct StationSettings: View {
                 }
                 if model.isSettingsSyncEnabled {
                     lastSync("Settings last synced", model.lastSettingsSync)
-                    lastSync("Memories last synced", model.lastMemorySync)
+                    lastSync("Memories and SSTV templates last synced", model.lastMemorySync)
                 }
             } header: {
                 Text("iCloud").foregroundStyle(Color.strongSecondary)
@@ -340,7 +345,7 @@ struct APRSSettings: View {
         }
     }
 
-    private static func retentionLabel(_ days: Int) -> String {
+    static func retentionLabel(_ days: Int) -> String {
         switch days {
         case 0: "No limit"
         case 1: "1 day"
@@ -479,6 +484,8 @@ struct APRSSettings: View {
 /// The simulated radio: its properties take effect at the next connection; the rest acts on the running one.
 struct SimulatorSettings: View {
     @Bindable var model: RadioViewModel
+    /// The mode of the next simulated SSTV image.
+    @State private var sstvMode = SSTVEncoder.Mode.robot36
 
     var body: some View {
         Form {
@@ -528,6 +535,14 @@ struct SimulatorSettings: View {
                 ForEach(SimulatedPacket.allCases, id: \.self) { packet in
                     Button("Receive APRS \(packet.label.lowercased())") { model.simulatePacket(packet) }
                 }
+                // A picker and a button: a menu in a form on the Mac shows a pop-up without a name.
+                Picker("SSTV mode", selection: $sstvMode) {
+                    ForEach(SSTVEncoder.Mode.allCases, id: \.self) { Text($0.label) }
+                }
+                Button("Receive SSTV image") { model.simulateSSTV(sstvMode) }
+                    .explained(ControlHelp.simulatedSSTV)
+                Button("Stop SSTV image") { model.stopSimulatedSSTV() }
+                    .explained(ControlHelp.stopSimulatedSSTV)
             } header: {
                 Text("Simulator actions").foregroundStyle(Color.strongSecondary)
             } footer: {
@@ -536,6 +551,54 @@ struct SimulatorSettings: View {
                 }
             }
             .disabled(!model.canSimulateSignal)
+        }
+    }
+}
+
+/// The received SSTV images (ADR-0063).
+struct SSTVSettings: View {
+    let model: RadioViewModel
+    @State private var isConfirmingDeleteAll = false
+
+    var body: some View {
+        @Bindable var sstv = model.sstv
+        Form {
+            Section {
+                Toggle("Notify about images", isOn: $sstv.notifies)
+                    .explained(ControlHelp.notifySSTV)
+                if sstv.notifies, model.isDenied(.notifications) {
+                    PermissionNotice(permission: .notifications)
+                }
+            }
+            Section {
+                if !sstv.canStore {
+                    Label(
+                        "The image store could not be opened, so no images are kept.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .foregroundStyle(Color.strongSecondary)
+                }
+                Picker("Keep images for", selection: $sstv.retentionDays) {
+                    ForEach(SSTVReception.retentionOptions, id: \.self) { days in
+                        Text(APRSSettings.retentionLabel(days)).tag(days)
+                    }
+                }
+                .explained(ControlHelp.keepSSTV)
+                LabeledContent("Stored images") {
+                    Text(sstv.items.count, format: .number).foregroundStyle(Color.strongSecondary)
+                }
+                Button("Delete all images…", role: .destructive) { isConfirmingDeleteAll = true }
+                    .strongDestructive()
+                    .disabled(sstv.items.isEmpty)
+            } header: {
+                Text("Images").foregroundStyle(Color.strongSecondary)
+            }
+        }
+        .alert("Delete all images?", isPresented: $isConfirmingDeleteAll) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { sstv.deleteAll() }
+        } message: {
+            Text("This removes all received SSTV images from this device.")
         }
     }
 }

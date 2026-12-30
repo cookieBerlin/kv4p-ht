@@ -89,6 +89,14 @@ struct SimulatorTransportTests {
         #expect(try events(try #require(await incoming.next())) == [.ax25([0x41, 0x42])])
     }
 
+    @Test("a transmission on air reaches the simulator")
+    func play() async throws {
+        let transport = SimulatorTransport(clock: ManualClock())
+        try await transport.connect()
+        await transport.play([1, 2, 3])
+        #expect(await transport.simulator.isPlaying)
+    }
+
     @Test("a carrier opens the squelch")
     func carrier() async throws {
         let transport = SimulatorTransport(clock: ManualClock())

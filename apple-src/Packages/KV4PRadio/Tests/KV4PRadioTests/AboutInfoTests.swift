@@ -56,6 +56,9 @@ struct AboutInfoTests {
         #expect(AboutInfo.Licence.gpl3.textFile == "LICENSE")
         #expect(AboutInfo.Licence.lgpl21.textFile == "COPYING-codec2")
         #expect(AboutInfo.Licence.gpl2OrLater.textFile == "LICENSE")  // GPL-2.0 or later, used under GPL-3.0
+        #expect(components.contains { $0.name == "Robot36" && $0.licence == .zeroBSD })
+        #expect(AboutInfo.Licence.zeroBSD.textFile == "LICENSE-robot36")
+        #expect(AboutInfo.Licence.zeroBSD.title == "BSD Zero Clause")
         #expect(AboutInfo.Licence.allCases.allSatisfy { !$0.title.isEmpty })
         #expect(AboutInfo.sourceAddress == "https://github.com/cookieBerlin/kv4p-ht")
     }
