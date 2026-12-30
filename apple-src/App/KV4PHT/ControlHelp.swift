@@ -12,6 +12,10 @@ enum ControlHelp {
     static let aprsPages =
         "The packets, the chats and the APRS settings. Off, the app also receives and sends no APRS: no beacons, "
         + "messages, acknowledgements, digipeating or APRS-IS. The other APRS settings stay for when it is on again."
+    static let sstvPage =
+        "Decodes SSTV images in the received audio, also on other pages, and keeps them. Off, nothing is decoded."
+    static let notifySSTV = "A received SSTV image brings a notification while the app is in the background."
+    static let keepSSTV = "The images stay on this device and are not synced."
     static let mapPage =
         "The memories with a position on a map, or as a list by distance. Off, the app reads no position for it."
     static let connectAtStart = "Connects to the radio chosen last when the app starts."
@@ -74,6 +78,10 @@ enum ControlHelp {
         "A message to your callsign, with any SSID, brings a notification while the app is in the background."
     static let simulatedAnswer =
         "How the station you write to over the simulator answers: with an acknowledgement after 2 s, also with a reply, by rejecting it, or not at all, as to try Send again."
+    static let simulatedSSTV =
+        "A test card arrives as an SSTV image in the chosen mode, and takes as long as a real one. The SSTV page decodes it."
+    static let stopSimulatedSSTV =
+        "The SSTV image on air ends in the middle, as when a station stops or its signal goes."
     static let simulatedReplyDelay =
         "Time to put the app in the background, to see the notification of the reply."
     static let keepMessages =

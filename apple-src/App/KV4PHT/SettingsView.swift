@@ -73,6 +73,7 @@ struct SettingsView: View {
             case .simulator: model.canConfigureSimulator
             case .audio: hasAudioSettings
             case .aprs: model.isAPRSEnabled
+            case .sstv: model.sstv.isEnabled
             default: true
             }
         }
@@ -105,6 +106,7 @@ struct SettingsPageView: View {
             case .transmit: TransmitSettings(model: model)
             case .audio: AudioSettings(model: model)
             case .aprs: APRSSettings(model: model)
+            case .sstv: SSTVSettings(model: model)
             case .memories: ManageMemoriesView(model: model)
             case .simulator: SimulatorSettings(model: model)
             case .logging: LoggingSettings(model: model)

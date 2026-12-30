@@ -8,7 +8,7 @@ extension RadioViewModel {
     /// Whether the key can transmit now: only where its button is there and can be pressed.
     public func canPress(_ key: TransmitKey) -> Bool {
         switch key {
-        case .ptt: isReady && canSendOnAir && !isDenied(.microphone) && !isSendingAccessTone
+        case .ptt: isReady && canSendOnAir && !isDenied(.microphone) && !isSendingAccessTone && !isSendingSSTV
         case .accessTone: canSendAccessTone && canTransmit && (!isTransmitting || isSendingAccessTone)
         }
     }

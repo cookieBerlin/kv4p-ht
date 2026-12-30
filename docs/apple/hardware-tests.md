@@ -52,6 +52,10 @@ open until the maintainer marks it as done for that platform.
 | [HW-43](#hw-43) | Map | ⬜ | ⬜ |
 | [HW-44](#hw-44) | Layout change while in use | – | ⬜ |
 | [HW-45](#hw-45) | Connecting where PTT stands, and the Mac's keys | ⬜ | ⬜ |
+| [HW-46](#hw-46) | SSTV reception | ⬜ | ⬜ |
+| [HW-47](#hw-47) | SSTV by sound, without a radio | ⬜ | ⬜ |
+| [HW-48](#hw-48) | SSTV templates and their sync | ⬜ | ⬜ |
+| [HW-49](#hw-49) | SSTV series | ⬜ | ⬜ |
 
 ## TestFlight
 
@@ -418,3 +422,44 @@ iPad, also disconnect with the small **Disconnect** at the top right; on a Mac a
 bar: the radio transmits until you let go; with ⌥, the access tone goes out. Hold the space bar and switch to
 another app with ⌘Tab: the transmission ends. Click into the frequency field and press the space bar: nothing is
 sent.
+
+### HW-46
+
+Needs an SSTV signal on the air: a second station that sends SSTV, for example another radio with an SSTV app, or
+the ISS during an SSTV event on 145.800 MHz. Tune to it with the radio connected and open **SSTV**: with the VIS code,
+the image builds up line by line and names its mode; once complete, it is in the gallery with mode, time and
+frequency. Receive one more with another page shown and, on iPhone, with the screen locked: it arrives as well, with a
+notification. Open an image, share it and save it to Photos; delete it. Switch SSTV off in **Settings → Pages**: the
+page goes, and a new image is not received.
+
+### HW-47
+
+Needs two devices with the app, such as a Mac and an iPhone, and no radio connected. Open **SSTV** on both. On one,
+**Listen with Microphone**; on the other, **Send an Image…** and **Play**, in Robot 36 and then in Martin 1 or PD 120,
+side by side and from a few metres. The image builds up, is recognisable and is in the gallery without a frequency.
+Do it again the other way round. Also:
+
+- Listen on iPhone with the screen locked: the image arrives, with a notification.
+- Connect or remove a headset while listening: it goes on. Remove headphones while playing: the image stops and does
+  not go on aloud.
+- Take a call while listening: it ends, and the page says so.
+- Connect a radio while listening and while playing: both end, and PTT works as usual.
+
+### HW-48
+
+Needs a Mac and an iPhone or iPad on the same Apple ID with *iCloud sync* on. On the Mac, make a template with a photo,
+a text and the locator, and save it: it arrives on the iPhone with its image, and the memories are still all there. Drag
+its text on the iPhone, pinch the photo, save: the Mac shows the change. Open it without a network, change the text and
+**Send** into a dummy load: the template stays as it was. Move and delete templates: the other device follows. Update
+from the last version with memories stored: all of them are still there. Open a template on the Mac, right-click its
+image and choose **Export Photo…**: the saved file opens as the photo, without the texts. On the iPhone, open it, hold
+the image, **Share Photo…** and **Save Image**: it is in Photos, after the question for adding photos. Hold a template
+on the page: **Edit** opens it.
+
+### HW-49
+
+Into a dummy load, with a second radio to transmit on the frequency. Send a series of two templates in Robot 36 with a
+pause of 30 s and 2 rounds: four images go out with their pauses. On iPhone, lock the screen meanwhile: it goes on.
+Transmit with the second radio at the end of a pause: the page says it waits, and the next image goes out a few seconds
+after the frequency is free. Press PTT in a pause: you can speak, and the series waits for you. **Stop Series**
+in the pause and during an image: it ends at once. Switch the radio off during a pause: the series ends and says why.

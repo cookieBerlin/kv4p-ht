@@ -40,12 +40,12 @@ public enum RadioError: Error, Equatable, Sendable {
     case invalidPacket
 }
 
-/// How sending the tone that opens a repeater ended.
-public enum AccessToneResult: Sendable {
+/// How sending a signal of the app, the access tone or an SSTV image, ended.
+public enum SignalResult: Sendable {
     case finished
-    /// The transmission ended before the tone did.
+    /// The transmission ended before the signal did.
     case stopped
-    /// The radio did not report that it transmits, so no tone went out.
+    /// The radio did not report that it transmits, so the signal did not go out.
     case radioNotTransmitting
 }
 
@@ -62,6 +62,8 @@ public struct RadioSnapshot: Equatable, Sendable {
     public var isScanning = false
     /// The tone that opens a repeater goes out (`sendAccessTone`).
     public var isSendingAccessTone = false
+    /// An SSTV image goes out (`sendSSTV`): how much of it, from 0 to 1.
+    public var sstvProgress: Double?
     /// Counts the snapshots of one controller, so a reader can drop stale ones.
     public var revision = 0
 
@@ -91,7 +93,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     public static var scanAdvanceDelay: Duration { .milliseconds(250) }
     /// `DEFAULT_SCAN_SQUELCH`: used while scanning when the squelch is open (0).
     public static var defaultScanSquelch: UInt8 { 7 }
-    /// How long the radio has to report that it transmits, before the access tone gives up.
+    /// How long the radio has to report that it transmits, before the access tone or SSTV gives up.
     public static var accessToneOnAirTimeout: Duration { .seconds(2) }
     /// A short wait for room in the window is normal; one this long is worth a line in the log.
     public static var stallLogDelay: Duration { .seconds(2) }
@@ -118,6 +120,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     /// PTT is requested for the current transmission (after the microphone started).
     private var isKeyed = false
     private var isSendingAccessTone = false
+    private var sstvProgress: Double?
     private var capture: Task<Void, Never>?
     private var runawayTimer: Task<Void, Never>?
     /// The memories being scanned; `nil` while not scanning.
@@ -496,7 +499,25 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
     /// Sends `tone` instead of the microphone (ADR-0045): the transmitter starts; once the radio reports that it
     /// transmits, the wait passes in silence; then the tone goes out and the transmitter stops. It returns when that is
     /// over, and `stopTransmitting()` ends it early.
-    public func sendAccessTone(_ tone: AccessTone) async throws(RadioError) -> AccessToneResult {
+    public func sendAccessTone(_ tone: AccessTone) async throws(RadioError) -> SignalResult {
+        try await send(tone.samples(), after: tone.waitSamples, isSSTV: false)
+    }
+
+    /// Sends the `samples` of an SSTV image instead of the microphone (ADR-0063), as the access tone goes out, after
+    /// `sstvWaitSamples` of silence. The snapshots show how far it got. `runawayTXTimeout` does not apply, only the
+    /// firmware's own limit.
+    public func sendSSTV(_ samples: [Int16]) async throws(RadioError) -> SignalResult {
+        try await send(samples, after: Self.sstvWaitSamples, isSSTV: true)
+    }
+
+    /// 200 ms, the default wait of the access tone: the radio's audio is open before the leader tone starts.
+    static var sstvWaitSamples: Int { AccessTone.defaultWaitMs * KV4P.audioSampleRate / 1000 }
+    /// The snapshots show the progress of SSTV after every so many blocks, about four times a second.
+    static var sstvProgressBlocks: Int { 16 }
+
+    private func send(_ samples: [Int16], after waitSamples: Int, isSSTV: Bool) async throws(RadioError)
+        -> SignalResult
+    {
         guard snapshot.status == .ready else { throw .notReady }
         guard !isCapturing, !snapshot.isFreeDV else { throw .busy }
         guard desiredState.desired.flags.contains(.txAllowed) else { throw .transmitNotAllowed }
@@ -505,7 +526,8 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         let current = transmission
         isCapturing = true
         isKeyed = true
-        isSendingAccessTone = true
+        isSendingAccessTone = !isSSTV
+        sstvProgress = isSSTV ? 0 : nil
         let gain = txEncoder.gain
         txEncoder.gain = .none
         txEncoder.reset()
@@ -513,6 +535,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
         defer {
             txEncoder.gain = gain
             isSendingAccessTone = false
+            sstvProgress = nil
             publish(snapshot.status)
         }
         update { $0.setPTT(true) }
@@ -532,16 +555,22 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             }
             waited += period
         }
-        for _ in stride(from: 0, to: tone.waitSamples, by: blockSize) {
+        for _ in stride(from: 0, to: waitSamples, by: blockSize) {
             guard await sendPaced(silence, transmission: current, deadline: &deadline, period: period) else {
                 return .stopped
             }
         }
-        let samples = tone.samples()
-        for start in stride(from: 0, to: samples.count, by: blockSize) {
+        for (index, start) in stride(from: 0, to: samples.count, by: blockSize).enumerated() {
             let part = Array(samples[start..<min(start + blockSize, samples.count)])
             let block = part + [Int16](repeating: 0, count: blockSize - part.count)
-            rxAudio?.receive(tone: AccessTone.forDevice(block))
+            if isSSTV {
+                if index.isMultiple(of: Self.sstvProgressBlocks) {
+                    sstvProgress = Double(start) / Double(samples.count)
+                    publish(snapshot.status)
+                }
+            } else {
+                rxAudio?.receive(tone: AccessTone.forDevice(block))
+            }
             guard await sendPaced(block, transmission: current, deadline: &deadline, period: period) else {
                 return .stopped
             }
@@ -786,6 +815,7 @@ public actor RadioController<C: Clock> where C.Duration == Duration {
             isInSync: desiredState.isAppliedStateInSync,
             isScanning: scanList != nil,
             isSendingAccessTone: isSendingAccessTone,
+            sstvProgress: sstvProgress,
             revision: snapshot.revision
         )
         guard next != snapshot else { return }

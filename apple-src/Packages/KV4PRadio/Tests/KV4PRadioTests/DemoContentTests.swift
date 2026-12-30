@@ -28,6 +28,30 @@ struct DemoContentTests {
         #expect(model.newAPRSMessages > 0)
     }
 
+    @Test("the demo brings received SSTV images and one under way, on each test card")
+    func sstv() async throws {
+        let model = RadioViewModel(
+            makeController: { _, _ in RadioController(transport: ScriptedTransport()) },
+            serialDevices: { [] },
+            memories: try SwiftDataMemoryRepository.inMemory(),
+            sstvGallery: SSTVReceptionTests.FakeGallery(),
+            sstvTemplates: SSTVTemplateLibraryTests.FakeStore()
+        )
+        await model.loadDemoContent()
+        #expect(Set(model.sstv.items.map(\.mode)) == ["Martin 1", "PD 120"])
+        #expect(model.sstvTemplates.items.map(\.name) == ["CQ", "Report", "Evening"])
+        let series = try #require(model.sstvTemplates.items.last?.series)
+        #expect(model.sstvImages(of: series).map(\.name) == ["CQ", "Report", "CQ", "Report"])
+        let progress = try #require(model.sstv.progress)
+        #expect(progress.image.mode == "Robot 36 Color" && progress.lines > 0 && progress.lines < 240)
+        #expect(model.sstv.quietWait == nil)  // no lines follow, and it stays nevertheless
+        #expect(progress.image.pixels.dropFirst(progress.lines * 320).allSatisfy { $0 == 0xff00_0000 })
+        let card = DemoContent.sstvCard(mode: "Martin 1", width: 320, height: 256)
+        #expect(card.pixels.count == 320 * 256)
+        #expect(card.pixels[0] == 0xffff_ffff && card.pixels[319] == 0xff00_0000)
+        #expect(card.pixels[255 * 320] == 0xff00_0000 && card.pixels[255 * 320 + 319] == 0xffff_ffff)
+    }
+
     @Test("the UI tests' demo stays small, so that each check of a screen keeps within the time XCTest gives it")
     func small() {
         #expect(DemoContent.memories(small: true).count <= 5)

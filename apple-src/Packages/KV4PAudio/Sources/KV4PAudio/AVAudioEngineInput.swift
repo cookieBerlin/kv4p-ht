@@ -12,6 +12,7 @@
         private struct Session: @unchecked Sendable {
             let engine: AVAudioEngine
             let continuation: AsyncStream<[Int16]>.Continuation
+            let observer: (any NSObjectProtocol)?
         }
 
         private struct PreparedEngine: @unchecked Sendable {
@@ -23,9 +24,14 @@
         private let prepared = Mutex<PreparedEngine?>(nil)
 
         private let diagnostics: DiagnosticLog?
+        private let isForListening: Bool
 
-        public init(diagnostics: DiagnosticLog? = nil) {
+        /// `isForListening`: for minutes instead of a transmission. The samples then end when the system stops the
+        /// engine, as for a headset that comes or goes, so that the caller starts again with the new device
+        /// (ADR-0082); and each start takes a new engine, as it need not be quick.
+        public init(diagnostics: DiagnosticLog? = nil, isForListening: Bool = false) {
             self.diagnostics = diagnostics
+            self.isForListening = isForListening
         }
 
         deinit {
@@ -114,16 +120,35 @@
                 input.removeTap(onBus: 0)
                 throw error
             }
-            session.withLock { $0 = Session(engine: engine, continuation: continuation) }
+            let observer = isForListening ? observeChanges(of: engine, continuation) : nil
+            session.withLock { $0 = Session(engine: engine, continuation: continuation, observer: observer) }
             return samples
+        }
+
+        private func observeChanges(
+            of engine: AVAudioEngine,
+            _ continuation: AsyncStream<[Int16]>.Continuation
+        ) -> any NSObjectProtocol {
+            NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange,
+                object: engine,
+                queue: nil
+            ) { [weak engine, diagnostics] _ in
+                guard engine?.isRunning != true else { return }
+                diagnostics?.log(.info, .audio, "The system changed the microphone while listening")
+                continuation.finish()
+            }
         }
 
         public func stop() {
             guard let stopped = session.withLock({ $0.take() }) else { return }
+            if let observer = stopped.observer { NotificationCenter.default.removeObserver(observer) }
             stopped.engine.inputNode.removeTap(onBus: 0)
             stopped.engine.stop()
-            stopped.engine.prepare()
-            prepared.withLock { $0 = PreparedEngine(engine: stopped.engine) }
+            if !isForListening {
+                stopped.engine.prepare()
+                prepared.withLock { $0 = PreparedEngine(engine: stopped.engine) }
+            }
             stopped.continuation.finish()
         }
     }

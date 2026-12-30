@@ -17,7 +17,8 @@ final class AccessibilityAuditTests: XCTestCase {
     // Two parts per text size, each in a job of its own on CI (ADR-0072): a failure, or a test runner that exits in the
     // middle, then runs only its part once more.
 
-    /// The pages: the memories, the packets with their filter, the chats, and the map with its layers and its list.
+    /// The pages: the memories, the packets with their filter, the chats, the map with its layers and its list, and SSTV
+    /// with an image.
     func testPagesWithDefaultText() throws {
         try auditThePages(textSize: nil)
     }
@@ -67,7 +68,7 @@ final class AccessibilityAuditTests: XCTestCase {
         var pages: [String] {
             switch self {
             case .first: ["Station", "Pages", "Radio", "Transmit", "Audio"]
-            case .last: ["APRS", "Memories", "Simulator", "Logging"]
+            case .last: ["APRS", "SSTV", "Memories", "Simulator", "Logging"]
             }
         }
     }
@@ -127,6 +128,40 @@ final class AccessibilityAuditTests: XCTestCase {
             .allElementsBoundByIndex.first(where: \.isHittable)
         list?.tapOrClick()
         try audit("\(size) map list")
+        app.showPage("SSTV")
+        try audit("\(size) SSTV")
+        #if os(iOS)
+            // The largest text pushes the templates below the foot of the page: audited there as well, in sight.
+            let template = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Template '")).firstMatch
+            if textSize != nil, template.exists {
+                for _ in 0..<4 where !app.frame.contains(template.frame) { app.swipeUp() }
+                try audit("\(size) SSTV templates")
+            }
+        #endif
+        let image = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'SSTV image, '")).firstMatch
+        // The images received stand below the buttons and the templates.
+        #if os(iOS)
+            for _ in 0..<4 where !(image.exists && image.isHittable) { app.swipeUp() }
+        #else
+            // The Mac's application has no frame of its own to swipe in; the wheel scrolls the page.
+            let page = app.scrollViews.containing(NSPredicate(format: "identifier == 'sstv-send'")).firstMatch
+            for _ in 0..<4 where !(image.exists && image.isHittable) { page.scroll(byDeltaX: 0, deltaY: -300) }
+        #endif
+        if image.waitForExistence(timeout: 5) {
+            image.tapOrClick()
+            try audit("\(size) SSTV image")
+            // The sheet's own; another, without a place on the screen, can come first and stalls the click.
+            // Done on the Mac, the system's ✕ on iPhone and iPad.
+            let done = app.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close'}")).allElementsBoundByIndex
+                .first(where: \.isHittable)
+            if let done {
+                done.tapOrClick()
+            } else {
+                record("A11Y \(size) SSTV image: did not close")
+            }
+        } else {
+            record("A11Y \(size) SSTV image: did not open")
+        }
         report("\(size) pages")
     }
 
@@ -450,6 +485,11 @@ final class AccessibilityAuditTests: XCTestCase {
             (app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex)
             .map(\.frame)
 
+        /// The tiles of the SSTV templates, which hold their names; the last line may stick out of one by a point.
+        lazy var templateFrames: [CGRect] =
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Template '")).allElementsBoundByIndex
+            .map(\.frame)
+
         /// The screen as it is now, and the frame it shows: the app's window, which an iPad may place elsewhere, or on
         /// the Mac the whole main screen.
         lazy var screenshot: (image: CGImage, frame: CGRect)? = {
@@ -546,6 +586,13 @@ final class AccessibilityAuditTests: XCTestCase {
         if issue.auditType == .hitRegion, label == "Legal", isMap(screen) { return 13 }
         // 14. The mark of the band in a marker of the map, which MapKit draws in a size of its own.
         if isDynamicType || isTextClipped, ["2m", "70", "•"].contains(label), isMap(screen) { return 14 }
+        // 17. The names below the SSTV templates at the foot of the page, which larger text pushes out of sight; the
+        // templates are audited in sight as well.
+        if isDynamicType || isTextClipped, screen.hasSuffix(" SSTV"),
+            pass.templateFrames.contains(where: { $0.insetBy(dx: -2, dy: -2).contains(seen.frame) })
+        {
+            return 17
+        }
         #if os(macOS)
             return macException(for: issue, seen, on: screen)
         #else

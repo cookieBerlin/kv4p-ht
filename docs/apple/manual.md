@@ -15,10 +15,11 @@
 7. [Memories and scanning](#memories-and-scanning)
 8. [APRS](#aprs)
 9. [Map](#map)
-10. [FreeDV digital voice](#freedv-digital-voice)
-11. [Settings](#settings)
-12. [Firmware updates](#firmware-updates)
-13. [Troubleshooting](#troubleshooting)
+10. [SSTV](#sstv)
+11. [FreeDV digital voice](#freedv-digital-voice)
+12. [Settings](#settings)
+13. [Firmware updates](#firmware-updates)
+14. [Troubleshooting](#troubleshooting)
 
 ## Requirements
 
@@ -112,7 +113,9 @@ under *Connection*, together with the state of the connection:
   chosen. Each connection starts with squelch 3, as with its fixed frequency. It behaves like a real radio: 🖥 on the Mac,
   **Update firmware…** runs a simulated update with the chosen firmware; 📱 on iPhone and iPad, a firmware other than the one
   for this app fails the connection and shows the same messages as a real radio, without an update. **Simulator actions** are greyed out until it is connected. Then they set a received signal, ramp it through all
-  strengths up and down, lose the connection and receive APRS test packets. A weak signal
+  strengths up and down, lose the connection, receive APRS test packets and receive a test card as an SSTV image in
+  one of the five modes the app decodes, which takes as long as a real one (36 s for Robot 36, 3 min for PD 180) and
+  shows on the SSTV page; **Stop SSTV image** ends it in the middle. A weak signal
   is quiet noise, out of which the tone grows up to S9; a real FM signal stays equally
   loud and only gets less noisy. Each squelch level opens from the same S value on.
   The station you write to over the simulator answers as *Answer to messages* says: with an acknowledgement after
@@ -475,6 +478,90 @@ stations heard, with Apple's maps.
 The map needs the internet; without it, only the parts seen before show. Map and list, the layers, the band and the time
 window stay on this device. You can switch the map off in ⚙ **Settings → Pages**.
 
+## SSTV
+
+**SSTV** (slow-scan television) receives images sent as tones, such as those the ISS sends on 145.800 MHz from time
+to time. While the radio is connected, the app decodes the audio it receives, on every page and, on iPhone and iPad,
+with the screen locked; tune to the frequency and wait.
+
+- An image starts with its **VIS code**, which names the mode: Robot 36 and 72, Martin 1 and 2, Scottie 1, 2 and
+  DX, Wraase SC2-180 and the PD modes. The page shows it as it builds up, with the mode and the lines received.
+  Lines without a VIS code, from a transmission that started before you tuned in, start no image.
+- An image that does not end, because another one starts or no new lines arrive for 5 seconds, goes into the gallery
+  as far as it came, if at least a tenth of it arrived. **Discard** below the image under way throws it away.
+- A complete image goes into the **gallery** below, newest first, with its mode, time and frequency. Tap one to see
+  it large, to **share** it, for example to save it to your photos or send it on, to **delete** it, or to send it
+  back on air with **Send Back…**, in its own mode where the app sends that one; on the Mac, a right-click on an
+  image offers sharing and deleting too.
+- In the background, a received image brings a **notification**; a tap on it opens the page.
+- The images stay on this device and are not synced. ⚙ **Settings → SSTV** chooses how long they stay, 30 days at
+  first, whether images bring notifications, and deletes all of them.
+
+**Sending an image:** **Send an Image…** at the top of the page opens a sheet.
+
+- **Choose from Photos…** takes a photo from your library, without asking for access to it; on iPhone and iPad,
+  **Take Photo…** uses the camera, and on the Mac, **Choose File…** opens an image file.
+- The preview shows the image as it goes out. Drag the photo to choose its section, and pinch it or move **Zoom** to
+  come closer.
+- **Texts** stand anywhere on the image; your **callsign** is there from the start, at the top left. **+** beside
+  *Texts* adds another line, such as *CQ* or a report, of up to 60 characters, up to ten texts; **−** in front of a
+  text deletes it. Drag a text in the preview, or choose its **Place**; the arrow behind a text, or tapping it in the
+  preview, shows its size, colour and outline below it. A text too wide is made smaller.
+- The button beside a text **inserts** what the app fills in when the image goes out: your callsign `{call}`, the date
+  `{date}` and time `{time}` in UTC, the radio's frequency `{freq}`, and your locator `{locator}` with six characters,
+  for which the app asks for your location. What is not known then is left out; the sheet says so.
+- **Mode** chooses Robot 36, Martin 1, Scottie 1, PD 120 or PD 180, with how long each takes on air, from 36 s
+  for Robot 36 to about 3 minutes for PD 180.
+- **Send** closes the sheet, and the page shows the image, how long it still takes and **Stop Sending**, which ends
+  the transmission at once.
+
+**Templates** prepare images at home, without a radio, so that at the site you only choose one and send it:
+
+- **New Template → Image…** opens the same sheet, with the **Name** at the top. Give it a name and choose **Save as New
+  Template**: on the Mac in the row of buttons at the bottom, on iPhone and iPad in the bar at the bottom. An image you
+  are about to send can be kept that way too; its name is further down. Without an image or a name, the sheet says what
+  is missing. Saving sends nothing.
+- The templates stand on the SSTV page as they would go out now; a series shows the images in it. Tap one to open it:
+  **Send** sends what you see and leaves the template as it was, so you can add a report for one station; **Save
+  Changes** keeps your changes.
+- Hold a template, or right-click it on the Mac, to edit, duplicate, move or delete it. If the file of its photo is
+  lost, hold the image in the open template, or right-click it on the Mac: **Export Photo…** on the Mac, or **Share
+  Photo…** on iPhone and iPad, gives it back as the template keeps it: without the texts, at most 1280 pixels on its
+  longest side. The menu of the template has it too.
+- A template holds a copy of the photo, so it needs neither the photo nor the internet. With *iCloud sync* on,
+  templates reach your other devices: prepare them on the Mac, send them with the iPhone.
+- **Show a received image** adds a frame for a **reply**: at **Send Back…** of a received image, choose the template, and
+  the image stands in its frame. Drag the frame to move it. Without a received image, the frame is left out.
+
+**Series** send several templates one after the other, such as a CQ card and two photos:
+
+- **New Template → Series…** makes one: **+** beside *Images* adds templates in order, one also more than once; the
+  arrows behind an image, or dragging it, change the order, and **−** in front of it removes it. Choose the **Pause**
+  between two images, at least 30 s for the radio to cool down, and the number of **Rounds**, up to 20. The sheet shows
+  how long it takes. **Save as New Template** keeps a series under its name, and **Save Changes** keeps the changes of
+  one you opened.
+- **Send Series** starts it. The page shows which image it is at. After each pause, the next image waits until the
+  squelch has been closed for a moment; with the squelch open at 0, it cannot tell and goes on. If the frequency is
+  not free within 5 minutes, or the connection changes, the series ends and the page says so.
+- **Stop Series** ends it at once. Stay with the radio while it runs. Played as sound, a series needs the app open.
+
+Sending needs your callsign and a frequency where you may transmit, not listen-only mode, and analog FM: with FreeDV
+on, the button stays off and says why. The app's own safety stop after 3 minutes does not end an image; the radio's
+own limit of 200 seconds does, which all five modes fit into.
+
+**Without a radio**, SSTV works by sound, between two devices in a room or beside any other receiver:
+
+- **Listen with Microphone** on the SSTV page receives images with the microphone, until **Stop Listening**. It never
+  starts by itself, and goes on on other pages and, on iPhone and iPad, with the screen locked. A call or connecting
+  a radio ends it. The sound is only decoded, not stored.
+- In the sheet of **Send an Image…**, **Play** takes the place of **Send** and plays the image on the loudspeaker, the
+  headphones or whatever the device plays on. It needs no callsign. **Stop Playing** ends it. Listening pauses
+  meanwhile.
+- Put the devices close together, turn the volume up and keep the room quiet; echo and voices disturb the image. An
+  image that is cut off is drawn on as noise: **Stop Listening** keeps the part received, **Discard** throws it away.
+
+You can switch SSTV off in ⚙ **Settings → Pages**: the page goes, and the app no longer decodes the audio.
+
 ## FreeDV digital voice
 
 <img src="site/img/screens/iphone-settings-radio-light.webp" width="250" alt="The radio settings, with the voice mode FM or FreeDV 2400B">
@@ -521,7 +608,7 @@ retries, no acknowledgements, no digipeating and no APRS-IS. Your other APRS set
 stay, and apply again when you switch APRS on. **Map**, on by default, removes the map page; the app then reads
 no position for it. Both switches stay on this device.
 
-**iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your callsign, sticky PTT, the access
+**iCloud sync**, in its own group under *Station* and on by default, takes your memories and groups, your SSTV templates, your callsign, sticky PTT, the access
 tone, the APRS symbol, position accuracy, beacon frequency and interval, the units and the
 frequency limits to your other iPhones, iPads and Macs with the same Apple ID. A change can take a
 while to arrive. The radio, the memory group, other audio, mic gain, listen only and the
@@ -530,7 +617,7 @@ For memories, a change of the switch takes effect at the next start. If two devi
 same field at once, the later change counts. The same memory on two devices becomes one once it
 is alike in everything; memories that differ stay apart. Without iCloud the app works as before
 and says so below the switch. **Settings last synced** shows when this device last exchanged settings with
-iCloud, and **Memories last synced** when a sync of the memories last finished. The two run
+iCloud, and **Memories and SSTV templates last synced** when a sync of those last finished. The two run
 separately, so each has its own time; the system decides when they reach
 your other devices.
 
@@ -599,8 +686,9 @@ Settings**, which leads straight to the update.
 | *This device is not a kv4p HT, or its firmware has no Bluetooth LE service…* | Update to the firmware for this app ([Firmware updates](#firmware-updates)). |
 | *Bluetooth access is not allowed.* | 🖥 System Settings / 📱 Settings → Privacy & Security → Bluetooth. |
 | *… cannot be opened.* | Close other apps that use the USB port. |
-| *Microphone access is not allowed…* | 🖥 System Settings / 📱 Settings → Privacy & Security → Microphone, then press PTT again. |
-| *The microphone could not be started.* | Press PTT again. If it stays, another app may be using the microphone, or restart the app. |
+| *Microphone access is not allowed…* | 🖥 System Settings / 📱 Settings → Privacy & Security → Microphone, then press PTT or **Listen with Microphone** again. |
+| *The microphone could not be started.* | Press PTT or **Listen with Microphone** again. If it stays, another app may be using the microphone, or restart the app. |
+| *The audio was interrupted. Start again to go on.* | A call or another app took the audio while the app listened for SSTV images or played one. Start it again on the **SSTV** page. |
 | *Set your callsign to send APRS messages.* | Enter your callsign in ⚙ **Settings** under *Station*. |
 | *Connect the radio to send.* | Connect the radio: on the memories, or in ⚙ **Settings**. |
 | *Set your callsign to transmit.* | Enter your callsign in ⚙ **Settings** under *Station*. |

@@ -86,7 +86,8 @@ actor SlowTuningController: RadioControlling {
     func stopTransmitting() {}
     func tune(to memory: ChannelMemory) throws(RadioError) {}
     func transmitAX25(_ frame: [UInt8], frequency: Float) throws(RadioError) {}
-    func sendAccessTone(_ tone: AccessTone) async throws(RadioError) -> AccessToneResult { .finished }
+    func sendAccessTone(_ tone: AccessTone) async throws(RadioError) -> SignalResult { .finished }
+    func sendSSTV(_ samples: [Int16]) async throws(RadioError) -> SignalResult { .finished }
     func startScan(_ memories: [ChannelMemory]) throws(RadioError) {}
     func stopScan() {}
 }
